@@ -1508,6 +1508,8 @@ export interface Dictionary {
         salaryOptional: string;
         showSalary: string;
         showSalaryHint: string;
+        cvRequired: string;
+        cvRequiredHint: string;
         sortOrder: string;
         applicants: string;
         none: string;
@@ -1533,6 +1535,7 @@ export interface Dictionary {
         moveDown: string;
         hiddenBadge: string;
         requiredBadge: string;
+        cvPerJob: string;
         customBadge: string;
         invalid: string;
         needOptions: string;

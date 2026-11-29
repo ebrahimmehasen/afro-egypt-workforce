@@ -24,6 +24,8 @@ export interface PublicJob {
   id: string;
   title: string;
   description: string | null;
+  /** Whether this job asks for a CV as required (HR decides per job). */
+  cvRequired: boolean;
   /** Only when HR switched "show salary" on for the job, and only the range they entered. */
   salary: { min: number | null; max: number | null } | null;
 }
@@ -34,6 +36,7 @@ export async function loadOpenJobs(): Promise<PublicJob[]> {
     id: j.id,
     title: j.title,
     description: j.description,
+    cvRequired: j.cvRequired,
     salary: j.showSalary && (j.salaryMin !== null || j.salaryMax !== null) ? { min: j.salaryMin, max: j.salaryMax } : null,
   }));
 }

@@ -41,7 +41,7 @@ const admin = () => user({ role: "admin" });
 const hrWithGrant = () => user({ role: "hr", permissions: ["employees"] });
 
 const pdf = (extra = 10) => new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, ...new Array(extra).fill(0x41)]);
-const base = { fullName: "Hossam Ali", phone: "01012345678", education: "Diploma" };
+const base = { fullName: "Hossam Ali", phone: "01012345678", education: "Diploma", nationalId: "29801011234567", birthDate: "1998-01-01", city: "Cairo" };
 let phoneSeq = 0;
 /** a fresh phone per call, so the duplicate-submission guard (same phone, same job, one day) never hides an ordinary test */
 const freshPhone = () => `0100${String(1000000 + phoneSeq++)}`;
@@ -236,7 +236,7 @@ describe.skipIf(!hasDb)("what the public sees of a job", () => {
     const jobs = await loadOpenJobs();
     expect(jobs.some((j) => j.id === closedJob)).toBe(false);
     expect(jobs.some((j) => j.id === openJob)).toBe(true);
-    for (const j of jobs) expect(Object.keys(j).sort()).toEqual(["description", "id", "salary", "title"]);
+    for (const j of jobs) expect(Object.keys(j).sort()).toEqual(["cvRequired", "description", "id", "salary", "title"]);
   });
 });
 
@@ -408,5 +408,32 @@ describe.skipIf(!hasDb)("another job, the CV and duplicates", () => {
     expect(first).toEqual({ ok: true, stored: true });
     expect(await submit(openJob, { phone })).toEqual({ ok: true, stored: false });
     expect((await applications(openJob)).filter((a) => a.phone === phone).length).toBe(before + 1);
+  });
+});
+
+describe.skipIf(!hasDb)("CV required per job", () => {
+  let optionalCvJob = "";
+  beforeAll(async () => {
+    await prisma.formField.deleteMany({});
+    optionalCvJob = (await prisma.jobOpening.create({ data: { title: `${TAG} cv optional`, open: true, cvRequired: false } })).id;
+  });
+  const noCv = (jobId: string) => submitApplication({ values: { job: jobId, ...base, phone: freshPhone() }, files: [], ip: "203.0.113.60" });
+
+  it("a job defaults to CV required, and an application without one is refused", async () => {
+    resetSubmissionLimits();
+    expect((await prisma.jobOpening.findUniqueOrThrow({ where: { id: openJob } })).cvRequired).toBe(true);
+    expect(await noCv(openJob)).toMatchObject({ ok: false, error: "invalid", fields: { cv: "required" } });
+  });
+
+  it("a job with the CV optional accepts an application without one, and still takes one when sent", async () => {
+    resetSubmissionLimits();
+    expect(await noCv(optionalCvJob)).toEqual({ ok: true, stored: true });
+    expect(await submit(optionalCvJob, {}, [{ fieldKey: "cv", name: "cv.pdf", type: "application/pdf", bytes: pdf() }], { ip: "203.0.113.61" })).toEqual({ ok: true, stored: true });
+  });
+
+  it("National ID, date of birth and address are required by default", async () => {
+    resetSubmissionLimits();
+    const r = await submitApplication({ values: { job: optionalCvJob, fullName: "Hossam Ali", phone: freshPhone(), education: "Diploma" }, files: [], ip: "203.0.113.62" });
+    expect(r).toMatchObject({ ok: false, error: "invalid", fields: { nationalId: "required", birthDate: "required", city: "required" } });
   });
 });

@@ -26,7 +26,7 @@ export async function JobsSection() {
           </p>
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">{format(r.jobs.applicants, { count: j._count.applications })}</span>
-            <JobDialog job={{ id: j.id, title: j.title, description: j.description ?? "", open: j.open, salaryMin: j.salaryMin, salaryMax: j.salaryMax, showSalary: j.showSalary, sortOrder: j.sortOrder }} />
+            <JobDialog job={{ id: j.id, title: j.title, description: j.description ?? "", open: j.open, salaryMin: j.salaryMin, salaryMax: j.salaryMax, showSalary: j.showSalary, cvRequired: j.cvRequired, sortOrder: j.sortOrder }} />
           </div>
         </div>
       ))}

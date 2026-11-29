@@ -897,6 +897,8 @@ model JobOpening {
   salaryMin    Float?
   salaryMax    Float?
   showSalary   Boolean          @default(false)
+  /// Whether applicants to this job must attach a CV. HR decides per job.
+  cvRequired   Boolean          @default(true)
   sortOrder    Int              @default(0)
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt

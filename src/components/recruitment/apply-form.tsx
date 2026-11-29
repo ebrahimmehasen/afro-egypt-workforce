@@ -22,6 +22,7 @@ export interface ApplyJobView {
   id: string;
   title: string;
   description: string | null;
+  cvRequired: boolean;
   /** Already worded, and only present when HR chose to show the salary. */
   salaryText: string | null;
 }
@@ -36,6 +37,7 @@ export function ApplyForm({ jobs, fields, allowOtherJob = false }: { jobs: Apply
   const t = useT();
   const a = t.recruitment.apply;
   const [jobId, setJobId] = useState(jobs[0]?.id ?? (allowOtherJob ? OTHER_JOB_VALUE : ""));
+  const cvNeeded = jobs.find((j) => j.id === jobId)?.cvRequired ?? true;
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -120,7 +122,7 @@ export function ApplyForm({ jobs, fields, allowOtherJob = false }: { jobs: Apply
               <div key={f.key} className="flex flex-col gap-1.5">
                 <Label htmlFor={id}>
                   {f.label}
-                  {!f.required && <span className="ms-1 text-xs font-normal text-muted-foreground">({a.optional})</span>}
+                  {!(f.key === CV_KEY ? cvNeeded : f.required) && <span className="ms-1 text-xs font-normal text-muted-foreground">({a.optional})</span>}
                 </Label>
                 {f.key === "job" ? (
                   <select id={id} name="job" value={jobId} onChange={(e) => setJobId(e.target.value)} className={selectCls} required>
@@ -140,7 +142,7 @@ export function ApplyForm({ jobs, fields, allowOtherJob = false }: { jobs: Apply
                   </select>
                 ) : f.type === "file" ? (
                   <>
-                    <Input id={id} name={f.key} type="file" multiple={f.key !== CV_KEY} accept={APPLICATION_ACCEPT_ATTR} required={f.required} />
+                    <Input id={id} name={f.key} type="file" multiple={f.key !== CV_KEY} accept={APPLICATION_ACCEPT_ATTR} required={f.key === CV_KEY ? cvNeeded : f.required} />
                     <p className="text-xs text-muted-foreground">{format(a.fileHint, { size: Math.round(L.maxFileBytes / (1024 * 1024)), count: f.key === CV_KEY ? L.maxCvFiles : L.maxFiles })}</p>
                   </>
                 ) : (

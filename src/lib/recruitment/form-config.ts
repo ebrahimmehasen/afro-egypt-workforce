@@ -64,13 +64,13 @@ export const DEFAULT_FIELDS: FieldDef[] = [
   d("fullName", "الاسم بالكامل", "Full name", "text", 20, { required: true, builtin: true }),
   d("phone", "رقم الموبايل", "Mobile number", "text", 30, { required: true, builtin: true }),
   d("email", "البريد الإلكتروني", "Email", "text", 40),
-  d("nationalId", "الرقم القومي", "National ID", "text", 50),
-  d("birthDate", "تاريخ الميلاد", "Date of birth", "date", 60),
-  d("city", "العنوان / المدينة", "Address / city", "text", 70),
+  d("nationalId", "الرقم القومي", "National ID", "text", 50, { required: true }),
+  d("birthDate", "تاريخ الميلاد", "Date of birth", "date", 60, { required: true }),
+  d("city", "العنوان / المدينة", "Address / city", "text", 70, { required: true }),
   d("education", "المؤهل الدراسي", "Education", "text", 80, { required: true }),
   d("experience", "الخبرات السابقة", "Previous experience", "longtext", 90),
   d("expectedSalary", "الراتب المتوقع", "Expected salary", "number", 100),
-  d(CV_KEY, "السيرة الذاتية (CV)", "CV (resume)", "file", 105, { required: true }),
+  d(CV_KEY, "السيرة الذاتية (CV)", "CV (resume)", "file", 105),
   d(CERTIFICATES_KEY, "الشهادات (PDF أو صور)", "Certificates (PDF or images)", "file", 110),
 ];
 export const DEFAULT_KEYS = new Set(DEFAULT_FIELDS.map((f) => f.key));
@@ -264,7 +264,8 @@ export function validateSubmission(config: FieldDef[], values: Record<string, st
 export const fileFields = (config: FieldDef[]) => config.filter((f) => f.type === "file" && f.visible);
 
 /** Checks which files were sent against the config: a file under a hidden or unknown field is refused, a required one must be present. */
-export function validateFileFields(config: FieldDef[], countsByKey: Record<string, number>, maxFiles: number = L.maxFiles): Record<string, FieldError> {
+/** The CV is the one file field whose requirement comes from the job (cvRequired), not from the field row. */
+export function validateFileFields(config: FieldDef[], countsByKey: Record<string, number>, maxFiles: number = L.maxFiles, cvRequired: boolean = true): Record<string, FieldError> {
   const errors: Record<string, FieldError> = {};
   const allowed = new Map(fileFields(config).map((f) => [f.key, f]));
   let total = 0;
@@ -274,7 +275,10 @@ export function validateFileFields(config: FieldDef[], countsByKey: Record<strin
     if (!allowed.has(key)) errors[key] = config.some((f) => f.key === key && f.type === "file") ? "hiddenField" : "unknownField";
   }
   if ((countsByKey[CV_KEY] ?? 0) > L.maxCvFiles) errors[CV_KEY] = "tooManyFiles";
-  for (const f of allowed.values()) if (f.required && !(countsByKey[f.key] > 0)) errors[f.key] = "required";
+  for (const f of allowed.values()) {
+    const needed = f.key === CV_KEY ? cvRequired : f.required;
+    if (needed && !(countsByKey[f.key] > 0)) errors[f.key] = "required";
+  }
   if (total > maxFiles) errors.files = "tooManyFiles";
   return errors;
 }

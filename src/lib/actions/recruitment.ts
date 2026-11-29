@@ -68,6 +68,7 @@ export async function saveJob(_prev: ActionState, formData: FormData): Promise<A
     salaryMin: formData.get("salaryMin") ?? "",
     salaryMax: formData.get("salaryMax") ?? "",
     showSalary: flag(formData.get("showSalary")),
+    cvRequired: flag(formData.get("cvRequired")),
     sortOrder: formData.get("sortOrder") || 0,
   });
   if (!parsed.success) {

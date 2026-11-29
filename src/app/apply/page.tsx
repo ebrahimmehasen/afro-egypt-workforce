@@ -54,7 +54,7 @@ export default async function ApplyPage() {
           <h1 className="text-2xl font-extrabold">{a.pageTitle}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{a.subtitle}</p>
         </div>
-        <ApplyForm jobs={jobs.map((j) => ({ id: j.id, title: j.title, description: j.description, salaryText: salaryText(j, a, locale) }))} fields={fields} allowOtherJob={settings.allowOtherJob} />
+        <ApplyForm jobs={jobs.map((j) => ({ id: j.id, title: j.title, description: j.description, cvRequired: j.cvRequired, salaryText: salaryText(j, a, locale) }))} fields={fields} allowOtherJob={settings.allowOtherJob} />
       </main>
     </div>
   );

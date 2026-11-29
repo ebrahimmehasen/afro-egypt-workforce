@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { FIELD_TYPES, type FieldType } from "@/lib/recruitment/form-config";
+import { CV_KEY, FIELD_TYPES, type FieldType } from "@/lib/recruitment/form-config";
 
 export interface BuilderField {
   key: string;
@@ -64,7 +64,7 @@ function FieldDialog({ field }: { field: BuilderField }) {
           ) : (
             <div className="flex gap-6">
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="visible" defaultChecked={field.visible} />{f.visible}</label>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="required" defaultChecked={field.required} />{f.required}</label>
+              {field.key === CV_KEY ? <p className="text-xs text-muted-foreground">{f.cvPerJob}</p> : <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="required" defaultChecked={field.required} />{f.required}</label>}
             </div>
           )}
           {field.custom && field.type === "select" && (

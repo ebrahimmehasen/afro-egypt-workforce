@@ -15,6 +15,7 @@ export const jobSchema = z
     salaryMin: optional(z.coerce.number().min(0).max(L.maxExpectedSalary)),
     salaryMax: optional(z.coerce.number().min(0).max(L.maxExpectedSalary)),
     showSalary: z.boolean(),
+    cvRequired: z.boolean(),
     sortOrder: z.coerce.number().int().min(0).max(100000).default(0),
   })
   .refine((j) => j.salaryMin === undefined || j.salaryMax === undefined || j.salaryMin <= j.salaryMax, { path: ["salaryMax"] });
