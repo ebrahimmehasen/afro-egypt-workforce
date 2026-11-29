@@ -179,6 +179,33 @@ export function earnedOffDays(input: { from: string; upTo: string; isOffDay: (da
   return earned;
 }
 
+/** Attendance statuses that mean the employee worked that day (anything else, or no record, is a day off). */
+const WORKED_STATUSES = ["present", "late", "early_leave", "missing_punch", "mission"];
+
+/**
+ * The days a rotating-weekly-off employee has earned in the year of `asOf`: complete Saturday-to-Friday weeks, from
+ * the later of 1 January, the hire date and `trackedFrom`, up to `asOf`, in which he took no day off. A day is
+ * "off" when an approved leave covers it or there is no worked attendance record for it.
+ */
+export function rotatingOffCredit(input: {
+  hireDate: string;
+  asOf: string;
+  leaves: BalanceLeave[];
+  attendance: { date: string; status: string }[];
+  /** the first day attendance records can be trusted (earlier days have no records and are never counted) */
+  trackedFrom?: string;
+}): number {
+  const year = parts(input.asOf).y;
+  const from = [`${year}-01-01`, input.hireDate, input.trackedFrom ?? ""].sort().pop()!;
+  const worked = new Set(input.attendance.filter((a) => WORKED_STATUSES.includes(a.status)).map((a) => a.date));
+  const onLeave = new Set<string>();
+  for (const l of input.leaves) {
+    if (l.status !== "approved") continue;
+    for (const d of calendarDays(l.from, l.to)) onLeave.add(d);
+  }
+  return earnedOffDays({ from, upTo: input.asOf, isOffDay: (d) => onLeave.has(d) || !worked.has(d) });
+}
+
 export interface LeaveBalance {
   year: number;
   /** The first day entitlement is added (see firstAccrualDay) and the day the 6 months are completed. */
@@ -289,18 +316,20 @@ export function checkAnnualLeaveRequest(input: {
   now: Date;
   days?: number;
   kindOf?: DayKindOf;
+  earnedOffDays?: number;
 }): AnnualLeaveCheck {
   const { hireDate, leaves, from, to, now } = input;
   const kindOf = input.kindOf ?? everyDayWorks;
   const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  const balance = annualLeaveBalance({ hireDate, leaves, absentDays: input.absentDays, asOf: today, kindOf });
+  const balance = annualLeaveBalance({ hireDate, leaves, absentDays: input.absentDays, asOf: today, kindOf, earnedOffDays: input.earnedOffDays });
   const days = input.days ?? requestDays(from, to, kindOf);
   const refuse = (reason: AnnualLeaveRefusal): AnnualLeaveCheck => ({ ok: false, reason, balance, days });
 
   // a range that is nothing but days off / holidays has no day to charge
   if (input.days === undefined && calendarDays(from, to).length > 0 && days === 0) return refuse("no_working_days");
   if (!Number.isInteger(days) || days < 1) return refuse("invalid_days");
-  if (!balance.eligible) return refuse("not_eligible");
+  // earned off days (rotating weekly off) can be taken before the 6 months are completed
+  if (!balance.eligible && (input.earnedOffDays ?? 0) < 1) return refuse("not_eligible");
   // The balance is one calendar year's and resets on 1 January, so a leave has to sit inside the current year.
   if (parts(from).y !== balance.year || parts(to).y !== balance.year) return refuse("other_year");
   if (startOfDayLocal(from) - now.getTime() < NOTICE_HOURS * 3_600_000) return refuse("notice");

@@ -946,6 +946,8 @@ export const ar: Dictionary = {
     scheduleStart: "البداية",
     scheduleEnd: "النهاية",
     scheduleOvertimeStart: "بداية الإضافي",
+    scheduleRotatingOff: "إجازة أسبوعية متنقلة (أمن)",
+    scheduleRotatingOffHint: "الجمعة يوم عمل عادي، ولكل موظف يوم راحة في الأسبوع. الأسبوع (سبت إلى جمعة) الذي لا يأخذ فيه راحة يضيف يوماً لرصيد إجازاته.",
     scheduleActive: "متاح للموظفين",
     noSchedules: "مفيش مواعيد ثابتة لسه",
     rulesTitle: "قواعد الحساب",

@@ -946,6 +946,8 @@ export const en: Dictionary = {
     scheduleStart: "Start",
     scheduleEnd: "End",
     scheduleOvertimeStart: "Overtime start",
+    scheduleRotatingOff: "Rotating weekly day off (security)",
+    scheduleRotatingOffHint: "Friday is a normal working day and each employee has one day off a week. A Saturday-to-Friday week with no day off adds 1 day to the leave balance.",
     scheduleActive: "Offered to employees",
     noSchedules: "No fixed schedules yet",
     rulesTitle: "Payroll rules",

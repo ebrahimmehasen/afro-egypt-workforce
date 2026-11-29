@@ -16,6 +16,7 @@ export async function loadScheduleRows(): Promise<ScheduleRow[]> {
     startTime: s.startTime,
     endTime: s.endTime,
     overtimeStart: s.overtimeStart,
+    rotatingWeeklyOff: s.rotatingWeeklyOff,
     active: s.active,
     deletedAt: s.deletedAt ? s.deletedAt.toISOString() : null,
     employees: s._count.employees,

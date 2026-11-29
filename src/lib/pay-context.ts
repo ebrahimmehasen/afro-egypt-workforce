@@ -18,6 +18,7 @@ export interface WorkScheduleRow {
   startTime: string;
   endTime: string;
   overtimeStart: string | null;
+  rotatingWeeklyOff?: boolean;
   active: boolean;
   sortOrder: number;
   deletedAt: string | null;

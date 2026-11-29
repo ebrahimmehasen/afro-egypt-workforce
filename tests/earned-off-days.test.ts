@@ -32,3 +32,31 @@ describe("earned days join the balance", () => {
     expect(b).toEqual(a);
   });
 });
+
+import { rotatingOffCredit, checkAnnualLeaveRequest } from "@/lib/leave-balance";
+
+describe("rotatingOffCredit", () => {
+  const week = (start: number, n = 7) => Array.from({ length: n }, (_, i) => `2026-11-${String(start + i).padStart(2, "0")}`);
+  const worked = (days: string[]) => days.map((date) => ({ date, status: "present" }));
+  it("a worked Saturday-to-Friday week with no gap earns 1", () => {
+    expect(rotatingOffCredit({ hireDate: "2025-01-01", asOf: "2026-11-13", leaves: [], attendance: worked(week(7)) })).toBe(1);
+  });
+  it("one day with no record in the week means he took his day off: nothing earned", () => {
+    expect(rotatingOffCredit({ hireDate: "2025-01-01", asOf: "2026-11-13", leaves: [], attendance: worked(week(7, 6)) })).toBe(0);
+  });
+  it("an approved leave day counts as the day off", () => {
+    const leaves = [{ type: "annual", status: "approved" as const, from: "2026-11-10", to: "2026-11-10" }];
+    expect(rotatingOffCredit({ hireDate: "2025-01-01", asOf: "2026-11-13", leaves, attendance: worked(week(7)) })).toBe(0);
+  });
+  it("days before the tracking date or the hire date are never counted", () => {
+    expect(rotatingOffCredit({ hireDate: "2026-11-09", asOf: "2026-11-13", leaves: [], attendance: worked(week(7)) })).toBe(0);
+    expect(rotatingOffCredit({ hireDate: "2025-01-01", asOf: "2026-11-13", leaves: [], attendance: worked(week(7)), trackedFrom: "2026-11-08" })).toBe(0);
+  });
+  it("a request can be covered by earned days before the 6 months", () => {
+    const r = checkAnnualLeaveRequest({ hireDate: "2026-10-01", leaves: [], from: "2026-11-25", to: "2026-11-25", now: new Date(2026, 10, 20, 9), earnedOffDays: 1 });
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.fromBalance).toBe(1);
+    const none = checkAnnualLeaveRequest({ hireDate: "2026-10-01", leaves: [], from: "2026-11-25", to: "2026-11-25", now: new Date(2026, 10, 20, 9) });
+    expect(none.ok).toBe(false);
+  });
+});

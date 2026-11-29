@@ -35,7 +35,7 @@ import { dayStr } from "@/lib/serialize";
 import { annualLeaveBalance, leaveCharges, type DayCharge } from "@/lib/leave-balance";
 import { LeaveBalanceCard } from "@/components/leaves/leave-balance-card";
 import { today } from "@/lib/today";
-import { loadDayKindRule, trackedAbsentDays } from "@/lib/leave-days";
+import { balanceRule, loadDayKindRule, loadRotatingEmployeeIds, trackedAbsentDays } from "@/lib/leave-days";
 import { dayPayRows } from "@/lib/day-pay-view";
 import { loadMidDayInputs } from "@/lib/mid-day-view";
 import { employeeFormOptions, kindOf, loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
@@ -85,16 +85,25 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
   const archived = isArchived(employee);
   // Annual-leave balance, worked out now from the hire date, this employee's leaves and the days they were absent
   // (db is already scoped). The same inputs settle, day by day, which absences the balance paid for.
-  const dayKindOf = await loadDayKindRule();
+  const baseDayKind = await loadDayKindRule();
+  const rotatingIds = await loadRotatingEmployeeIds();
   const balanceLeaves = db.leaves.filter((l) => l.employeeId === employee.id);
   const absentDays = trackedAbsentDays(db.dailyAttendance.filter((a) => a.employeeId === employee.id));
   const todayStr = today();
+  const rule = balanceRule(rotatingIds.has(employee.id), baseDayKind, {
+    hireDate: employee.hireDate,
+    asOf: todayStr,
+    leaves: balanceLeaves,
+    attendance: db.dailyAttendance.filter((a) => a.employeeId === employee.id),
+  });
+  const dayKindOf = rule.kindOf;
   const leaveBalance = annualLeaveBalance({
     hireDate: employee.hireDate,
     leaves: balanceLeaves,
     absentDays,
     asOf: todayStr,
     kindOf: dayKindOf,
+    earnedOffDays: rule.earnedOffDays,
   });
   const chargesByYear = new Map<number, Map<string, DayCharge>>();
   const chargeFor = (date: string) => {
@@ -102,7 +111,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
     if (!chargesByYear.has(year)) {
       chargesByYear.set(
         year,
-        leaveCharges({ hireDate: employee.hireDate, leaves: balanceLeaves, absentDays, year, upTo: todayStr, kindOf: dayKindOf }),
+        leaveCharges({ hireDate: employee.hireDate, leaves: balanceLeaves, absentDays, year, upTo: todayStr, kindOf: dayKindOf, earnedOffDays: rule.earnedOffDays }),
       );
     }
     return chargesByYear.get(year)!.get(date);

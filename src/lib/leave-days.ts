@@ -3,7 +3,7 @@ import { dayKind, parseWeeklyOffDays } from "@/lib/pay-engine";
 import { FALLBACK_WEEKLY_OFF_DAYS } from "@/lib/pay-defaults";
 import { ABSENCE_TRACKING_FROM } from "@/lib/attendance-engine";
 import { dayStr } from "@/lib/serialize";
-import type { BalanceLeave, DayKindOf } from "@/lib/leave-balance";
+import { rotatingOffCredit, type BalanceLeave, type DayKindOf } from "@/lib/leave-balance";
 
 /**
  * Reads the weekly day off (Settings → attendance) and the public holidays once, and returns what kind of day a
@@ -18,6 +18,31 @@ export async function loadDayKindRule(): Promise<DayKindOf> {
   const weeklyOff = parseWeeklyOffDays(attendance?.weeklyOffDays ?? FALLBACK_WEEKLY_OFF_DAYS);
   const spans = holidays.map((h) => ({ from: dayStr(h.from), to: dayStr(h.to) }));
   return (day) => dayKind(day, weeklyOff, spans);
+}
+
+/** The employees on a work schedule flagged "rotating weekly off" (security): Friday is a normal day for them. */
+export async function loadRotatingEmployeeIds(): Promise<Set<string>> {
+  const rows = await prisma.employee.findMany({ where: { deletedAt: null, workSchedule: { is: { rotatingWeeklyOff: true } } }, select: { id: true } });
+  return new Set(rows.map((r) => r.id));
+}
+
+/** For a rotating-weekly-off employee the weekly off is not a fixed day: Friday counts as a working day. Holidays unchanged. */
+export const rotatingKindOf = (base: DayKindOf): DayKindOf => (day) => {
+  const k = base(day);
+  return k === "weekly_off" ? "workday" : k;
+};
+
+/**
+ * What an employee's balance reads besides the common rule: for a rotating-weekly-off employee Friday is a normal
+ * day and the weeks with no day off earn days; for everyone else the base rule and 0 days, i.e. nothing changes.
+ */
+export function balanceRule(
+  rotating: boolean,
+  base: DayKindOf,
+  e: { hireDate: string; asOf: string; leaves: BalanceLeave[]; attendance: { date: string; status: string }[] },
+): { kindOf: DayKindOf; earnedOffDays: number } {
+  if (!rotating) return { kindOf: base, earnedOffDays: 0 };
+  return { kindOf: rotatingKindOf(base), earnedOffDays: rotatingOffCredit({ ...e, trackedFrom: ABSENCE_TRACKING_FROM }) };
 }
 
 /**
