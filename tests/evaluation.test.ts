@@ -239,3 +239,15 @@ describe.skipIf(!hasDb)("what the list and detail pages read", () => {
     expect(doc.url).toMatch(/^\/api\/employees\/[^/]+\/documents\?docId=/);
   });
 });
+
+import { describe as describeG, it as itG, expect as expectG } from "vitest";
+import { ar as arG } from "@/lib/i18n/dictionaries/ar";
+import { en as enG } from "@/lib/i18n/dictionaries/en";
+describeG("Grades label (UI rename only)", () => {
+  itG("menu and page title say Grades / الجريدز", () => {
+    expectG(enG.nav.evaluation).toBe("Grades");
+    expectG(enG.evaluation.title).toBe("Grades");
+    expectG(arG.nav.evaluation).toBe("الجريدز");
+    expectG(arG.evaluation.title).toBe("الجريدز");
+  });
+});
