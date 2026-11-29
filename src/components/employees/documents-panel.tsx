@@ -17,12 +17,15 @@ export function DocumentsPanel({
   employeeId,
   documents,
   requiredTypes,
+  hiddenTypes = [],
   canManage,
 }: {
   employeeId: string;
   documents: EmployeeDocument[];
   /** This employee's own required document types (custom list, else the company default). */
   requiredTypes: EmployeeDocumentType[];
+  /** Slots that do not apply to this employee (e.g. military service for a woman) — not shown at all. */
+  hiddenTypes?: EmployeeDocumentType[];
   canManage: boolean;
 }) {
   const t = useT();
@@ -41,7 +44,7 @@ export function DocumentsPanel({
   // Optional slots only clutter the list when empty — managers still see them all,
   // since that's where a document is moved into the required list from.
   const optionalShown = EMPLOYEE_DOCUMENT_TYPES.filter(
-    (ty) => !requiredTypes.includes(ty) && (byType.has(ty) || canManage),
+    (ty) => !requiredTypes.includes(ty) && !hiddenTypes.includes(ty) && (byType.has(ty) || canManage),
   );
 
   async function upload(type: EmployeeDocumentType, file: File) {
