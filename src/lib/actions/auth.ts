@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { clearSessionCookie, setSessionCookie } from "@/lib/auth";
+import type { HeadAccessSettings } from "@/lib/types";
 
 export interface LoginState {
   error?: string;
@@ -42,6 +43,7 @@ export async function loginAction(_prevState: LoginState, formData: FormData): P
     departmentId: user.departmentId ?? undefined,
     departmentIds: Array.isArray(user.departmentIds) ? (user.departmentIds as string[]) : [],
     permissions: Array.isArray(user.permissions) ? (user.permissions as string[]) : [],
+    headAccess: user.headAccess as HeadAccessSettings | null,
   });
   redirect("/dashboard");
 }

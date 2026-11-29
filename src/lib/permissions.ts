@@ -1,5 +1,5 @@
 import { Role, User } from "@/lib/types";
-import { canUseCaseProof } from "@/lib/case-proof/audience";
+import { canViewCaseProofNav } from "@/lib/case-proof/audience";
 
 /**
  * Grantable page permissions. admin/employee never consult this list (see
@@ -37,7 +37,7 @@ const ADMIN_NAV = [
 ];
 const EMPLOYEE_NAV = ["/dashboard", "/attendance", "/leaves", "/payroll"];
 
-type SessionLike = Pick<User, "role" | "permissions"> & Partial<Pick<User, "departmentIds">>;
+type SessionLike = Pick<User, "role" | "permissions"> & Partial<Pick<User, "departmentIds" | "headAccess">>;
 
 /**
  * Self-service accounts see only their own data (own attendance, leaves,
@@ -59,10 +59,10 @@ export function hasPermission(user: SessionLike, key: PermissionKey): boolean {
   return Array.isArray(user.permissions) && user.permissions.includes(key);
 }
 
-/** The pages a user can open: their role's pages, plus Case proof for the admin and a department supervisor (see canUseCaseProof). */
+/** The pages a user can open: their role's pages, plus Case proof for the admin, a department head with the switch on, and an HR account with its view switch on (see canViewCaseProofNav). */
 export function allowedNavPaths(user: SessionLike): string[] {
   const base = basePaths(user);
-  return canUseCaseProof(user) ? [...base, "/case-proof"] : base;
+  return canViewCaseProofNav(user) ? [...base, "/case-proof"] : base;
 }
 
 function basePaths(user: SessionLike): string[] {
