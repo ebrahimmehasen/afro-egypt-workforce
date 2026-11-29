@@ -8,7 +8,8 @@ import { takeSlot } from "@/lib/assistant/rate-limit";
 
 export const CV_AI_LIMITS = {
   maxBytes: 3 * 1024 * 1024,
-  timeoutMs: 45_000,
+  /** How long the server waits for the assistant. The form itself stops waiting after ~30 s but keeps the request open so a late answer can still fill EMPTY fields. Under Cloudflare's 100 s limit. */
+  timeoutMs: 80_000,
   perIpLimit: 5,
   perIpWindowMs: 10 * 60 * 1000,
   globalLimit: 60,

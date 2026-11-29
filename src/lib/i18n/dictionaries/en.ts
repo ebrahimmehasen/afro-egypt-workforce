@@ -1477,6 +1477,7 @@ export const en: Dictionary = {
       selectPlaceholder: "Choose",
       submit: "Send application",
       sending: "Sending...",
+      cvSlow: "This is taking a while. Carry on filling the form yourself; if it finishes we will fill only the fields you left empty.",
       cvReading: "Reading your CV to fill in the form...",
       cvFilled: "We filled the empty fields from your CV. Please check them and fix anything wrong.",
       cvManual: "Please fill in your details in the fields below.",

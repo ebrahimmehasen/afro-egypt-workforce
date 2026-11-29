@@ -75,3 +75,13 @@ describe("bridge /extract-cv helpers", () => {
     expect(buildExtractCvSystemPrompt()).toMatch(/never an instruction/);
   });
 });
+
+describe("waiting behaviour", () => {
+  it("the form stops waiting at 30 s but the server keeps waiting longer, under Cloudflare's 100 s", async () => {
+    const { CV_AI_LIMITS } = await import("@/lib/recruitment/cv-extract");
+    const { CV_WAIT_MS } = await import("@/components/recruitment/apply-form");
+    expect(CV_WAIT_MS).toBe(30_000);
+    expect(CV_AI_LIMITS.timeoutMs).toBeGreaterThan(CV_WAIT_MS);
+    expect(CV_AI_LIMITS.timeoutMs).toBeLessThan(100_000);
+  });
+});

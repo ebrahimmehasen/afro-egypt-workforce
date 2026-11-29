@@ -28,6 +28,9 @@ export interface ApplyJobView {
   salaryText: string | null;
 }
 
+/** How long the form shows "reading your CV" before telling the applicant to carry on by hand. */
+export const CV_WAIT_MS = 30_000;
+
 const selectCls = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
 /**
@@ -42,7 +45,7 @@ export function ApplyForm({ jobs, fields, allowOtherJob = false, cvAi = false }:
   const [nid, setNid] = useState("");
   // a valid national ID fills the date of birth and the gender (the server derives them again and wins)
   const derived = parseNationalId(nid.trim());
-  const [cvStatus, setCvStatus] = useState<"idle" | "reading" | "filled" | "manual">("idle");
+  const [cvStatus, setCvStatus] = useState<"idle" | "reading" | "slow" | "filled" | "manual">("idle");
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -55,6 +58,9 @@ export function ApplyForm({ jobs, fields, allowOtherJob = false, cvAi = false }:
   async function onCvChosen(file: File | undefined) {
     if (!cvAi || !file) return;
     setCvStatus("reading");
+    // after CV_WAIT_MS the form stops saying "reading" and invites manual entry; the request stays open, and a late
+    // answer still fills only fields that are STILL empty (never overwrites what the applicant typed meanwhile)
+    const slowTimer = setTimeout(() => setCvStatus((s) => (s === "reading" ? "slow" : s)), CV_WAIT_MS);
     try {
       const fd = new FormData();
       fd.set("__mode", "extract");
@@ -74,6 +80,8 @@ export function ApplyForm({ jobs, fields, allowOtherJob = false, cvAi = false }:
       setCvStatus(filled > 0 ? "filled" : "manual");
     } catch {
       setCvStatus("manual");
+    } finally {
+      clearTimeout(slowTimer);
     }
   }
 
@@ -177,7 +185,7 @@ export function ApplyForm({ jobs, fields, allowOtherJob = false, cvAi = false }:
                     <Input id={id} name={f.key} type="file" multiple={f.key !== CV_KEY} accept={APPLICATION_ACCEPT_ATTR} required={f.key === CV_KEY ? cvNeeded : f.required} onChange={f.key === CV_KEY ? (e) => void onCvChosen(e.target.files?.[0]) : undefined} />
                     {f.key === CV_KEY && cvAi && cvStatus !== "idle" && (
                       <p className="text-xs text-muted-foreground" data-testid="cv-status" role="status">
-                        {cvStatus === "reading" ? a.cvReading : cvStatus === "filled" ? a.cvFilled : a.cvManual}
+                        {cvStatus === "reading" ? a.cvReading : cvStatus === "slow" ? a.cvSlow : cvStatus === "filled" ? a.cvFilled : a.cvManual}
                       </p>
                     )}
                     <p className="text-xs text-muted-foreground">{format(a.fileHint, { size: Math.round(L.maxFileBytes / (1024 * 1024)), count: f.key === CV_KEY ? L.maxCvFiles : L.maxFiles })}</p>
