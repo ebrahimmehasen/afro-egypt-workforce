@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { recordChange } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import { canManagePermissions, isStaffRole, PERMISSION_KEYS } from "@/lib/permissions";
+import { HEAD_BASIC_FIELD_KEYS } from "@/lib/department-head/config";
+import type { HeadAccessSettings } from "@/lib/types";
 import { ActionState } from "@/hooks/use-action-feedback";
 import { getT } from "@/lib/i18n";
 
@@ -21,6 +23,12 @@ const schema = z.object({
   directEdit: z.boolean().default(false),
   permissions: z.array(z.enum(PERMISSION_KEYS as [string, ...string[]])).default([]),
   departmentIds: z.array(z.string()).default([]),
+  headCanRaiseCaseProof: z.boolean().default(true),
+  headCanViewPay: z.boolean().default(false),
+  headCanViewAttendance: z.boolean().default(true),
+  headEmployeeDataLevel: z.enum(["full", "basic"]).default("full"),
+  headBasicFields: z.array(z.enum(HEAD_BASIC_FIELD_KEYS as unknown as [string, ...string[]])).default([]),
+  hrCanViewCaseProofs: z.boolean().default(true),
 });
 
 /**
@@ -39,8 +47,17 @@ export async function updateUserPermissions(_prev: ActionState, formData: FormDa
   const permissions = PERMISSION_KEYS.filter((k) => formData.get(`perm_${k}`) != null);
   const allDepartments = await prisma.department.findMany({ where: { deletedAt: null }, select: { id: true } });
   const departmentIds = allDepartments.map((d) => d.id).filter((depId) => formData.get(`dept_${depId}`) != null);
+  const headCanRaiseCaseProof = formData.get("headCanRaiseCaseProof") != null;
+  const headCanViewPay = formData.get("headCanViewPay") != null;
+  const headCanViewAttendance = formData.get("headCanViewAttendance") != null;
+  const headEmployeeDataLevel = formData.get("headEmployeeDataLevel") === "basic" ? "basic" : "full";
+  const headBasicFields = HEAD_BASIC_FIELD_KEYS.filter((k) => formData.get(`headBasicField_${k}`) != null);
+  const hrCanViewCaseProofs = formData.get("hrCanViewCaseProofs") != null;
 
-  const parsed = schema.safeParse({ id, active, directEdit, permissions, departmentIds });
+  const parsed = schema.safeParse({
+    id, active, directEdit, permissions, departmentIds,
+    headCanRaiseCaseProof, headCanViewPay, headCanViewAttendance, headEmployeeDataLevel, headBasicFields, hrCanViewCaseProofs,
+  });
   if (!parsed.success) return { error: t.validation.invalidData };
 
   const target = await prisma.user.findUnique({ where: { id: parsed.data.id } });
@@ -49,18 +66,33 @@ export async function updateUserPermissions(_prev: ActionState, formData: FormDa
   }
 
   const scopeLabel = (ids: string[]) => (ids.length === 0 ? t.common.allDepartments : ids.join(", "));
+  const oldHeadAccess = (target.headAccess as HeadAccessSettings | null) ?? {};
+  const headAccess: HeadAccessSettings = {
+    canRaiseCaseProof: parsed.data.headCanRaiseCaseProof,
+    canViewPay: parsed.data.headCanViewPay,
+    canViewAttendance: parsed.data.headCanViewAttendance,
+    employeeDataLevel: parsed.data.headEmployeeDataLevel,
+    basicFields: parsed.data.headBasicFields,
+    hrViewCaseProofs: parsed.data.hrCanViewCaseProofs,
+  };
+  const headAccessSummary = (h: HeadAccessSettings) =>
+    target.role === "supervisor"
+      ? `${h.canRaiseCaseProof ?? true ? "+" : "-"}case-proof ${h.canViewPay ?? false ? "+" : "-"}pay ${h.canViewAttendance ?? true ? "+" : "-"}attendance ${h.employeeDataLevel ?? "full"}(${(h.basicFields ?? []).join(",")})`
+      : target.role === "hr"
+        ? `${h.hrViewCaseProofs ?? true ? "+" : "-"}case-proof-view`
+        : "-";
 
   await recordChange(
     {
       module: t.nav.permissions,
       action: t.users.auditUpdate,
-      oldValue: `${target.name} — ${(target.permissions as string[] | null)?.join(", ") || "-"} — ${scopeLabel((target.departmentIds as string[] | null) ?? [])} — ${target.active ? t.users.active : t.users.inactive}${target.directEdit ? ` — ${t.permissions.directEditShort}` : ""}`,
-      newValue: `${target.name} — ${parsed.data.permissions.join(", ") || "-"} — ${scopeLabel(parsed.data.departmentIds)} — ${parsed.data.active ? t.users.active : t.users.inactive}${parsed.data.directEdit ? ` — ${t.permissions.directEditShort}` : ""}`,
+      oldValue: `${target.name} — ${(target.permissions as string[] | null)?.join(", ") || "-"} — ${scopeLabel((target.departmentIds as string[] | null) ?? [])} — ${target.active ? t.users.active : t.users.inactive}${target.directEdit ? ` — ${t.permissions.directEditShort}` : ""} — ${headAccessSummary(oldHeadAccess)}`,
+      newValue: `${target.name} — ${parsed.data.permissions.join(", ") || "-"} — ${scopeLabel(parsed.data.departmentIds)} — ${parsed.data.active ? t.users.active : t.users.inactive}${parsed.data.directEdit ? ` — ${t.permissions.directEditShort}` : ""} — ${headAccessSummary(headAccess)}`,
     },
     (tx) =>
       tx.user.update({
         where: { id: parsed.data.id },
-        data: { permissions: parsed.data.permissions, departmentIds: parsed.data.departmentIds, directEdit: parsed.data.directEdit, active: parsed.data.active },
+        data: { permissions: parsed.data.permissions, departmentIds: parsed.data.departmentIds, directEdit: parsed.data.directEdit, active: parsed.data.active, headAccess },
       }),
   );
 
