@@ -18,6 +18,7 @@ import { missingAcknowledgmentKeys, requiredAcknowledgmentKeys } from "@/lib/ack
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { ArchiveEmployeeButton } from "@/components/employees/archive-employee-button";
 import { isArchived, isManuallyArchived } from "@/lib/employee-order";
+import { GenerateDocumentCard } from "@/components/smart-documents/generate-card";
 import { DocumentsPanel } from "@/components/employees/documents-panel";
 import { AcknowledgmentsPanel } from "@/components/employees/acknowledgments-panel";
 import { FileWarning } from "lucide-react";
@@ -77,6 +78,10 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
   const missingAcks = missingAcknowledgmentKeys(acknowledgments, requiredAcks);
   const missingFilesCount = missingDocs.length + missingAcks.length;
   const canManageDocs = canManageEmployeeFiles(user);
+  const smartTemplates = canManageDocs ? await prisma.documentTemplate.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, title: true } }) : [];
+  const smartHistory = canManageDocs
+    ? (await prisma.generatedDocument.findMany({ where: { employeeId: employee.id }, orderBy: { createdAt: "desc" }, take: 20 })).map((d) => ({ id: d.id, title: d.title, createdBy: d.createdBy, createdAt: dayStr(d.createdAt) }))
+    : [];
   // case proofs: the admin and the supervisors of this employee's department only (nobody else sees the tab or the data)
   // (this page is keyed by the employee NUMBER in the URL; the tab reads by the employee's database id, employee.id)
   const { show: showCaseProof, cases: caseProofs } = await loadEmployeeCaseProofTab(user, { id: employee.id, departmentId: employee.departmentId });
@@ -226,6 +231,15 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
             requiredKeys={requiredAcks}
             canManage={canManageDocs}
           />
+          {canManageDocs && (
+            <GenerateDocumentCard
+              employeeId={employee.id}
+              templates={smartTemplates}
+              history={smartHistory}
+              ar={locale !== "en"}
+              canManageTemplates={canManageDocs}
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="basic">

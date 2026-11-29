@@ -322,6 +322,7 @@ model Employee {
   allowances      Allowance[]
   payrollRecords  PayrollRecord[]
   documents       EmployeeDocument[]
+  generatedDocuments GeneratedDocument[]
   acknowledgments EmployeeAcknowledgment[]
   users           User[]
   managedDepartments Department[] @relation("DepartmentManager")
@@ -1147,6 +1148,38 @@ model EvaluationReview {
   createdById   String
   createdByName String
   createdAt     DateTime            @default(now())
+
+  @@index([employeeId, createdAt])
+}
+
+/// A paper HR writes once with {{placeholders}} (employee name, national id, ...) and prints pre-filled for any employee.
+/// Editable in the app; nothing about a template is hardcoded.
+model DocumentTemplate {
+  id        String   @id @default(cuid())
+  title     String
+  body      String   @db.Text
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  generated GeneratedDocument[]
+
+  @@index([active, sortOrder])
+}
+
+/// One paper generated for one employee: a frozen snapshot of the filled text (so editing or deleting the template later
+/// never changes what was printed), kept in the employee's file as history.
+model GeneratedDocument {
+  id         String            @id @default(cuid())
+  employeeId String
+  employee   Employee          @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  templateId String?
+  template   DocumentTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  title      String
+  body       String            @db.Text
+  createdBy  String
+  createdAt  DateTime          @default(now())
 
   @@index([employeeId, createdAt])
 }

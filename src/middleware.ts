@@ -5,7 +5,7 @@ import { isAllowedOnApplyHost, isApplyOnlyHost } from "@/lib/apply-host-gate";
 import { HeadAccessSettings, Role } from "@/lib/types";
 
 const SESSION_COOKIE = "afro_egypt_session";
-const ALWAYS_ALLOWED = ["/dashboard", "/payslip", "/leave-paper"];
+const ALWAYS_ALLOWED = ["/dashboard", "/payslip", "/leave-paper", "/document-paper"];
 // The set the matcher below used to exclude outright. Kept here, verbatim, so a request on any OTHER host still
 // skips the gate exactly as before — this middleware never ran on these paths until the apply-only gate needed to.
 const MATCHER_EXCLUDED = (pathname: string) =>
