@@ -1,3 +1,4 @@
+import { parseNationalId } from "@/lib/national-id";
 import { RECRUITMENT_LIMITS as L } from "@/lib/recruitment/config";
 
 // The public application form is configured from the internal screen (FormField rows). This file is the one place that knows
@@ -66,6 +67,7 @@ export const DEFAULT_FIELDS: FieldDef[] = [
   d("email", "البريد الإلكتروني", "Email", "text", 40),
   d("nationalId", "الرقم القومي", "National ID", "text", 50, { required: true }),
   d("birthDate", "تاريخ الميلاد", "Date of birth", "date", 60, { required: true }),
+  d("gender", "النوع", "Gender", "select", 65, { required: true, options: [{ value: "male", ar: "ذكر", en: "Male" }, { value: "female", ar: "أنثى", en: "Female" }] }),
   d("city", "العنوان / المدينة", "Address / city", "text", 70, { required: true }),
   d("education", "المؤهل الدراسي", "Education", "text", 80, { required: true }),
   d("experience", "الخبرات السابقة", "Previous experience", "longtext", 90),
@@ -138,6 +140,7 @@ export interface ValidatedSubmission {
   email?: string;
   nationalId?: string;
   birthDate?: Date;
+  gender?: "male" | "female";
   city?: string;
   education?: string;
   experience?: string;
@@ -163,7 +166,9 @@ function checkValue(field: FieldDef, raw: string): { value: string | number | Da
     case "email":
       return raw.length <= L.maxEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) ? { value: raw } : "invalid";
     case "nationalId":
-      return new RegExp(`^\\d{${L.nationalIdLength}}$`).test(raw) ? { value: raw } : "invalid";
+      return new RegExp(`^\\d{${L.nationalIdLength}}$`).test(raw) && parseNationalId(raw).ok ? { value: raw } : "invalid";
+    case "gender":
+      return raw === "male" || raw === "female" ? { value: raw } : "invalid";
     case "birthDate": {
       const date = validIsoDate(raw);
       return date && date.getTime() < Date.now() && date.getUTCFullYear() >= 1900 ? { value: date } : "invalid";
@@ -205,9 +210,16 @@ function checkValue(field: FieldDef, raw: string): { value: string | number | Da
  * and the files excluded). Any entry that is not a VISIBLE field is rejected: a hidden question cannot be answered by posting
  * it anyway, and an unknown name is never silently kept.
  */
-export function validateSubmission(config: FieldDef[], values: Record<string, string>, opts: { allowOtherJob?: boolean } = {}): SubmissionResult {
+export function validateSubmission(config: FieldDef[], rawValues: Record<string, string>, opts: { allowOtherJob?: boolean } = {}): SubmissionResult {
   const errors: Record<string, FieldError> = {};
   const byKey = new Map(config.map((f) => [f.key, f]));
+  // A valid national ID decides the date of birth and the gender (the server's answer, whatever the browser sent).
+  const values = { ...rawValues };
+  const derived = parseNationalId((rawValues.nationalId ?? "").trim());
+  if (derived.ok) {
+    if (byKey.get("birthDate")?.visible) values.birthDate = derived.info.birthDate;
+    if (byKey.get("gender")?.visible) values.gender = derived.info.gender;
+  }
 
   const wantsOther = opts.allowOtherJob === true && (values[JOB_FIELD_KEY] ?? "").trim() === OTHER_JOB_VALUE;
   for (const key of Object.keys(values)) {

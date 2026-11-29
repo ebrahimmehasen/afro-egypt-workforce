@@ -95,6 +95,7 @@ export async function submitApplication(input: {
         email: v.email,
         nationalId: v.nationalId,
         birthDate: v.birthDate,
+        gender: v.gender,
         city: v.city,
         education: v.education,
         experience: v.experience,

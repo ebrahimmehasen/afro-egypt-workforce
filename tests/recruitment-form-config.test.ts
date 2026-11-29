@@ -32,7 +32,7 @@ const errorsOf = (rows: FormFieldRow[], values: Record<string, string>) => {
 describe("the default form", () => {
   it("is the proposed field set, in order, with the three core fields first, always required", () => {
     const config = resolveFormConfig([]);
-    expect(config.map((f) => f.key)).toEqual(["job", "fullName", "phone", "email", "nationalId", "birthDate", "city", "education", "experience", "expectedSalary", "cv", "certificates"]);
+    expect(config.map((f) => f.key)).toEqual(["job", "fullName", "phone", "email", "nationalId", "birthDate", "gender", "city", "education", "experience", "expectedSalary", "cv", "certificates"]);
     for (const key of CORE_FIELD_KEYS) expect(config.find((f) => f.key === key)).toMatchObject({ builtin: true, required: true, visible: true });
     expect(config.filter((f) => f.visible)).toHaveLength(DEFAULT_FIELDS.length);
   });
@@ -140,9 +140,12 @@ describe("the default fields keep their rules, and custom types are checked", ()
   it("rejects bad values", () => {
     expect(errorsOf([], { ...valid, phone: "abc" })).toEqual({ phone: "invalid" });
     expect(errorsOf([], { ...valid, email: "nope" })).toEqual({ email: "invalid" });
-    expect(errorsOf([], { ...valid, nationalId: "123" })).toEqual({ nationalId: "invalid" });
-    expect(errorsOf([], { ...valid, birthDate: "2999-01-01" })).toEqual({ birthDate: "invalid" });
-    expect(errorsOf([], { ...valid, birthDate: "1998-02-30" })).toEqual({ birthDate: "invalid" });
+    expect(errorsOf([], { ...valid, nationalId: "123" })).toEqual({ nationalId: "invalid", gender: "required" });
+    // with the national ID field switched off, the date of birth is validated on its own (a valid ID otherwise decides it)
+    const { nationalId: _nid, ...noId } = valid as Record<string, string>;
+    const idOff = [row({ key: "nationalId", visible: false, required: false })];
+    expect(errorsOf(idOff, { ...noId, gender: "male", birthDate: "2999-01-01" })).toEqual({ birthDate: "invalid" });
+    expect(errorsOf(idOff, { ...noId, gender: "male", birthDate: "1998-02-30" })).toEqual({ birthDate: "invalid" });
     expect(errorsOf([], { ...valid, expectedSalary: "-5" })).toEqual({ expectedSalary: "invalid" });
     expect(errorsOf([], { ...valid, fullName: "A" })).toEqual({ fullName: "invalid" });
   });
