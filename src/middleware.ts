@@ -74,7 +74,8 @@ export function middleware(request: NextRequest) {
     };
     // the chat page itself verifies the signature and the admin role; this is only the quick redirect
     if (pathname === "/assistant" && !signedIn && request.method === "GET") return withApplyHostSecurityHeaders(to("/login"), pathname);
-    if (pathname === "/login" && signedIn && request.method === "GET") return withApplyHostSecurityHeaders(to("/assistant"), pathname);
+    // No "/login with a cookie -> /assistant" redirect here: the cookie is not verified in this file, so a stale or invalid one
+    // would bounce /login -> /assistant -> /login forever. The login page itself sends a VALID session on to /assistant.
     return withApplyHostSecurityHeaders(NextResponse.next(), pathname);
   }
 

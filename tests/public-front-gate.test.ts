@@ -47,9 +47,11 @@ describe("public front gate: middleware on the landing host", () => {
       expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     }
   });
-  it("sends /assistant without a session to /login, and /login with a session to /assistant", () => {
+  it("sends /assistant without a session to /login, and never bounces /login back (a stale cookie would loop)", () => {
     expect(call("GET", "/assistant").headers.get("location")).toContain("/login");
-    expect(call("GET", "/login", { cookie: "afro_egypt_session=x.y" }).headers.get("location")).toContain("/assistant");
+    const withCookie = call("GET", "/login", { cookie: "afro_egypt_session=x.y" });
+    expect(withCookie.status).toBe(200);
+    expect(withCookie.headers.get("location")).toBeNull();
   });
   it("lets /assistant through with a session cookie (the page verifies the admin role itself)", () => {
     expect(call("GET", "/assistant", { cookie: "afro_egypt_session=x.y" }).status).toBe(200);

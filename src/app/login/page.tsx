@@ -1,4 +1,8 @@
 import Image from "next/image";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/auth";
+import { isLandingHost } from "@/lib/landing-host";
 import { LoginForm } from "./login-form";
 import { COMPANY } from "@/lib/constants";
 import { Badge } from "@/components/ui/badge";
@@ -6,7 +10,11 @@ import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { getDictionary } from "@/lib/i18n";
 import { getLocale } from "@/lib/i18n/locale";
 
+export const dynamic = "force-dynamic";
+
 export default async function LoginPage() {
+  // on the public hostname, someone already signed in (a verified session, not just a cookie) goes straight to the chat
+  if (isLandingHost((await headers()).get("host")) && (await getSession())) redirect("/assistant");
   const locale = await getLocale();
   const t = getDictionary(locale);
 
