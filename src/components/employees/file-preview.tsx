@@ -22,16 +22,22 @@ export function FilePreview({
   url,
   name,
   mime,
+  initialRotation = 0,
+  onRotationSave,
 }: {
   url: string;
   name?: string;
   mime?: string;
+  /** The rotation saved for this file, if any. */
+  initialRotation?: number;
+  /** When given, every turn is saved through it (so it survives closing and reopening the page). */
+  onRotationSave?: (rotation: number) => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   // Kept here (not in ImageViewer, which lives only while the dialog is open) so reopening
   // this same document's viewer restores its rotation instead of resetting to 0.
-  const [rotation, setRotation] = useState(0);
+  const [rotation, setRotation] = useState(initialRotation);
   const kind = kindOf(url, mime);
   const filename = name ?? url.split("/").pop() ?? "file";
 
@@ -54,7 +60,7 @@ export function FilePreview({
 
           {/* images get zoom / rotate / drag here; a PDF keeps the browser's own viewer, which has those tools built in */}
           {kind === "image" && (
-            <ImageViewer src={url} alt={filename} rotation={rotation} onRotationChange={setRotation} />
+            <ImageViewer src={url} alt={filename} rotation={rotation} onRotationChange={(r) => { setRotation(r); onRotationSave?.(r); }} />
           )}
           {kind === "pdf" && (
             <div className="overflow-hidden rounded-lg border border-border bg-muted/30">

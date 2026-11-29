@@ -54,3 +54,20 @@ export async function setDocumentRequired(
   revalidatePath("/employees");
   return { success: true, message: t.documents.requirementSaved };
 }
+
+export const DOCUMENT_ROTATIONS = [0, 90, 180, 270] as const;
+
+/**
+ * Saves how a document image is turned in the viewer. Display only: the stored file is not rewritten, so the original is
+ * always intact and "0" brings it back. Same audience as the employee files.
+ */
+export async function setDocumentRotation(documentId: string, rotation: number): Promise<ActionState> {
+  const t = await getT();
+  const user = await getSession();
+  if (!user || !canManageEmployeeFiles(user)) return { error: t.validation.invalidData };
+  if (!(DOCUMENT_ROTATIONS as readonly number[]).includes(rotation)) return { error: t.validation.invalidData };
+  const doc = await prisma.employeeDocument.findUnique({ where: { id: documentId }, select: { id: true, employeeId: true } });
+  if (!doc || !(await canViewEmployee(user, doc.employeeId))) return { error: t.validation.invalidData };
+  await prisma.employeeDocument.update({ where: { id: documentId }, data: { rotation } });
+  return { success: true };
+}

@@ -109,6 +109,7 @@ export function toEmployeeDocument(d: PEmployeeDocument): EmployeeDocument {
     mimeType: d.mimeType ?? undefined,
     uploadedBy: d.uploadedBy ?? undefined,
     uploadedAt: iso(d.uploadedAt),
+    rotation: d.rotation,
   };
 }
 
