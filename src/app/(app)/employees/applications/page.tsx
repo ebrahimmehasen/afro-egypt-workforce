@@ -1,3 +1,4 @@
+import { applicationJobLabel } from "@/lib/recruitment/job-label";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Paperclip } from "lucide-react";
@@ -89,7 +90,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
               {applications.map((a) => (
                 <TableRow key={a.id}>
                   <TableCell className="font-medium"><Link className="hover:underline" href={`/employees/applications/${a.id}`}>{a.fullName}</Link></TableCell>
-                  <TableCell>{a.jobOpening.title}</TableCell>
+                  <TableCell>{applicationJobLabel(a, r.otherJobTag)}</TableCell>
                   <TableCell dir="ltr" className="text-end">{a.phone}</TableCell>
                   <TableCell><Badge variant={statusVariant[a.status]}>{r.statuses[a.status]}</Badge></TableCell>
                   <TableCell>{dateFmt.format(a.createdAt)}</TableCell>

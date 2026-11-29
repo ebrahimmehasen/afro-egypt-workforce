@@ -8,6 +8,7 @@ import { getSession } from "@/lib/auth";
 import { canManageApplications } from "@/lib/permissions";
 import { ActionState } from "@/hooks/use-action-feedback";
 import { getT } from "@/lib/i18n";
+import { applicationJobLabel } from "@/lib/recruitment/job-label";
 import { APPLICATION_STATUSES } from "@/lib/recruitment/config";
 import { DEFAULT_FIELDS, DEFAULT_KEYS, resolveFormConfig, type FieldType, type FormFieldRow } from "@/lib/recruitment/form-config";
 import { formFieldSchema, isValidCustomKey, jobSchema, newQuestionSchema, parseOptionLines } from "@/lib/recruitment/validation";
@@ -49,7 +50,7 @@ export async function updateApplication(_prev: ActionState, formData: FormData):
       action: t.auditActions.updateApplication,
       oldValue: `${application.fullName} — ${t.recruitment.admin.statuses[application.status]}`,
       newValue: `${t.recruitment.admin.statuses[status as keyof typeof t.recruitment.admin.statuses]}${note ? ` — ${note}` : ""}`,
-      reason: application.jobOpening.title,
+      reason: applicationJobLabel(application, t.recruitment.admin.otherJobTag),
     },
     (tx) => tx.jobApplication.update({ where: { id }, data: { status: status as (typeof APPLICATION_STATUSES)[number], note: note || null } }),
   );
@@ -67,6 +68,7 @@ export async function saveJob(_prev: ActionState, formData: FormData): Promise<A
     salaryMin: formData.get("salaryMin") ?? "",
     salaryMax: formData.get("salaryMax") ?? "",
     showSalary: flag(formData.get("showSalary")),
+    cvRequired: flag(formData.get("cvRequired")),
     sortOrder: formData.get("sortOrder") || 0,
   });
   if (!parsed.success) {
@@ -89,6 +91,21 @@ export async function saveJob(_prev: ActionState, formData: FormData): Promise<A
   }
   refresh();
   return { success: true, message: t.recruitment.admin.saved };
+}
+
+/** The "let applicants choose Another job" switch of the public form (Settings > Recruitment). */
+export async function setAllowOtherJob(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { t, user } = await authorize();
+  if (!user) return { error: t.validation.notAllowed };
+  const allow = flag(formData.get("allowOtherJob"));
+  const before = await prisma.recruitmentSettings.findUnique({ where: { id: "singleton" } });
+  await recordChange(
+    { module: t.nav.settings, action: t.auditActions.editJob, oldValue: `${t.recruitment.admin.recruitmentCard.allowOtherLabel}: ${before?.allowOtherJob ? "on" : "off"}`, newValue: `${t.recruitment.admin.recruitmentCard.allowOtherLabel}: ${allow ? "on" : "off"}` },
+    (tx) => tx.recruitmentSettings.upsert({ where: { id: "singleton" }, create: { id: "singleton", allowOtherJob: allow }, update: { allowOtherJob: allow } }),
+  );
+  refresh();
+  revalidatePath("/settings");
+  return { success: true, message: t.recruitment.admin.recruitmentCard.saved };
 }
 
 /** The row to store for a default field (its type never changes) or an existing custom one. */

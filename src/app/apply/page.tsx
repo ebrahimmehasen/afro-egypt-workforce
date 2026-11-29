@@ -6,7 +6,7 @@ import { format } from "@/lib/i18n/format";
 import { getLocale } from "@/lib/i18n/locale";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { ApplyForm, type ApplyFieldView } from "@/components/recruitment/apply-form";
-import { loadFormConfig, loadOpenJobs, type PublicJob } from "@/lib/recruitment/data";
+import { loadFormConfig, loadOpenJobs, loadRecruitmentSettings, type PublicJob } from "@/lib/recruitment/data";
 import { visibleFields } from "@/lib/recruitment/form-config";
 
 // The public page (no login). It reads only the open jobs and the form configuration, through the whitelisted loaders in
@@ -29,7 +29,7 @@ export default async function ApplyPage() {
   const locale = await getLocale();
   const t = getDictionary(locale);
   const a = t.recruitment.apply;
-  const [jobs, config] = await Promise.all([loadOpenJobs(), loadFormConfig()]);
+  const [jobs, config, settings] = await Promise.all([loadOpenJobs(), loadFormConfig(), loadRecruitmentSettings()]);
 
   const fields: ApplyFieldView[] = visibleFields(config).map((f) => ({
     key: f.key,
@@ -54,7 +54,7 @@ export default async function ApplyPage() {
           <h1 className="text-2xl font-extrabold">{a.pageTitle}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{a.subtitle}</p>
         </div>
-        <ApplyForm jobs={jobs.map((j) => ({ id: j.id, title: j.title, description: j.description, salaryText: salaryText(j, a, locale) }))} fields={fields} />
+        <ApplyForm jobs={jobs.map((j) => ({ id: j.id, title: j.title, description: j.description, cvRequired: j.cvRequired, salaryText: salaryText(j, a, locale) }))} fields={fields} allowOtherJob={settings.allowOtherJob} />
       </main>
     </div>
   );

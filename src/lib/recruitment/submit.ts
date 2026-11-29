@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
+import { loadRecruitmentSettings } from "@/lib/recruitment/data";
 import { APPLICATION_STORAGE_ROOT, checkApplicationFile, sanitizeFileName } from "@/lib/recruitment/files";
 import { loadFormConfig } from "@/lib/recruitment/data";
 import { allowSubmission } from "@/lib/recruitment/rate-limit";
+import { RECRUITMENT_LIMITS } from "@/lib/recruitment/config";
 import { validateFileFields, validateSubmission } from "@/lib/recruitment/form-config";
 
 // The public submit, as a function: the route handler only reads the request and calls this. It creates ONE application row
@@ -36,17 +38,34 @@ export async function submitApplication(input: {
   if ((input.honeypot ?? "").trim() !== "") return { ok: true, stored: false };
 
   const config = await loadFormConfig();
-  const checked = validateSubmission(config, input.values);
+  const settings = await loadRecruitmentSettings();
+  const checked = validateSubmission(config, input.values, { allowOtherJob: settings.allowOtherJob });
   if (!checked.ok) return { ok: false, status: 400, error: "invalid", fields: checked.errors };
+
+  // a closed or unknown job answers the same way, so a visitor can't probe which ids exist
+  let cvRequired = true; // "another job" has no job row: the CV is asked for
+  if (checked.value.jobOpeningId !== null) {
+    const job = await prisma.jobOpening.findFirst({ where: { id: checked.value.jobOpeningId, open: true }, select: { id: true, cvRequired: true } });
+    if (!job) return { ok: false, status: 422, error: "jobClosed" };
+    cvRequired = job.cvRequired;
+  }
 
   const counts: Record<string, number> = {};
   for (const f of input.files) counts[f.fieldKey] = (counts[f.fieldKey] ?? 0) + 1;
-  const fileErrors = validateFileFields(config, counts);
+  const fileErrors = validateFileFields(config, counts, undefined, cvRequired);
   if (Object.keys(fileErrors).length > 0) return { ok: false, status: 400, error: fileErrors.files === "tooManyFiles" ? "tooManyFiles" : "invalid", fields: fileErrors };
 
-  // a closed or unknown job answers the same way, so a visitor can't probe which ids exist
-  const job = await prisma.jobOpening.findFirst({ where: { id: checked.value.jobOpeningId, open: true }, select: { id: true } });
-  if (!job) return { ok: false, status: 422, error: "jobClosed" };
+  // the same person sending the same application twice (double tap, retry): one row. Same phone + same job (or same typed job) within a day.
+  const since = new Date((input.now ?? Date.now()) - RECRUITMENT_LIMITS.duplicateWindowMs);
+  const duplicate = await prisma.jobApplication.findFirst({
+    where: {
+      phone: checked.value.phone,
+      createdAt: { gte: since },
+      ...(checked.value.jobOpeningId !== null ? { jobOpeningId: checked.value.jobOpeningId } : { jobOpeningId: null, otherJobTitle: checked.value.otherJobTitle }),
+    },
+    select: { id: true },
+  });
+  if (duplicate) return { ok: true, stored: false };
 
   const prepared: { file: SubmittedFile; ext: string; mime: string }[] = [];
   for (const file of input.files) {
@@ -70,6 +89,7 @@ export async function submitApplication(input: {
     await prisma.jobApplication.create({
       data: {
         jobOpeningId: v.jobOpeningId,
+        otherJobTitle: v.otherJobTitle,
         fullName: v.fullName,
         phone: v.phone,
         email: v.email,

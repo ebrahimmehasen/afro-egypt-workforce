@@ -1,3 +1,4 @@
+import { applicationJobLabel } from "@/lib/recruitment/job-label";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Download } from "lucide-react";
@@ -36,7 +37,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
   // every default field the applicant could have filled, shown with the label HR gave it (a value left empty is not listed)
   const rows: [string, string][] = (
     [
-      ["job", application.jobOpening.title],
+      ["job", applicationJobLabel(application, r.otherJobTag)],
       ["fullName", application.fullName],
       ["phone", application.phone],
       ["email", application.email],
@@ -54,7 +55,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
     <div className="flex flex-col gap-4">
       <PageHeader
         title={application.fullName}
-        description={`${application.jobOpening.title} — ${dateTimeFmt.format(application.createdAt)}`}
+        description={`${applicationJobLabel(application, r.otherJobTag)} — ${dateTimeFmt.format(application.createdAt)}`}
         actions={<Button asChild variant="outline"><Link href="/employees/applications">{r.back}</Link></Button>}
       />
       <div className="grid gap-4 lg:grid-cols-3">

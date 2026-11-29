@@ -6,8 +6,11 @@ export const APPLICATION_FILE_TYPES = [
   { mime: "application/pdf", ext: "pdf", magic: [0x25, 0x50, 0x44, 0x46] }, // %PDF
   { mime: "image/jpeg", ext: "jpg", magic: [0xff, 0xd8, 0xff] },
   { mime: "image/png", ext: "png", magic: [0x89, 0x50, 0x4e, 0x47] },
+  // a CV is often a Word file: .docx is a zip (PK), .doc is an OLE2 file
+  { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ext: "docx", magic: [0x50, 0x4b, 0x03, 0x04] },
+  { mime: "application/msword", ext: "doc", magic: [0xd0, 0xcf, 0x11, 0xe0] },
 ] as const;
-export const APPLICATION_ACCEPT_ATTR = ".pdf,.jpg,.jpeg,.png";
+export const APPLICATION_ACCEPT_ATTR = ".pdf,.doc,.docx,.jpg,.jpeg,.png";
 
 export const RECRUITMENT_LIMITS = {
   /** One certificate, in bytes. */
@@ -36,6 +39,12 @@ export const RECRUITMENT_LIMITS = {
   /** Notes HR keeps on an application. */
   maxNote: 4000,
   maxJobTitle: 190,
+  /** The job an applicant types when they choose "another job". */
+  maxOtherJob: 190,
+  /** The same phone applying for the same job again inside this window is the same application. */
+  duplicateWindowMs: 24 * 60 * 60 * 1000,
+  /** The CV field takes exactly one file. */
+  maxCvFiles: 1,
   maxJobDescription: 4000,
 } as const;
 

@@ -48,6 +48,11 @@ export const CORE_FIELD_KEYS = ["job", "fullName", "phone"] as const;
 export const JOB_FIELD_KEY = "job";
 /** The file field a certificate upload belongs to by default. */
 export const CERTIFICATES_KEY = "certificates";
+/** The CV upload: one file, required by default (HR can switch it off in the form builder). */
+export const CV_KEY = "cv";
+/** The job picker value that means "another job"; the applicant then types it in OTHER_JOB_KEY. */
+export const OTHER_JOB_VALUE = "__other__";
+export const OTHER_JOB_KEY = "otherJobTitle";
 
 const d = (key: string, labelAr: string, labelEn: string, type: FieldType, sortOrder: number, over: Partial<FieldDef> = {}): FieldDef => ({
   key, labelAr, labelEn, type, options: [], required: false, visible: true, sortOrder, builtin: false, custom: false, ...over,
@@ -59,12 +64,13 @@ export const DEFAULT_FIELDS: FieldDef[] = [
   d("fullName", "الاسم بالكامل", "Full name", "text", 20, { required: true, builtin: true }),
   d("phone", "رقم الموبايل", "Mobile number", "text", 30, { required: true, builtin: true }),
   d("email", "البريد الإلكتروني", "Email", "text", 40),
-  d("nationalId", "الرقم القومي", "National ID", "text", 50),
-  d("birthDate", "تاريخ الميلاد", "Date of birth", "date", 60),
-  d("city", "العنوان / المدينة", "Address / city", "text", 70),
+  d("nationalId", "الرقم القومي", "National ID", "text", 50, { required: true }),
+  d("birthDate", "تاريخ الميلاد", "Date of birth", "date", 60, { required: true }),
+  d("city", "العنوان / المدينة", "Address / city", "text", 70, { required: true }),
   d("education", "المؤهل الدراسي", "Education", "text", 80, { required: true }),
   d("experience", "الخبرات السابقة", "Previous experience", "longtext", 90),
   d("expectedSalary", "الراتب المتوقع", "Expected salary", "number", 100),
+  d(CV_KEY, "السيرة الذاتية (CV)", "CV (resume)", "file", 105),
   d(CERTIFICATES_KEY, "الشهادات (PDF أو صور)", "Certificates (PDF or images)", "file", 110),
 ];
 export const DEFAULT_KEYS = new Set(DEFAULT_FIELDS.map((f) => f.key));
@@ -124,7 +130,9 @@ export const visibleFields = (config: FieldDef[]) => config.filter((f) => f.visi
 export type FieldError = "required" | "invalid" | "hiddenField" | "unknownField" | "tooManyFiles";
 
 export interface ValidatedSubmission {
-  jobOpeningId: string;
+  /** Null when the applicant chose "another job" (then otherJobTitle is set). */
+  jobOpeningId: string | null;
+  otherJobTitle?: string;
   fullName: string;
   phone: string;
   email?: string;
@@ -197,11 +205,17 @@ function checkValue(field: FieldDef, raw: string): { value: string | number | Da
  * and the files excluded). Any entry that is not a VISIBLE field is rejected: a hidden question cannot be answered by posting
  * it anyway, and an unknown name is never silently kept.
  */
-export function validateSubmission(config: FieldDef[], values: Record<string, string>): SubmissionResult {
+export function validateSubmission(config: FieldDef[], values: Record<string, string>, opts: { allowOtherJob?: boolean } = {}): SubmissionResult {
   const errors: Record<string, FieldError> = {};
   const byKey = new Map(config.map((f) => [f.key, f]));
 
+  const wantsOther = opts.allowOtherJob === true && (values[JOB_FIELD_KEY] ?? "").trim() === OTHER_JOB_VALUE;
   for (const key of Object.keys(values)) {
+    if (key === OTHER_JOB_KEY) {
+      // only meaningful when "another job" is switched on AND chosen; anything else is refused, never silently kept
+      if (!wantsOther) errors[key] = "unknownField";
+      continue;
+    }
     const field = byKey.get(key);
     if (!field) errors[key] = "unknownField";
     else if (!field.visible) errors[key] = "hiddenField";
@@ -221,7 +235,12 @@ export function validateSubmission(config: FieldDef[], values: Record<string, st
       errors[field.key] = checked;
       continue;
     }
-    if (field.key === JOB_FIELD_KEY) out.jobOpeningId = raw;
+    if (field.key === JOB_FIELD_KEY) {
+      if (raw === OTHER_JOB_VALUE) {
+        if (!wantsOther) errors[field.key] = "invalid";
+        else out.jobOpeningId = null;
+      } else out.jobOpeningId = raw;
+    }
     else if (field.custom) {
       out.answers.push({
         key: field.key,
@@ -231,6 +250,12 @@ export function validateSubmission(config: FieldDef[], values: Record<string, st
       });
     } else out[field.key] = checked.value;
   }
+  if (wantsOther) {
+    const title = (values[OTHER_JOB_KEY] ?? "").trim();
+    if (title.length < 2) errors[OTHER_JOB_KEY] = title === "" ? "required" : "invalid";
+    else if (title.length > L.maxOtherJob) errors[OTHER_JOB_KEY] = "invalid";
+    else out.otherJobTitle = title;
+  }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, value: out as unknown as ValidatedSubmission };
 }
@@ -239,7 +264,8 @@ export function validateSubmission(config: FieldDef[], values: Record<string, st
 export const fileFields = (config: FieldDef[]) => config.filter((f) => f.type === "file" && f.visible);
 
 /** Checks which files were sent against the config: a file under a hidden or unknown field is refused, a required one must be present. */
-export function validateFileFields(config: FieldDef[], countsByKey: Record<string, number>, maxFiles: number = L.maxFiles): Record<string, FieldError> {
+/** The CV is the one file field whose requirement comes from the job (cvRequired), not from the field row. */
+export function validateFileFields(config: FieldDef[], countsByKey: Record<string, number>, maxFiles: number = L.maxFiles, cvRequired: boolean = true): Record<string, FieldError> {
   const errors: Record<string, FieldError> = {};
   const allowed = new Map(fileFields(config).map((f) => [f.key, f]));
   let total = 0;
@@ -248,7 +274,11 @@ export function validateFileFields(config: FieldDef[], countsByKey: Record<strin
     total += count;
     if (!allowed.has(key)) errors[key] = config.some((f) => f.key === key && f.type === "file") ? "hiddenField" : "unknownField";
   }
-  for (const f of allowed.values()) if (f.required && !(countsByKey[f.key] > 0)) errors[f.key] = "required";
+  if ((countsByKey[CV_KEY] ?? 0) > L.maxCvFiles) errors[CV_KEY] = "tooManyFiles";
+  for (const f of allowed.values()) {
+    const needed = f.key === CV_KEY ? cvRequired : f.required;
+    if (needed && !(countsByKey[f.key] > 0)) errors[f.key] = "required";
+  }
   if (total > maxFiles) errors.files = "tooManyFiles";
   return errors;
 }

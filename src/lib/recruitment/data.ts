@@ -10,10 +10,22 @@ export async function loadFormConfig(): Promise<FieldDef[]> {
   return resolveFormConfig(rows as unknown as FormFieldRow[]);
 }
 
+export interface RecruitmentSettingsView {
+  allowOtherJob: boolean;
+}
+
+/** The form's switches that are not fields. No row yet = every default (nothing changes). */
+export async function loadRecruitmentSettings(): Promise<RecruitmentSettingsView> {
+  const row = await prisma.recruitmentSettings.findUnique({ where: { id: "singleton" } });
+  return { allowOtherJob: row?.allowOtherJob ?? false };
+}
+
 export interface PublicJob {
   id: string;
   title: string;
   description: string | null;
+  /** Whether this job asks for a CV as required (HR decides per job). */
+  cvRequired: boolean;
   /** Only when HR switched "show salary" on for the job, and only the range they entered. */
   salary: { min: number | null; max: number | null } | null;
 }
@@ -24,6 +36,7 @@ export async function loadOpenJobs(): Promise<PublicJob[]> {
     id: j.id,
     title: j.title,
     description: j.description,
+    cvRequired: j.cvRequired,
     salary: j.showSalary && (j.salaryMin !== null || j.salaryMax !== null) ? { min: j.salaryMin, max: j.salaryMax } : null,
   }));
 }

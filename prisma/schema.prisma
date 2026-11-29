@@ -897,6 +897,8 @@ model JobOpening {
   salaryMin    Float?
   salaryMax    Float?
   showSalary   Boolean          @default(false)
+  /// Whether applicants to this job must attach a CV. HR decides per job.
+  cvRequired   Boolean          @default(true)
   sortOrder    Int              @default(0)
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
@@ -907,8 +909,10 @@ model JobOpening {
 
 model JobApplication {
   id             String                @id @default(cuid())
-  jobOpeningId   String
-  jobOpening     JobOpening            @relation(fields: [jobOpeningId], references: [id])
+  /// Null when the applicant chose "another job" (see RecruitmentSettings.allowOtherJob); then otherJobTitle holds what they typed.
+  jobOpeningId   String?
+  jobOpening     JobOpening?           @relation(fields: [jobOpeningId], references: [id], onDelete: Restrict)
+  otherJobTitle  String?
   fullName       String
   phone          String
   email          String?
@@ -946,6 +950,14 @@ model ApplicationDocument {
   createdAt     DateTime       @default(now())
 
   @@index([applicationId])
+}
+
+/// One row (id "singleton"): switches for the public application form that are not fields. Default: nothing changes.
+model RecruitmentSettings {
+  id            String   @id @default("singleton")
+  /// Let an applicant pick "another job" and type the job they want, besides the open jobs HR listed.
+  allowOtherJob Boolean  @default(false)
+  updatedAt     DateTime @updatedAt
 }
 
 enum FormFieldType {

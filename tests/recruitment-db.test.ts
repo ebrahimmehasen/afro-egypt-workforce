@@ -41,9 +41,18 @@ const admin = () => user({ role: "admin" });
 const hrWithGrant = () => user({ role: "hr", permissions: ["employees"] });
 
 const pdf = (extra = 10) => new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, ...new Array(extra).fill(0x41)]);
-const base = { fullName: "Hossam Ali", phone: "01012345678", education: "Diploma" };
+const base = { fullName: "Hossam Ali", phone: "01012345678", education: "Diploma", nationalId: "29801011234567", birthDate: "1998-01-01", city: "Cairo" };
+let phoneSeq = 0;
+/** a fresh phone per call, so the duplicate-submission guard (same phone, same job, one day) never hides an ordinary test */
+const freshPhone = () => `0100${String(1000000 + phoneSeq++)}`;
 const submit = (jobId: string, values: Record<string, string> = {}, files: { fieldKey: string; name: string; type: string; bytes: Uint8Array }[] = [], over: { honeypot?: string; ip?: string } = {}) =>
-  submitApplication({ values: { job: jobId, ...base, ...values }, files, ip: over.ip ?? "203.0.113.7", honeypot: over.honeypot });
+  submitApplication({
+    values: { job: jobId, ...base, phone: freshPhone(), ...values },
+    // the CV is required by default: every ordinary submit carries one, unless a test passes its own
+    files: files.some((f) => f.fieldKey === "cv") ? files : [{ fieldKey: "cv", name: "cv.pdf", type: "application/pdf", bytes: pdf() }, ...files],
+    ip: over.ip ?? "203.0.113.7",
+    honeypot: over.honeypot,
+  });
 
 let openJob = "";
 let closedJob = "";
@@ -89,9 +98,9 @@ describe.skipIf(!hasDb)("the public submit", () => {
     const r = await submit(openJob, { email: "h@x.com", city: "Cairo" }, [{ fieldKey: "certificates", name: "../../my cert <1>.pdf", type: "application/pdf", bytes: pdf() }]);
     expect(r).toEqual({ ok: true, stored: true });
     const [app] = await applications(openJob);
-    expect(app).toMatchObject({ fullName: "Hossam Ali", phone: "01012345678", email: "h@x.com", status: "new", education: "Diploma" });
-    expect(app.documents).toHaveLength(1);
-    const doc = app.documents[0];
+    expect(app).toMatchObject({ fullName: "Hossam Ali", email: "h@x.com", status: "new", education: "Diploma" });
+    expect(app.documents).toHaveLength(2); // the CV and the certificate
+    const doc = app.documents.find((x) => x.fieldKey === "certificates")!;
     expect(doc).toMatchObject({ mimeType: "application/pdf", fieldKey: "certificates", size: pdf().length });
     expect(doc.fileName).not.toMatch(/[\\/<>]/);
     expect(doc.storageKey).toMatch(/^[0-9a-f-]{36}\.pdf$/);
@@ -163,6 +172,7 @@ describe.skipIf(!hasDb)("the public submit", () => {
     const form = new FormData();
     form.set("job", openJob);
     for (const [k, v] of Object.entries(base)) form.set(k, v);
+    form.set("cv", new Blob([pdf()], { type: "application/pdf" }), "cv.pdf");
     form.set("certificates", new Blob([pdf()], { type: "application/pdf" }), "cert.pdf");
     const res = await submitRoute(new Request("http://localhost/api/apply", { method: "POST", body: form, headers: { "x-forwarded-for": "192.0.2.50" } }) as never);
     expect(res.status).toBe(200);
@@ -226,7 +236,7 @@ describe.skipIf(!hasDb)("what the public sees of a job", () => {
     const jobs = await loadOpenJobs();
     expect(jobs.some((j) => j.id === closedJob)).toBe(false);
     expect(jobs.some((j) => j.id === openJob)).toBe(true);
-    for (const j of jobs) expect(Object.keys(j).sort()).toEqual(["description", "id", "salary", "title"]);
+    for (const j of jobs) expect(Object.keys(j).sort()).toEqual(["cvRequired", "description", "id", "salary", "title"]);
   });
 });
 
@@ -356,5 +366,74 @@ describe.skipIf(!hasDb)("the certificate download", () => {
     const other = (await applications(openJob)).find((a) => a.id !== appId)!;
     expect((await get(other.id, docId)).status).toBe(404);
     expect((await get(appId, "nope")).status).toBe(404);
+  });
+});
+
+describe.skipIf(!hasDb)("another job, the CV and duplicates", () => {
+  const docx = () => new Uint8Array([0x50, 0x4b, 0x03, 0x04, ...new Array(20).fill(1)]);
+  beforeAll(async () => { await prisma.formField.deleteMany({}); });
+  const otherApps = (title: string) => prisma.jobApplication.findMany({ where: { jobOpeningId: null, otherJobTitle: title } });
+
+  it("'another job' is refused while the switch is off, accepted and stored with no job id once it is on", async () => {
+    resetSubmissionLimits();
+    await prisma.recruitmentSettings.deleteMany({});
+    expect(await submit(openJob, { job: "__other__", otherJobTitle: "ZZ Driver" })).toMatchObject({ ok: false });
+    await prisma.recruitmentSettings.create({ data: { id: "singleton", allowOtherJob: true } });
+    try {
+      expect(await submit(openJob, { job: "__other__", otherJobTitle: "ZZ Driver" })).toEqual({ ok: true, stored: true });
+      const [row] = await otherApps("ZZ Driver");
+      expect(row.jobOpeningId).toBeNull();
+      expect(await submit(openJob, { job: "__other__" })).toMatchObject({ ok: false, error: "invalid" });
+    } finally {
+      await prisma.jobApplication.deleteMany({ where: { jobOpeningId: null, otherJobTitle: "ZZ Driver" } });
+      await prisma.recruitmentSettings.deleteMany({});
+    }
+  });
+
+  it("a CV is required by default, a Word CV is accepted, a renamed file is not", async () => {
+    resetSubmissionLimits();
+    const noCv = await submitApplication({ values: { job: openJob, ...base, phone: freshPhone() }, files: [], ip: "203.0.113.50" });
+    expect(noCv).toMatchObject({ ok: false, error: "invalid", fields: { cv: "required" } });
+    const word = await submit(openJob, {}, [{ fieldKey: "cv", name: "cv.docx", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", bytes: docx() }], { ip: "203.0.113.51" });
+    expect(word).toEqual({ ok: true, stored: true });
+    const fake = await submit(openJob, {}, [{ fieldKey: "cv", name: "cv.docx", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", bytes: pdf() }], { ip: "203.0.113.52" });
+    expect(fake).toMatchObject({ ok: false, status: 415 });
+  });
+
+  it("the same phone applying for the same job twice in a day is one application", async () => {
+    resetSubmissionLimits();
+    const phone = freshPhone();
+    const before = (await applications(openJob)).filter((a) => a.phone === phone).length;
+    const first = await submit(openJob, { phone });
+    expect(first).toEqual({ ok: true, stored: true });
+    expect(await submit(openJob, { phone })).toEqual({ ok: true, stored: false });
+    expect((await applications(openJob)).filter((a) => a.phone === phone).length).toBe(before + 1);
+  });
+});
+
+describe.skipIf(!hasDb)("CV required per job", () => {
+  let optionalCvJob = "";
+  beforeAll(async () => {
+    await prisma.formField.deleteMany({});
+    optionalCvJob = (await prisma.jobOpening.create({ data: { title: `${TAG} cv optional`, open: true, cvRequired: false } })).id;
+  });
+  const noCv = (jobId: string) => submitApplication({ values: { job: jobId, ...base, phone: freshPhone() }, files: [], ip: "203.0.113.60" });
+
+  it("a job defaults to CV required, and an application without one is refused", async () => {
+    resetSubmissionLimits();
+    expect((await prisma.jobOpening.findUniqueOrThrow({ where: { id: openJob } })).cvRequired).toBe(true);
+    expect(await noCv(openJob)).toMatchObject({ ok: false, error: "invalid", fields: { cv: "required" } });
+  });
+
+  it("a job with the CV optional accepts an application without one, and still takes one when sent", async () => {
+    resetSubmissionLimits();
+    expect(await noCv(optionalCvJob)).toEqual({ ok: true, stored: true });
+    expect(await submit(optionalCvJob, {}, [{ fieldKey: "cv", name: "cv.pdf", type: "application/pdf", bytes: pdf() }], { ip: "203.0.113.61" })).toEqual({ ok: true, stored: true });
+  });
+
+  it("National ID, date of birth and address are required by default", async () => {
+    resetSubmissionLimits();
+    const r = await submitApplication({ values: { job: optionalCvJob, fullName: "Hossam Ali", phone: freshPhone(), education: "Diploma" }, files: [], ip: "203.0.113.62" });
+    expect(r).toMatchObject({ ok: false, error: "invalid", fields: { nationalId: "required", birthDate: "required", city: "required" } });
   });
 });

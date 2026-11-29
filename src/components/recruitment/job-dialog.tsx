@@ -20,6 +20,7 @@ export interface JobView {
   salaryMin: number | null;
   salaryMax: number | null;
   showSalary: boolean;
+  cvRequired: boolean;
   sortOrder: number;
 }
 
@@ -71,6 +72,10 @@ export function JobDialog({ job }: { job?: JobView }) {
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" name="showSalary" defaultChecked={job?.showSalary ?? false} className="mt-1" />
             <span>{r.showSalary}<span className="block text-xs text-muted-foreground">{r.showSalaryHint}</span></span>
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="cvRequired" defaultChecked={job?.cvRequired ?? true} className="mt-1" />
+            <span>{r.cvRequired}<span className="block text-xs text-muted-foreground">{r.cvRequiredHint}</span></span>
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="open" defaultChecked={job?.open ?? true} />

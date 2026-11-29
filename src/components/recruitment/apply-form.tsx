@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { format } from "@/lib/i18n/format";
 import { APPLICATION_ACCEPT_ATTR, HONEYPOT_FIELD, RECRUITMENT_LIMITS as L } from "@/lib/recruitment/config";
-import type { FieldType } from "@/lib/recruitment/form-config";
+import { CV_KEY, OTHER_JOB_KEY, OTHER_JOB_VALUE, type FieldType } from "@/lib/recruitment/form-config";
 
 export interface ApplyFieldView {
   key: string;
@@ -22,6 +22,7 @@ export interface ApplyJobView {
   id: string;
   title: string;
   description: string | null;
+  cvRequired: boolean;
   /** Already worded, and only present when HR chose to show the salary. */
   salaryText: string | null;
 }
@@ -32,10 +33,11 @@ const selectCls = "h-10 w-full rounded-md border border-input bg-background px-3
  * The public application form. It renders exactly the fields the server sent (HR's configuration) and posts them to
  * /api/apply; the server validates against the same configuration, so nothing here is trusted.
  */
-export function ApplyForm({ jobs, fields }: { jobs: ApplyJobView[]; fields: ApplyFieldView[] }) {
+export function ApplyForm({ jobs, fields, allowOtherJob = false }: { jobs: ApplyJobView[]; fields: ApplyFieldView[]; allowOtherJob?: boolean }) {
   const t = useT();
   const a = t.recruitment.apply;
-  const [jobId, setJobId] = useState(jobs[0]?.id ?? "");
+  const [jobId, setJobId] = useState(jobs[0]?.id ?? (allowOtherJob ? OTHER_JOB_VALUE : ""));
+  const cvNeeded = jobs.find((j) => j.id === jobId)?.cvRequired ?? true;
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -103,7 +105,7 @@ export function ApplyForm({ jobs, fields }: { jobs: ApplyJobView[]; fields: Appl
         )}
       </section>
 
-      {jobs.length > 0 && (
+      {(jobs.length > 0 || allowOtherJob) && (
         <form onSubmit={onSubmit} className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-sm" noValidate>
           {/* the trap: hidden from people, filled by bots. Must stay empty. */}
           <div aria-hidden="true" style={{ position: "absolute", insetInlineStart: 0, top: 0, width: 0, height: 0, overflow: "hidden", opacity: 0, pointerEvents: "none" }}>
@@ -120,13 +122,14 @@ export function ApplyForm({ jobs, fields }: { jobs: ApplyJobView[]; fields: Appl
               <div key={f.key} className="flex flex-col gap-1.5">
                 <Label htmlFor={id}>
                   {f.label}
-                  {!f.required && <span className="ms-1 text-xs font-normal text-muted-foreground">({a.optional})</span>}
+                  {!(f.key === CV_KEY ? cvNeeded : f.required) && <span className="ms-1 text-xs font-normal text-muted-foreground">({a.optional})</span>}
                 </Label>
                 {f.key === "job" ? (
                   <select id={id} name="job" value={jobId} onChange={(e) => setJobId(e.target.value)} className={selectCls} required>
                     {jobs.map((j) => (
                       <option key={j.id} value={j.id}>{j.title}</option>
                     ))}
+                    {allowOtherJob && <option value={OTHER_JOB_VALUE}>{a.otherJobOption}</option>}
                   </select>
                 ) : f.type === "longtext" ? (
                   <Textarea id={id} name={f.key} required={f.required} maxLength={L.maxExperience} />
@@ -139,8 +142,8 @@ export function ApplyForm({ jobs, fields }: { jobs: ApplyJobView[]; fields: Appl
                   </select>
                 ) : f.type === "file" ? (
                   <>
-                    <Input id={id} name={f.key} type="file" multiple accept={APPLICATION_ACCEPT_ATTR} required={f.required} />
-                    <p className="text-xs text-muted-foreground">{format(a.fileHint, { size: Math.round(L.maxFileBytes / (1024 * 1024)), count: L.maxFiles })}</p>
+                    <Input id={id} name={f.key} type="file" multiple={f.key !== CV_KEY} accept={APPLICATION_ACCEPT_ATTR} required={f.key === CV_KEY ? cvNeeded : f.required} />
+                    <p className="text-xs text-muted-foreground">{format(a.fileHint, { size: Math.round(L.maxFileBytes / (1024 * 1024)), count: f.key === CV_KEY ? L.maxCvFiles : L.maxFiles })}</p>
                   </>
                 ) : (
                   <Input
@@ -153,6 +156,14 @@ export function ApplyForm({ jobs, fields }: { jobs: ApplyJobView[]; fields: Appl
                   />
                 )}
                 {err && <p className="text-xs text-destructive">{errorText(err)}</p>}
+                {f.key === "job" && allowOtherJob && jobId === OTHER_JOB_VALUE && (
+                  <div className="flex flex-col gap-1.5" data-testid="other-job">
+                    <Label htmlFor="apply-otherJobTitle">{a.otherJobLabel}</Label>
+                    <Input id="apply-otherJobTitle" name={OTHER_JOB_KEY} required maxLength={L.maxOtherJob} />
+                    <p className="text-xs text-muted-foreground">{a.otherJobHint}</p>
+                    {fieldErrors[OTHER_JOB_KEY] && <p className="text-xs text-destructive">{errorText(fieldErrors[OTHER_JOB_KEY])}</p>}
+                  </div>
+                )}
               </div>
             );
           })}

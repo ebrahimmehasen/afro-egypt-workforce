@@ -8,7 +8,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import { HolidaysCard } from "@/components/settings/holidays-card";
 import { GeneralPaySection, PayRulesSection, PayTypesSection, WorkSchedulesSection } from "@/components/settings/pay-settings";
 import { EvaluationScaleSection, JobLevelsSection } from "@/components/settings/evaluation-settings";
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { canManageApplications } from "@/lib/permissions";
+import { loadRecruitmentSettings } from "@/lib/recruitment/data";
+import { JobsSection } from "@/components/recruitment/jobs-section";
+import { JobDialog } from "@/components/recruitment/job-dialog";
+import { AllowOtherJobSwitch } from "@/components/recruitment/allow-other-job-switch";
+import { Button } from "@/components/ui/button";
+import { CardHeader, CardTitle } from "@/components/ui/card";
 import { loadScheduleRows } from "@/lib/work-schedules";
 import { dayStr } from "@/lib/serialize";
 import { today } from "@/lib/today";
@@ -20,6 +28,7 @@ export default async function SettingsPage() {
 
   const db = await getDb();
   const t = await getT();
+  const recruitmentSettings = await loadRecruitmentSettings();
   const [holidays, payTypes, schedules] = await Promise.all([
     prisma.holiday.findMany({ orderBy: { from: "desc" } }),
     prisma.payType.findMany({
@@ -83,6 +92,25 @@ export default async function SettingsPage() {
         holidays={holidays.map((h) => ({ id: h.id, name: h.name, from: dayStr(h.from), to: dayStr(h.to) }))}
         today={today()}
       />
+      {canManageApplications(user) && (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+            <div>
+              <CardTitle>{t.recruitment.admin.recruitmentCard.title}</CardTitle>
+              <p className="mt-1 text-sm text-muted-foreground">{t.recruitment.admin.recruitmentCard.intro}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <JobDialog />
+              <Button asChild variant="outline"><Link href="/employees/applications/form">{t.recruitment.admin.recruitmentCard.formLink}</Link></Button>
+              <Button asChild variant="outline"><Link href="/employees/applications">{t.recruitment.admin.recruitmentCard.applicantsLink}</Link></Button>
+            </div>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <AllowOtherJobSwitch initial={recruitmentSettings.allowOtherJob} />
+            <JobsSection />
+          </CardContent>
+        </Card>
+      )}
       {canManagePay && (
         <>
           <JobLevelsSection levels={jobLevels.map((l) => ({ id: l.id, name: l.name, sortOrder: l.sortOrder, inUse: l._count.changes > 0 }))} />

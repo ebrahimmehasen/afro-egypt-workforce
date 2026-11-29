@@ -129,7 +129,7 @@ describe("nothing public reads the HR system", () => {
 
   it("the public loaders only read job openings and form fields", () => {
     const source = readFileSync(path.join(process.cwd(), "src", "lib", "recruitment", "data.ts"), "utf8");
-    expect([...source.matchAll(/prisma\.(\w+)\./g)].map((m) => m[1]).sort()).toEqual(["formField", "jobOpening"]);
+    expect([...source.matchAll(/prisma\.(\w+)\./g)].map((m) => m[1]).sort()).toEqual(["formField", "jobOpening", "recruitmentSettings"]);
   });
 });
 
