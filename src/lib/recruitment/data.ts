@@ -10,6 +10,16 @@ export async function loadFormConfig(): Promise<FieldDef[]> {
   return resolveFormConfig(rows as unknown as FormFieldRow[]);
 }
 
+export interface RecruitmentSettingsView {
+  allowOtherJob: boolean;
+}
+
+/** The form's switches that are not fields. No row yet = every default (nothing changes). */
+export async function loadRecruitmentSettings(): Promise<RecruitmentSettingsView> {
+  const row = await prisma.recruitmentSettings.findUnique({ where: { id: "singleton" } });
+  return { allowOtherJob: row?.allowOtherJob ?? false };
+}
+
 export interface PublicJob {
   id: string;
   title: string;

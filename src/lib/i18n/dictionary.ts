@@ -1427,6 +1427,9 @@ export interface Dictionary {
       salaryFrom: string;
       salaryUpTo: string;
       applyForThis: string;
+      otherJobOption: string;
+      otherJobLabel: string;
+      otherJobHint: string;
       chooseJob: string;
       optional: string;
       selectPlaceholder: string;
@@ -1454,6 +1457,8 @@ export interface Dictionary {
       };
     };
     admin: {
+      otherJobTag: string;
+      recruitmentCard: { title: string; intro: string; allowOtherLabel: string; allowOtherHint: string; formLink: string; applicantsLink: string; saved: string };
       applicationsButton: string;
       jobsButton: string;
       formButton: string;

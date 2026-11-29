@@ -31,7 +31,7 @@ const errorsOf = (rows: FormFieldRow[], values: Record<string, string>) => {
 describe("the default form", () => {
   it("is the proposed field set, in order, with the three core fields first, always required", () => {
     const config = resolveFormConfig([]);
-    expect(config.map((f) => f.key)).toEqual(["job", "fullName", "phone", "email", "nationalId", "birthDate", "city", "education", "experience", "expectedSalary", "certificates"]);
+    expect(config.map((f) => f.key)).toEqual(["job", "fullName", "phone", "email", "nationalId", "birthDate", "city", "education", "experience", "expectedSalary", "cv", "certificates"]);
     for (const key of CORE_FIELD_KEYS) expect(config.find((f) => f.key === key)).toMatchObject({ builtin: true, required: true, visible: true });
     expect(config.filter((f) => f.visible)).toHaveLength(DEFAULT_FIELDS.length);
   });
@@ -66,9 +66,9 @@ describe("required fields are enforced from the configuration", () => {
 
   it("a required file field needs a file, and a file under a field that does not exist is refused", () => {
     const config = resolveFormConfig([row({ key: "certificates", type: "file", required: true })]);
-    expect(validateFileFields(config, {})).toEqual({ certificates: "required" });
-    expect(validateFileFields(config, { certificates: 1 })).toEqual({});
-    expect(validateFileFields(config, { certificates: 1, passport: 1 })).toEqual({ passport: "unknownField" });
+    expect(validateFileFields(config, {})).toEqual({ certificates: "required", cv: "required" });
+    expect(validateFileFields(config, { certificates: 1, cv: 1 })).toEqual({});
+    expect(validateFileFields(config, { certificates: 1, cv: 1, passport: 1 })).toEqual({ passport: "unknownField" });
   });
 });
 
@@ -88,7 +88,7 @@ describe("hidden fields are rejected", () => {
 
   it("a file under a hidden file field is refused", () => {
     const config = resolveFormConfig([row({ key: "certificates", type: "file", visible: false })]);
-    expect(validateFileFields(config, { certificates: 1 })).toEqual({ certificates: "hiddenField" });
+    expect(validateFileFields(config, { certificates: 1, cv: 1 })).toEqual({ certificates: "hiddenField" });
   });
 });
 
@@ -171,7 +171,7 @@ describe("the file rules are unchanged by the configuration", () => {
   });
   it("too many files is refused", () => {
     const config = resolveFormConfig([]);
-    expect(validateFileFields(config, { certificates: L.maxFiles + 1 })).toEqual({ files: "tooManyFiles" });
+    expect(validateFileFields(config, { certificates: L.maxFiles + 1, cv: 1 })).toEqual({ files: "tooManyFiles" });
   });
   it("sanitizes a filename: no path, no markup, bounded", () => {
     expect(sanitizeFileName("..\\..\\evil/<script>.pdf")).toBe("script.pdf");
@@ -206,3 +206,38 @@ describe("Arabic and English have the same recruitment strings", () => {
   });
 });
 
+
+import { CV_KEY, OTHER_JOB_KEY, OTHER_JOB_VALUE } from "@/lib/recruitment/form-config";
+
+describe("the CV field", () => {
+  it("is a default file field, required, and HR can switch the requirement off", () => {
+    expect(resolveFormConfig([]).find((f) => f.key === CV_KEY)).toMatchObject({ type: "file", required: true, visible: true, builtin: false });
+    const off = resolveFormConfig([row({ key: CV_KEY, type: "file", required: false })]);
+    expect(validateFileFields(off, { certificates: 1 })).toEqual({});
+  });
+  it("takes one file only", () => {
+    const config = resolveFormConfig([]);
+    expect(validateFileFields(config, { cv: 2 })).toEqual({ cv: "tooManyFiles" });
+    expect(validateFileFields(config, { cv: 1 })).toEqual({});
+  });
+});
+
+describe("the 'another job' choice", () => {
+  const config = resolveFormConfig([]);
+  const base = { fullName: "Hossam Ali", phone: "01012345678", education: "Diploma" };
+  it("is refused while the switch is off", () => {
+    const r = validateSubmission(config, { job: OTHER_JOB_VALUE, [OTHER_JOB_KEY]: "Driver", ...base });
+    expect(r.ok).toBe(false);
+  });
+  it("with the switch on: needs the typed job, stores no job id", () => {
+    const missing = validateSubmission(config, { job: OTHER_JOB_VALUE, ...base }, { allowOtherJob: true });
+    expect(missing).toEqual({ ok: false, errors: { [OTHER_JOB_KEY]: "required" } });
+    const ok = validateSubmission(config, { job: OTHER_JOB_VALUE, [OTHER_JOB_KEY]: "  Driver ", ...base }, { allowOtherJob: true });
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.value).toMatchObject({ jobOpeningId: null, otherJobTitle: "Driver" });
+  });
+  it("a typed job posted together with a listed job is refused, never silently kept", () => {
+    const r = validateSubmission(config, { job: "J1", [OTHER_JOB_KEY]: "Driver", ...base }, { allowOtherJob: true });
+    expect(r.ok).toBe(false);
+  });
+});
