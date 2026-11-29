@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { canAccess } from "@/lib/permissions";
 import { isPublicPath } from "@/lib/public-paths";
+import { isLandingHost } from "@/lib/landing-host";
 import { isAllowedOnApplyHost, isApplyOnlyHost } from "@/lib/apply-host-gate";
 import { HeadAccessSettings, Role } from "@/lib/types";
 
@@ -67,13 +68,17 @@ export function middleware(request: NextRequest) {
   const sessionRaw = request.cookies.get(SESSION_COOKIE)?.value;
   const hasSession = Boolean(sessionRaw);
 
-  const isPublic = isPublicPath(pathname);
+  // "/" is the public landing page on the landing hostname only; the page itself redirects everywhere else
+  const isLandingRoot = pathname === "/" && isLandingHost(request.headers.get("host"));
+  const isPublic = isPublicPath(pathname) || isLandingRoot;
 
   if (!hasSession && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
   }
+
+  if (hasSession && isLandingRoot) return NextResponse.next();
 
   if (hasSession && pathname === "/login") {
     const url = request.nextUrl.clone();
