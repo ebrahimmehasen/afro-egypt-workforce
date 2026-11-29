@@ -18,9 +18,9 @@ import {
  * conversation. The conversation is saved per user on the server, so it is still there next time.
  * Answers are typed out live as the assistant writes them.
  */
-export function AssistantWidget() {
+export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {}) {
   const t = useT();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(embedded);
   const [loaded, setLoaded] = useState(false);
   const [messages, setMessages] = useState<AssistantMessageDTO[]>([]);
   const [input, setInput] = useState("");
@@ -131,12 +131,12 @@ export function AssistantWidget() {
   }
 
   return (
-    <div className="fixed bottom-6 end-6 z-40 flex flex-col items-end gap-3">
+    <div className={embedded ? "mx-auto flex w-full max-w-3xl flex-col" : "fixed bottom-6 end-6 z-40 flex flex-col items-end gap-3"}>
       {open && (
         <div
           role="dialog"
           aria-label={t.assistant.title}
-          className="flex h-[min(34rem,calc(100vh-9rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-elevated"
+          className={embedded ? "flex h-[calc(100vh-9rem)] w-full flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-elevated" : "flex h-[min(34rem,calc(100vh-9rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-elevated"}
         >
           <div className="flex items-center justify-between gap-2 border-b border-border bg-primary px-4 py-3 text-primary-foreground">
             <div className="flex min-w-0 items-center gap-2">
@@ -166,9 +166,9 @@ export function AssistantWidget() {
                   </AlertDialogContent>
                 </AlertDialog>
               )}
-              <Button size="icon" variant="ghost" className="h-8 w-8 text-primary-foreground hover:bg-white/15 hover:text-primary-foreground" aria-label={t.assistant.close} onClick={() => setOpen(false)}>
+              {!embedded && (<Button size="icon" variant="ghost" className="h-8 w-8 text-primary-foreground hover:bg-white/15 hover:text-primary-foreground" aria-label={t.assistant.close} onClick={() => setOpen(false)}>
                 <X className="h-4 w-4" />
-              </Button>
+              </Button>)}
             </div>
           </div>
 
@@ -251,6 +251,7 @@ export function AssistantWidget() {
         </div>
       )}
 
+      {!embedded && (
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -263,6 +264,7 @@ export function AssistantWidget() {
           {t.assistant.hoverLabel}
         </span>
       </button>
+      )}
     </div>
   );
 }

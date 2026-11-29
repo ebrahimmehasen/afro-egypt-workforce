@@ -9,6 +9,7 @@ import { clearSessionCookie, setSessionCookie } from "@/lib/auth";
 import { clearLoginFailures, loginBlocked, recordLoginFailure } from "@/lib/login-limits";
 import { isLandingHost } from "@/lib/landing-host";
 import { isApplyOnlyHost } from "@/lib/apply-host-gate";
+import { canUseAssistant } from "@/lib/permissions";
 import { clientIp } from "@/lib/recruitment/rate-limit";
 import type { HeadAccessSettings } from "@/lib/types";
 
@@ -47,6 +48,11 @@ export async function loginAction(_prevState: LoginState, formData: FormData): P
     recordLoginFailure(email, ip);
     return invalid;
   }
+  // the public hostname only ever opens the AI chat, which is for admins: nobody else gets a session from it
+  const publicFront = isLandingHost(host);
+  if (publicFront && !canUseAssistant({ role: user.role, permissions: [] })) {
+    return { error: "الدخول من هنا للمديرين فقط. استخدم عنوان النظام الداخلي." };
+  }
   clearLoginFailures(email);
 
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
@@ -62,7 +68,7 @@ export async function loginAction(_prevState: LoginState, formData: FormData): P
     permissions: Array.isArray(user.permissions) ? (user.permissions as string[]) : [],
     headAccess: user.headAccess as HeadAccessSettings | null,
   });
-  redirect("/dashboard");
+  redirect(publicFront ? "/assistant" : "/dashboard");
 }
 
 export async function logoutAction() {

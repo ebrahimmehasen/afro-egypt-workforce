@@ -45,9 +45,11 @@ describe("the landing root in the middleware", () => {
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toContain("/login");
   });
-  it("on the landing host, other pages still need a login", () => {
-    const r = new NextRequest("http://x/employees", { headers: { host: "afroegypt.404legend.space" } });
-    expect(middleware(r).headers.get("location")).toContain("/login");
+  it("on the landing host, HR pages are a 404 even with a session cookie", () => {
+    for (const path of ["/employees", "/dashboard", "/payroll", "/settings"]) {
+      const r = new NextRequest(`http://x${path}`, { headers: { host: "afroegypt.404legend.space", cookie: "afro_egypt_session=x.y" } });
+      expect(middleware(r).status, path).toBe(404);
+    }
   });
   it("on the jobs host, / is a 404 (only the apply page is there)", () => {
     expect(middleware(req("jobs-afroegypt.404legend.space")).status).toBe(404);

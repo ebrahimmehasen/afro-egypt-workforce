@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { canAccess } from "@/lib/permissions";
 import { isPublicPath } from "@/lib/public-paths";
 import { isLandingHost } from "@/lib/landing-host";
+import { isAllowedOnPublicFront } from "@/lib/public-front-gate";
 import { isAllowedOnApplyHost, isApplyOnlyHost } from "@/lib/apply-host-gate";
 import { HeadAccessSettings, Role } from "@/lib/types";
 
@@ -61,6 +62,22 @@ export function middleware(request: NextRequest) {
     return withApplyHostSecurityHeaders(NextResponse.next(), pathname);
   }
 
+  // the public front door: an allow-list, so the HR system is not reachable through this hostname at all
+  if (isLandingHost(request.headers.get("host"))) {
+    if (!isAllowedOnPublicFront(request.method, pathname, request.headers)) return notFound();
+    const signedIn = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
+    const to = (path: string) => {
+      const url = request.nextUrl.clone();
+      url.pathname = path;
+      url.search = "";
+      return NextResponse.redirect(url);
+    };
+    // the chat page itself verifies the signature and the admin role; this is only the quick redirect
+    if (pathname === "/assistant" && !signedIn && request.method === "GET") return withApplyHostSecurityHeaders(to("/login"), pathname);
+    if (pathname === "/login" && signedIn && request.method === "GET") return withApplyHostSecurityHeaders(to("/assistant"), pathname);
+    return withApplyHostSecurityHeaders(NextResponse.next(), pathname);
+  }
+
   // every other host: unchanged behaviour, including paths the matcher used to exclude before the gate above needed
   // to see them too
   if (MATCHER_EXCLUDED(pathname)) return NextResponse.next();
@@ -68,17 +85,13 @@ export function middleware(request: NextRequest) {
   const sessionRaw = request.cookies.get(SESSION_COOKIE)?.value;
   const hasSession = Boolean(sessionRaw);
 
-  // "/" is the public landing page on the landing hostname only; the page itself redirects everywhere else
-  const isLandingRoot = pathname === "/" && isLandingHost(request.headers.get("host"));
-  const isPublic = isPublicPath(pathname) || isLandingRoot;
+  const isPublic = isPublicPath(pathname);
 
   if (!hasSession && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
   }
-
-  if (hasSession && isLandingRoot) return NextResponse.next();
 
   if (hasSession && pathname === "/login") {
     const url = request.nextUrl.clone();
