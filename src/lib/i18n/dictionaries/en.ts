@@ -1198,6 +1198,7 @@ export const en: Dictionary = {
       sectionTitle: "Department head access",
       raiseCaseProofLabel: "Raise case-proofs and edit their notes (own departments)",
       raiseCaseProofHint: "Off hides the page, the nav entry and every action for this account — they never approve anything regardless of this switch.",
+      viewEmployeesLabel: "See the employees of their departments",
       viewPayLabel: "See their employees' pay (read only)",
       viewPayHint: "Payslips and payroll figures for their own departments only — read only, no editing.",
       viewAttendanceLabel: "See their employees' fingerprint / attendance (read only)",

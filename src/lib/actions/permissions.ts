@@ -24,6 +24,7 @@ const schema = z.object({
   permissions: z.array(z.enum(PERMISSION_KEYS as [string, ...string[]])).default([]),
   departmentIds: z.array(z.string()).default([]),
   headCanRaiseCaseProof: z.boolean().default(true),
+  headCanViewEmployees: z.boolean().default(true),
   headCanViewPay: z.boolean().default(false),
   headCanViewAttendance: z.boolean().default(true),
   headEmployeeDataLevel: z.enum(["full", "basic"]).default("full"),
@@ -48,6 +49,7 @@ export async function updateUserPermissions(_prev: ActionState, formData: FormDa
   const allDepartments = await prisma.department.findMany({ where: { deletedAt: null }, select: { id: true } });
   const departmentIds = allDepartments.map((d) => d.id).filter((depId) => formData.get(`dept_${depId}`) != null);
   const headCanRaiseCaseProof = formData.get("headCanRaiseCaseProof") != null;
+  const headCanViewEmployees = formData.get("headCanViewEmployees") != null;
   const headCanViewPay = formData.get("headCanViewPay") != null;
   const headCanViewAttendance = formData.get("headCanViewAttendance") != null;
   const headEmployeeDataLevel = formData.get("headEmployeeDataLevel") === "basic" ? "basic" : "full";
@@ -56,7 +58,7 @@ export async function updateUserPermissions(_prev: ActionState, formData: FormDa
 
   const parsed = schema.safeParse({
     id, active, directEdit, permissions, departmentIds,
-    headCanRaiseCaseProof, headCanViewPay, headCanViewAttendance, headEmployeeDataLevel, headBasicFields, hrCanViewCaseProofs,
+    headCanRaiseCaseProof, headCanViewEmployees, headCanViewPay, headCanViewAttendance, headEmployeeDataLevel, headBasicFields, hrCanViewCaseProofs,
   });
   if (!parsed.success) return { error: t.validation.invalidData };
 
@@ -69,6 +71,7 @@ export async function updateUserPermissions(_prev: ActionState, formData: FormDa
   const oldHeadAccess = (target.headAccess as HeadAccessSettings | null) ?? {};
   const headAccess: HeadAccessSettings = {
     canRaiseCaseProof: parsed.data.headCanRaiseCaseProof,
+    canViewEmployees: parsed.data.headCanViewEmployees,
     canViewPay: parsed.data.headCanViewPay,
     canViewAttendance: parsed.data.headCanViewAttendance,
     employeeDataLevel: parsed.data.headEmployeeDataLevel,
@@ -77,7 +80,7 @@ export async function updateUserPermissions(_prev: ActionState, formData: FormDa
   };
   const headAccessSummary = (h: HeadAccessSettings) =>
     target.role === "supervisor"
-      ? `${h.canRaiseCaseProof ?? true ? "+" : "-"}case-proof ${h.canViewPay ?? false ? "+" : "-"}pay ${h.canViewAttendance ?? true ? "+" : "-"}attendance ${h.employeeDataLevel ?? "full"}(${(h.basicFields ?? []).join(",")})`
+      ? `${h.canRaiseCaseProof ?? true ? "+" : "-"}case-proof ${h.canViewEmployees ?? true ? "+" : "-"}employees ${h.canViewPay ?? false ? "+" : "-"}pay ${h.canViewAttendance ?? true ? "+" : "-"}attendance ${h.employeeDataLevel ?? "full"}(${(h.basicFields ?? []).join(",")})`
       : target.role === "hr"
         ? `${h.hrViewCaseProofs ?? true ? "+" : "-"}case-proof-view`
         : "-";

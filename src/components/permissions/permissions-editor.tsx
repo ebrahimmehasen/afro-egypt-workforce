@@ -54,6 +54,7 @@ export function PermissionsEditor({
   const [active, setActive] = useState(user.active);
   const [directEdit, setDirectEdit] = useState(user.directEdit);
   const [raiseCaseProof, setRaiseCaseProof] = useState(user.headAccess.canRaiseCaseProof);
+  const [viewEmployees, setViewEmployees] = useState(user.headAccess.canViewEmployees);
   const [viewPay, setViewPay] = useState(user.headAccess.canViewPay);
   const [viewAttendance, setViewAttendance] = useState(user.headAccess.canViewAttendance);
   const [dataLevel, setDataLevel] = useState<"full" | "basic">(user.headAccess.employeeDataLevel);
@@ -154,6 +155,10 @@ export function PermissionsEditor({
                   <span className="font-medium">{t.permissions.departmentHead.raiseCaseProofLabel}</span>
                   <span className="text-xs text-muted-foreground">{t.permissions.departmentHead.raiseCaseProofHint}</span>
                 </span>
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox name="headCanViewEmployees" checked={viewEmployees} onCheckedChange={(v) => setViewEmployees(v === true)} />
+                <span className="font-medium">{t.permissions.departmentHead.viewEmployeesLabel}</span>
               </label>
               <label className="flex items-start gap-2 text-sm">
                 <Checkbox name="headCanViewPay" checked={viewPay} onCheckedChange={(v) => setViewPay(v === true)} className="mt-0.5" />

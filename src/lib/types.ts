@@ -7,6 +7,8 @@ export type Role = "admin" | "hr" | "supervisor" | "staff" | "employee";
  */
 export interface HeadAccessSettings {
   canRaiseCaseProof?: boolean;
+  /** See the employees of the listed departments at all. Default true (what a head sees today). */
+  canViewEmployees?: boolean;
   canViewPay?: boolean;
   canViewAttendance?: boolean;
   employeeDataLevel?: "full" | "basic";

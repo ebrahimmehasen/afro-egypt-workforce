@@ -5,6 +5,7 @@ import { HEAD_BASIC_FIELD_KEYS, type HeadBasicFieldKey } from "@/lib/department-
 
 export interface HeadAccess {
   canRaiseCaseProof: boolean;
+  canViewEmployees: boolean;
   canViewPay: boolean;
   canViewAttendance: boolean;
   employeeDataLevel: "full" | "basic";
@@ -13,6 +14,7 @@ export interface HeadAccess {
 
 const DEFAULTS: HeadAccess = {
   canRaiseCaseProof: true,
+  canViewEmployees: true,
   canViewPay: false,
   canViewAttendance: true,
   employeeDataLevel: "full",
@@ -27,6 +29,7 @@ export function resolveHeadAccess(user: Pick<User, "headAccess">): HeadAccess {
   const raw = user.headAccess ?? {};
   return {
     canRaiseCaseProof: raw.canRaiseCaseProof ?? DEFAULTS.canRaiseCaseProof,
+    canViewEmployees: raw.canViewEmployees ?? DEFAULTS.canViewEmployees,
     canViewPay: raw.canViewPay ?? DEFAULTS.canViewPay,
     canViewAttendance: raw.canViewAttendance ?? DEFAULTS.canViewAttendance,
     employeeDataLevel: raw.employeeDataLevel === "basic" ? "basic" : "full",

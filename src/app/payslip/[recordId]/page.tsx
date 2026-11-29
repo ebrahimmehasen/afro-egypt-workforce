@@ -35,7 +35,8 @@ export default async function PayslipPage({ params }: { params: Promise<{ record
   const { recordId } = await params;
   const record = db.payrollRecords.find((r) => r.id === recordId);
   if (!record) notFound();
-  if (!inScope(viewerScope(user, db.employees), record.employeeId)) notFound();
+  const viewScope = viewerScope(user, db.employees);
+  if (!inScope(viewScope, record.employeeId) || (viewScope.flags && !viewScope.flags.pay)) notFound();
 
   const employee = db.employees.find((e) => e.id === record.employeeId);
   const department = db.departments.find((d) => d.id === employee?.departmentId);

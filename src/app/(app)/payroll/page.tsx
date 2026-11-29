@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/data";
+import { inScope, viewerScope } from "@/lib/scope";
 import { terminatedLast } from "@/lib/employee-order";
 import { requireAccess } from "@/lib/auth";
 import { hasPermission, isSelfService } from "@/lib/permissions";
@@ -67,6 +68,9 @@ export default async function PayrollPage({
   if (isSelfService(user) && user.employeeId) {
     records = records.filter((r) => r.employee!.id === user.employeeId);
   }
+  // a department head sees pay only when the admin switched it on for the account, then only his departments', read only
+  const headScope = viewerScope(user, db.employees);
+  if (headScope.flags) records = headScope.flags.pay ? records.filter((r) => inScope(headScope, r.employee!.id)) : [];
 
   const totalNet = records.reduce((s, r) => s + r.record.netSalary, 0);
 

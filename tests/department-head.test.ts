@@ -19,6 +19,7 @@ describe("resolveHeadAccess: defaults preserve today's behaviour", () => {
     const access = resolveHeadAccess({ headAccess: null });
     expect(access).toEqual({
       canRaiseCaseProof: true,
+      canViewEmployees: true,
       canViewPay: false,
       canViewAttendance: true,
       employeeDataLevel: "full",
@@ -30,7 +31,7 @@ describe("resolveHeadAccess: defaults preserve today's behaviour", () => {
     const access = resolveHeadAccess({
       headAccess: { canRaiseCaseProof: false, canViewPay: true, canViewAttendance: false, employeeDataLevel: "basic", basicFields: ["department", "bogus", "status"] },
     });
-    expect(access).toEqual({ canRaiseCaseProof: false, canViewPay: true, canViewAttendance: false, employeeDataLevel: "basic", basicFields: ["department", "status"] });
+    expect(access).toEqual({ canRaiseCaseProof: false, canViewEmployees: true, canViewPay: true, canViewAttendance: false, employeeDataLevel: "basic", basicFields: ["department", "status"] });
   });
 
   it("every field on the fixed list round-trips", () => {
@@ -375,5 +376,30 @@ describe.skipIf(!hasDb)("updateUserPermissions persists headAccess and writes th
     expect(res.success).toBe(true);
     const saved = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     expect((saved.headAccess as { hrViewCaseProofs?: boolean })?.hrViewCaseProofs).toBe(false);
+  });
+});
+
+import { viewerScope, scopedSnapshot } from "@/lib/scope";
+describe("head switches at the scope seam", () => {
+  const emps = [{ id: "e1", departmentId: "d1" }, { id: "e2", departmentId: "d2" }];
+  const head = (h: object) => ({ role: "supervisor", departmentIds: ["d1"], permissions: ["employees"], headAccess: h }) as never;
+  it("defaults: sees own department, no pay, attendance on", () => {
+    const s = viewerScope(head({}), emps);
+    expect(s.flags).toEqual({ pay: false, attendance: true });
+    expect(s.all === false && [...s.ids]).toEqual(["e1"]);
+  });
+  it("canViewEmployees off sees nobody", () => {
+    const s = viewerScope(head({ canViewEmployees: false }), emps);
+    expect(s.all === false && s.ids.size).toBe(0);
+  });
+  it("pay on lifts the flag, admin has no flags", () => {
+    expect(viewerScope(head({ canViewPay: true }), emps).flags?.pay).toBe(true);
+    expect(viewerScope({ role: "admin" } as never, emps).flags).toBeUndefined();
+  });
+  it("snapshot drops payroll when pay is off", () => {
+    const db = { employees: [], payrollRecords: [{ employeeId: "e1" }], dailyAttendance: [{ employeeId: "e1" }] } as never;
+    const out = scopedSnapshot({ all: true, flags: { pay: false, attendance: true } }, db) as never as { payrollRecords: unknown[]; dailyAttendance: unknown[] };
+    expect(out.payrollRecords).toEqual([]);
+    expect(out.dailyAttendance.length).toBe(1);
   });
 });

@@ -1205,6 +1205,7 @@ export interface Dictionary {
       sectionTitle: string;
       raiseCaseProofLabel: string;
       raiseCaseProofHint: string;
+      viewEmployeesLabel: string;
       viewPayLabel: string;
       viewPayHint: string;
       viewAttendanceLabel: string;
