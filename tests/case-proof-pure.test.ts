@@ -56,19 +56,29 @@ describe("who may use case proof", () => {
   });
 });
 
+// HR reaches the nav too (read-only, default ON — see canViewCaseProofNav / hrViewCaseProofs), so it is excluded
+// from the blanket "nobody else reaches it" list here and asserted on its own below.
+const othersExceptHr = others.filter(([name]) => !name.startsWith("HR"));
+const hrWithDepts = user({ role: "hr", departmentIds: ["D1"], permissions: ["employees", "attendance", "leaves"] });
+const hrSwitchOff = user({ role: "hr", departmentIds: ["D1"], headAccess: { hrViewCaseProofs: false } });
+
 describe("the menu entry and the page rule", () => {
-  it("is in the navigation for the admin and a department supervisor only", () => {
+  it("is in the navigation for the admin, a department supervisor, and HR (its own read-only switch, default ON)", () => {
     expect(allowedNavPaths(admin)).toContain("/case-proof");
     expect(allowedNavPaths(supervisor)).toContain("/case-proof");
     expect(allowedNavPaths(supervisorNoGrants)).toContain("/case-proof");
-    for (const [name, who] of others) expect(allowedNavPaths(who), name).not.toContain("/case-proof");
+    expect(allowedNavPaths(hrWithDepts)).toContain("/case-proof");
+    expect(allowedNavPaths(hrSwitchOff)).not.toContain("/case-proof");
+    for (const [name, who] of othersExceptHr) expect(allowedNavPaths(who), name).not.toContain("/case-proof");
   });
 
   it("canAccess follows the same rule, for the page and the case pages under it", () => {
     for (const path of ["/case-proof", "/case-proof/abc"]) {
       expect(canAccess(supervisor, path)).toBe(true);
       expect(canAccess(admin, path)).toBe(true);
-      for (const [name, who] of others) expect(canAccess(who, path), `${name} ${path}`).toBe(false);
+      expect(canAccess(hrWithDepts, path)).toBe(true);
+      expect(canAccess(hrSwitchOff, path)).toBe(false);
+      for (const [name, who] of othersExceptHr) expect(canAccess(who, path), `${name} ${path}`).toBe(false);
     }
   });
 
@@ -82,10 +92,12 @@ describe("the menu entry and the page rule", () => {
   const visit = (who: User | null, pathname = "/case-proof") =>
     middleware(new NextRequest(new URL(`http://localhost${pathname}`), who ? { headers: { cookie: `afro_egypt_session=${cookie(who)}` } } : undefined));
 
-  it("the middleware lets the admin and a supervisor in, sends everyone else to the dashboard, and an anonymous visitor to login", () => {
+  it("the middleware lets the admin, a supervisor and HR (switch on) in, sends everyone else to the dashboard, and an anonymous visitor to login", () => {
     expect(visit(supervisor).headers.get("location")).toBeNull();
     expect(visit(admin).headers.get("location")).toBeNull();
-    for (const [name, who] of others) expect(new URL(visit(who).headers.get("location") ?? "http://x/none").pathname, name).toBe("/dashboard");
+    expect(visit(hrWithDepts).headers.get("location")).toBeNull();
+    expect(new URL(visit(hrSwitchOff).headers.get("location")!).pathname).toBe("/dashboard");
+    for (const [name, who] of othersExceptHr) expect(new URL(visit(who).headers.get("location") ?? "http://x/none").pathname, name).toBe("/dashboard");
     expect(new URL(visit(null).headers.get("location")!).pathname).toBe("/login");
   });
 });

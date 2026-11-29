@@ -240,7 +240,7 @@ describe.skipIf(!hasDb)("a refreshed AI draft never overwrites the supervisor's 
     const row = await prisma.caseProof.findUnique({ where: { id } });
     expect(row!.finalText).toBe("Written by the supervisor, not the AI."); // untouched
     expect(row!.aiDraft).toBe("AI: a fresh re-suggestion after the new photo."); // refreshed, as a suggestion only
-    expect(row!.status).toBe("saved");
+    expect(row!.status).toBe("raised"); // the supervisor's first save raises it — it goes up to the admin and HR
   });
 });
 

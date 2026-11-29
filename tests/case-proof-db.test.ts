@@ -209,7 +209,7 @@ describe.skipIf(!hasDb)("the AI draft and its fallback", () => {
 
     session = who;
     expect(await saveCaseProof({}, form({ id: body.id, text: "Wrote it myself: the label was upside down." }))).toMatchObject({ success: true });
-    expect(await prisma.caseProof.findUnique({ where: { id: body.id } })).toMatchObject({ status: "saved", finalText: "Wrote it myself: the label was upside down.", aiGenerated: false });
+    expect(await prisma.caseProof.findUnique({ where: { id: body.id } })).toMatchObject({ status: "raised", finalText: "Wrote it myself: the label was upside down.", aiGenerated: false });
   });
 
   it("when the AI call throws, it is the same: an empty field and a case that exists", async () => {
@@ -238,7 +238,7 @@ describe.skipIf(!hasDb)("saving, editing and the audit trail", () => {
     expect(await saveCaseProof({}, form({ id, text: "A broken pallet, found at 10:05 in the loading bay." }))).toMatchObject({ success: true });
 
     const row = (await prisma.caseProof.findUnique({ where: { id } }))!;
-    expect(row).toMatchObject({ status: "saved", finalText: "A broken pallet, found at 10:05 in the loading bay.", aiDraft: "AI: a broken pallet.", aiGenerated: true });
+    expect(row).toMatchObject({ status: "raised", finalText: "A broken pallet, found at 10:05 in the loading bay.", aiDraft: "AI: a broken pallet.", aiGenerated: true });
     expect(row.savedAt).not.toBeNull();
 
     const saves = await prisma.auditLogEntry.findMany({ where: { userName: ACTOR, action: ar.auditActions.saveCaseProof, newValue: { contains: "10:00" } } });
@@ -403,7 +403,7 @@ describe.skipIf(!hasDb)("seeing cases and photos", () => {
     idB = (await (await post(admin(), empB)).json().then((b) => b as { id: string })).id;
   });
 
-  it("the admin sees every department's cases; a supervisor only his departments'; HR, an employee and anonymous none", async () => {
+  it("the admin sees every department's cases; a supervisor only his departments'; an employee and anonymous none; HR never sees a DRAFT (only raised ones, elsewhere tested)", async () => {
     const ids = async (who: User | null) => (who ? (await loadCaseProofs(who)).map((c) => c.id) : []);
     const adminIds = await ids(admin());
     expect(adminIds).toEqual(expect.arrayContaining([idA, idB]));
@@ -411,7 +411,10 @@ describe.skipIf(!hasDb)("seeing cases and photos", () => {
     expect(a).toContain(idA);
     expect(a).not.toContain(idB);
     expect(await ids(supB())).not.toContain(idA);
-    expect(await ids(hr())).toEqual([]);
+    // idA/idB are still drafts here — HR's read-only audience is raised cases only, so neither ever shows for HR
+    const hrIds = await ids(hr());
+    expect(hrIds).not.toContain(idA);
+    expect(hrIds).not.toContain(idB);
     expect(await ids(mk({ role: "employee" }))).toEqual([]);
     expect(await ids(mk({ role: "supervisor", departmentIds: [] }))).toEqual([]);
     expect((await loadCaseProofs(supA(), { employeeId: empB })).length).toBe(0);
@@ -581,9 +584,9 @@ describe.skipIf(!hasDb)("a case about a group of employees", () => {
       expect((await loadCaseProofs(supB())).some((c) => c.id === groupId)).toBe(false);
     });
 
-    it("HR, an employee, a staff account and a supervisor with no departments: no tab and no data, and no list, detail or photo", async () => {
+    it("HR with its view switch off, an employee, a staff account and a supervisor with no departments: no tab and no data, and no list, detail or photo", async () => {
       for (const [name, who] of [
-        ["hr", hr()],
+        ["hr with the view switch off", mk({ role: "hr", departmentIds: [deptA], permissions: ["employees", "attendance", "leaves"], headAccess: { hrViewCaseProofs: false } })],
         ["employee", mk({ role: "employee", departmentIds: [deptA] })],
         ["staff", mk({ role: "staff", departmentIds: [deptA], permissions: ["employees"] })],
         ["supervisor with no departments", mk({ role: "supervisor", departmentIds: [] })],
