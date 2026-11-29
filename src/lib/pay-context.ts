@@ -18,6 +18,8 @@ export interface WorkScheduleRow {
   startTime: string;
   endTime: string;
   overtimeStart: string | null;
+  rotatingWeeklyOff?: boolean;
+  ignoreHolidays?: boolean;
   active: boolean;
   sortOrder: number;
   deletedAt: string | null;
@@ -123,6 +125,25 @@ export function scheduleFor(ctx: PayContext, e: PayEmployee): ScheduleTimes {
 
 export function kindOf(ctx: Pick<PayContext, "weeklyOffDays" | "holidays">, date: string): DayKind {
   return dayKind(date, ctx.weeklyOffDays, ctx.holidays);
+}
+
+/** Is this employee on a work schedule with the "rotating weekly day off" switch on (security)? */
+export function isRotatingOff(ctx: Pick<PayContext, "schedules">, e: Pick<PayEmployee, "workScheduleId">): boolean {
+  return Boolean(e.workScheduleId && ctx.schedules.find((s) => s.id === e.workScheduleId)?.rotatingWeeklyOff);
+}
+
+/** Is this employee on a work schedule with the "ignore official holidays" switch on? */
+export function ignoresHolidays(ctx: Pick<PayContext, "schedules">, e: Pick<PayEmployee, "workScheduleId">): boolean {
+  return Boolean(e.workScheduleId && ctx.schedules.find((s) => s.id === e.workScheduleId)?.ignoreHolidays);
+}
+
+/**
+ * The kind of day for ONE employee's pay: the same as kindOf, except that when the employee's schedule has "ignore
+ * official holidays" on, the common holiday list does not apply (a holiday is an ordinary working day, no holiday
+ * pay). Nothing else changes for them or for anyone else.
+ */
+export function kindOfFor(ctx: Pick<PayContext, "weeklyOffDays" | "holidays" | "schedules">, e: Pick<PayEmployee, "workScheduleId">, date: string): DayKind {
+  return ignoresHolidays(ctx, e) ? dayKind(date, ctx.weeklyOffDays, []) : kindOf(ctx, date);
 }
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;

@@ -14,7 +14,7 @@ import { ActionState } from "@/hooks/use-action-feedback";
 import { getT, format } from "@/lib/i18n";
 import { dayStr } from "@/lib/serialize";
 import { checkAnnualLeaveRequest } from "@/lib/leave-balance";
-import { loadBalanceInputs, loadDayKindRule } from "@/lib/leave-days";
+import { balanceRule, loadBalanceInputs, loadDayKindRule, loadScheduleSwitches } from "@/lib/leave-days";
 import { leaveTypeLabel } from "@/lib/i18n/labels";
 import { scheduleAttendanceEffects } from "@/lib/attendance-effects";
 import { kindOf, loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
@@ -139,15 +139,31 @@ export async function createLeave(_prev: ActionState, formData: FormData): Promi
     const employee = await prisma.employee.findFirst({ where: { id: parsed.data.employeeId, deletedAt: null } });
     if (!employee) return { error: t.validation.employeeNotFound };
     const year = Number(parsed.data.from.slice(0, 4));
-    const [{ leaves, absentDays }, kindOf] = await Promise.all([loadBalanceInputs(employee.id, year), loadDayKindRule()]);
+    const [{ leaves, absentDays }, baseKind, switches] = await Promise.all([loadBalanceInputs(employee.id, year), loadDayKindRule(), loadScheduleSwitches()]);
+    const attendanceRows = switches.rotating.has(employee.id)
+      ? await prisma.dailyAttendance.findMany({
+          where: { employeeId: employee.id, date: { gte: new Date(`${year}-01-01T00:00:00.000Z`), lte: new Date(`${year}-12-31T00:00:00.000Z`) } },
+          select: { status: true, date: true },
+        })
+      : [];
+    const now = new Date();
+    const asOfDay = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const rule = balanceRule({ rotating: switches.rotating.has(employee.id), ignoreHolidays: switches.ignoreHolidays.has(employee.id) }, baseKind, {
+      hireDate: dayStr(employee.hireDate),
+      asOf: asOfDay,
+      leaves,
+      attendance: attendanceRows.map((a) => ({ date: dayStr(a.date), status: a.status })),
+    });
+    const kindOf = rule.kindOf;
     const check = checkAnnualLeaveRequest({
       hireDate: dayStr(employee.hireDate),
       leaves,
       absentDays,
       from: parsed.data.from,
       to: parsed.data.to,
-      now: new Date(),
+      now,
       kindOf,
+      earnedOffDays: rule.earnedOffDays,
     });
     const b = t.leaves.balance;
     if (!check.ok) {

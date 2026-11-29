@@ -3,7 +3,7 @@ import { dayKind, parseWeeklyOffDays } from "@/lib/pay-engine";
 import { FALLBACK_WEEKLY_OFF_DAYS } from "@/lib/pay-defaults";
 import { ABSENCE_TRACKING_FROM } from "@/lib/attendance-engine";
 import { dayStr } from "@/lib/serialize";
-import type { BalanceLeave, DayKindOf } from "@/lib/leave-balance";
+import { rotatingOffCredit, type BalanceLeave, type DayKindOf } from "@/lib/leave-balance";
 
 /**
  * Reads the weekly day off (Settings → attendance) and the public holidays once, and returns what kind of day a
@@ -18,6 +18,38 @@ export async function loadDayKindRule(): Promise<DayKindOf> {
   const weeklyOff = parseWeeklyOffDays(attendance?.weeklyOffDays ?? FALLBACK_WEEKLY_OFF_DAYS);
   const spans = holidays.map((h) => ({ from: dayStr(h.from), to: dayStr(h.to) }));
   return (day) => dayKind(day, weeklyOff, spans);
+}
+
+/** The employees whose work schedule has each switch on: rotating weekly day off, and ignore official holidays. */
+export async function loadScheduleSwitches(): Promise<{ rotating: Set<string>; ignoreHolidays: Set<string> }> {
+  const rows = await prisma.employee.findMany({
+    where: { deletedAt: null, workSchedule: { is: { OR: [{ rotatingWeeklyOff: true }, { ignoreHolidays: true }] } } },
+    select: { id: true, workSchedule: { select: { rotatingWeeklyOff: true, ignoreHolidays: true } } },
+  });
+  return {
+    rotating: new Set(rows.filter((r) => r.workSchedule?.rotatingWeeklyOff).map((r) => r.id)),
+    ignoreHolidays: new Set(rows.filter((r) => r.workSchedule?.ignoreHolidays).map((r) => r.id)),
+  };
+}
+
+/**
+ * What an employee's balance reads besides the common rule, from the two schedule switches. Rotating weekly off: the
+ * weekly off is not a fixed day (Friday counts as a working day) and weeks with no day off earn days. Ignore
+ * holidays: the common holidays are ordinary working days. Both off (everyone today): the base rule and 0 days.
+ */
+export function balanceRule(
+  sw: { rotating: boolean; ignoreHolidays: boolean },
+  base: DayKindOf,
+  e: { hireDate: string; asOf: string; leaves: BalanceLeave[]; attendance: { date: string; status: string }[] },
+): { kindOf: DayKindOf; earnedOffDays: number } {
+  if (!sw.rotating && !sw.ignoreHolidays) return { kindOf: base, earnedOffDays: 0 };
+  const kindOf: DayKindOf = (day) => {
+    const k = base(day);
+    if (k === "weekly_off" && sw.rotating) return "workday";
+    if (k === "holiday" && sw.ignoreHolidays) return "workday";
+    return k;
+  };
+  return { kindOf, earnedOffDays: sw.rotating ? rotatingOffCredit({ ...e, trackedFrom: ABSENCE_TRACKING_FROM }) : 0 };
 }
 
 /**
