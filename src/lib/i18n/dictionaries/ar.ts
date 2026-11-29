@@ -81,7 +81,7 @@ export const ar: Dictionary = {
     biometricDevice: "جهاز البصمة",
     settings: "الإعدادات",
     caseProof: "إثبات الحالة",
-    evaluation: "تقييم الموظفين",
+    evaluation: "الجريدز",
   },
   roles: {
     admin: "مدير النظام",
@@ -1693,10 +1693,10 @@ export const ar: Dictionary = {
     },
   },
   evaluation: {
-    title: "تقييم الموظفين",
+    title: "الجريدز",
     subtitle: "صفحة للإدارة فقط: ملف الموظف ومستواه الوظيفي وتقييمات الأداء وحالات إثبات الحالة.",
     noEffect: "الصفحة دي للمراجعة والتقييم فقط — مالهاش أي تأثير على المرتبات أو الخصومات أو حساب التأخير أو الحضور.",
-    back: "رجوع لتقييم الموظفين",
+    back: "رجوع للجريدز",
     notSet: "غير محدد",
     none: "لا يوجد",
     columns: {

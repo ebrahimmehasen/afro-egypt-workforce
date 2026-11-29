@@ -81,7 +81,7 @@ export const en: Dictionary = {
     biometricDevice: "Biometric Device",
     settings: "Settings",
     caseProof: "Case proof",
-    evaluation: "Employee evaluation",
+    evaluation: "Grades",
   },
   roles: {
     admin: "Administrator",
@@ -1693,10 +1693,10 @@ export const en: Dictionary = {
     },
   },
   evaluation: {
-    title: "Employee evaluation",
+    title: "Grades",
     subtitle: "Manager-only: an employee's profile, job level, performance evaluations and case-proof history.",
     noEffect: "This page is for review and evaluation only — it has no effect on payroll, deductions, lateness or attendance calculation.",
-    back: "Back to employee evaluation",
+    back: "Back to grades",
     notSet: "Not set",
     none: "None",
     columns: {
