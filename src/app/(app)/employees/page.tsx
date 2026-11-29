@@ -8,6 +8,7 @@ import { employeesInScope, viewerScope } from "@/lib/scope";
 import { missingDocumentTypes, requiredDocumentTypes } from "@/lib/documents";
 import { missingAcknowledgmentKeys, requiredAcknowledgmentKeys } from "@/lib/acknowledgments";
 import { canManageApplications, hasPermission } from "@/lib/permissions";
+import { employeeFieldVisibility } from "@/lib/department-head/access";
 import { prisma } from "@/lib/prisma";
 import { isArchived } from "@/lib/employee-order";
 import { EmployeesView } from "@/components/employees/employees-view";
@@ -26,6 +27,7 @@ export default async function EmployeesPage() {
   const newApplications = canSeeApplications ? await prisma.jobApplication.count({ where: { status: "new" } }) : 0;
 
   const employees = employeesInScope(viewerScope(user, db.employees), db.employees);
+  const view = employeeFieldVisibility(user);
   const formOptions = employeeFormOptions(await loadPayContext());
 
   // Archived = archived by hand, or terminated a month or more ago (see isArchived). Only the viewer's own
@@ -62,6 +64,7 @@ export default async function EmployeesPage() {
         shifts={db.shifts}
         incompleteDocIds={incompleteDocIds}
         photoUrls={photoUrls}
+        view={view}
         headerActions={
           canEdit || canSeeOvertime || canSeeApplications ? (
             <>
