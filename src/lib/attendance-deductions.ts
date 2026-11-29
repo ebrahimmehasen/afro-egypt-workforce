@@ -4,7 +4,7 @@ import { getDictionary } from "@/lib/i18n";
 import { dayStr } from "@/lib/serialize";
 import { addDays, localDay } from "@/lib/today";
 import { DayPay, DayPayInput, LeaveForAbsence, PayItem, PayTypeRules, ScheduleTimes, absenceDaysCharged, computeDayPay, dayRate, DayKind } from "@/lib/pay-engine";
-import { PayContext, PayEmployee, effectiveShift, kindOf, loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
+import { PayContext, PayEmployee, effectiveShift, kindOf, kindOfFor, loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
 import { punchWindow } from "@/lib/attendance-ingest";
 import { MidDayAnalysis } from "@/lib/mid-day-exits";
 import { payPeriodOf } from "@/lib/pay-rules";
@@ -388,7 +388,7 @@ export async function postAttendanceDeductions(now: Date = new Date()): Promise<
       employee,
       rulesFor(ctx, employee),
       scheduleFor(ctx, employee),
-      kindOf(ctx, date),
+      kindOfFor(ctx, employee, date),
       leave,
       chargeFor(d.employeeId, date),
       {

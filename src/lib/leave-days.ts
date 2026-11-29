@@ -26,11 +26,8 @@ export async function loadRotatingEmployeeIds(): Promise<Set<string>> {
   return new Set(rows.map((r) => r.id));
 }
 
-/** For a rotating-weekly-off employee the weekly off is not a fixed day: Friday counts as a working day. Holidays unchanged. */
-export const rotatingKindOf = (base: DayKindOf): DayKindOf => (day) => {
-  const k = base(day);
-  return k === "weekly_off" ? "workday" : k;
-};
+/** For a rotating-weekly-off employee the weekly off is not a fixed day and the common holidays do not apply: every day is a working day. */
+export const rotatingKindOf = (_base: DayKindOf): DayKindOf => () => "workday";
 
 /**
  * What an employee's balance reads besides the common rule: for a rotating-weekly-off employee Friday is a normal

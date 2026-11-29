@@ -3,7 +3,7 @@ import { writeAudit } from "@/lib/audit";
 import { calculatePayrollRecord } from "@/lib/payroll-engine";
 import { dailyPaidDays, payPeriodRange } from "@/lib/pay-rules";
 import { dayRate } from "@/lib/pay-engine";
-import { kindOf, loadPayContext, rulesFor } from "@/lib/pay-context";
+import { kindOfFor, loadPayContext, rulesFor } from "@/lib/pay-context";
 import { ABSENCE_TRACKING_FROM } from "@/lib/attendance-engine";
 import { dayStr } from "@/lib/serialize";
 import { addDays } from "@/lib/today";
@@ -52,7 +52,7 @@ async function computeEmployeeRecord(
   const paidDays = dailyPaidDays(
     monthAttendance.map((a) => ({ date: dayStr(a.date), status: a.status })),
     ABSENCE_TRACKING_FROM,
-    (date) => kindOf(ctx, date) !== "workday",
+    (date) => kindOfFor(ctx, employee, date) !== "workday",
   );
 
   const allowancesTotal = empAllowances

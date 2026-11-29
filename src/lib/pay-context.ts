@@ -126,6 +126,20 @@ export function kindOf(ctx: Pick<PayContext, "weeklyOffDays" | "holidays">, date
   return dayKind(date, ctx.weeklyOffDays, ctx.holidays);
 }
 
+/** Is this employee on a work schedule flagged "rotating weekly off" (security)? */
+export function isRotatingOff(ctx: Pick<PayContext, "schedules">, e: Pick<PayEmployee, "workScheduleId">): boolean {
+  return Boolean(e.workScheduleId && ctx.schedules.find((s) => s.id === e.workScheduleId)?.rotatingWeeklyOff);
+}
+
+/**
+ * The kind of day for ONE employee's pay: the same as kindOf, except that the common public-holiday list does not
+ * apply to a rotating-weekly-off (security) employee, for whom a holiday is an ordinary working day (no holiday
+ * pay). Nothing else changes for them or for anyone else.
+ */
+export function kindOfFor(ctx: Pick<PayContext, "weeklyOffDays" | "holidays" | "schedules">, e: Pick<PayEmployee, "workScheduleId">, date: string): DayKind {
+  return isRotatingOff(ctx, e) ? dayKind(date, ctx.weeklyOffDays, []) : kindOf(ctx, date);
+}
+
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 
 /**
