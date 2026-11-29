@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isApplyOnlyHost } from "@/lib/apply-host-gate";
 import { HONEYPOT_FIELD, RECRUITMENT_LIMITS as L } from "@/lib/recruitment/config";
 import { clientIp } from "@/lib/recruitment/rate-limit";
+import { allowCvExtract, cvAiEnabled, extractCvFields, CV_AI_LIMITS } from "@/lib/recruitment/cv-extract";
 import { submitApplication, type SubmittedFile } from "@/lib/recruitment/submit";
 
 // THE public submit endpoint (with the /apply page): no login, no session, nothing read from the HR system. It answers with a
@@ -19,6 +20,18 @@ export async function POST(req: NextRequest) {
     form = await req.formData();
   } catch {
     return reply({ error: "invalid" }, 400);
+  }
+
+  // CV autofill (default OFF): the same public endpoint, so the apply-only host allow-list does not change. It reads one
+  // file and returns suggestions only; nothing is stored and nothing is submitted.
+  if (form.get("__mode") === "extract") {
+    if (!cvAiEnabled()) return reply({ ok: false, reason: "disabled" }, 200);
+    const file = form.get("file");
+    if (!(file instanceof File) || file.size === 0 || file.size > CV_AI_LIMITS.maxBytes) return reply({ ok: false, reason: "bad_file" }, 200);
+    const extractIp = clientIp(req.headers, { trustOnlyCloudflare: isApplyOnlyHost(req.headers.get("host")) });
+    if (!allowCvExtract(extractIp)) return reply({ ok: false, reason: "rate_limited" }, 200);
+    const result = await extractCvFields({ mime: file.type, bytes: new Uint8Array(await file.arrayBuffer()) });
+    return reply(result.ok ? { ok: true, fields: result.fields } : { ok: false, reason: result.reason }, 200);
   }
 
   const values: Record<string, string> = {};

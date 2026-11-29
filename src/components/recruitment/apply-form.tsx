@@ -34,7 +34,7 @@ const selectCls = "h-10 w-full rounded-md border border-input bg-background px-3
  * The public application form. It renders exactly the fields the server sent (HR's configuration) and posts them to
  * /api/apply; the server validates against the same configuration, so nothing here is trusted.
  */
-export function ApplyForm({ jobs, fields, allowOtherJob = false }: { jobs: ApplyJobView[]; fields: ApplyFieldView[]; allowOtherJob?: boolean }) {
+export function ApplyForm({ jobs, fields, allowOtherJob = false, cvAi = false }: { jobs: ApplyJobView[]; fields: ApplyFieldView[]; allowOtherJob?: boolean; cvAi?: boolean }) {
   const t = useT();
   const a = t.recruitment.apply;
   const [jobId, setJobId] = useState(jobs[0]?.id ?? (allowOtherJob ? OTHER_JOB_VALUE : ""));
@@ -42,12 +42,40 @@ export function ApplyForm({ jobs, fields, allowOtherJob = false }: { jobs: Apply
   const [nid, setNid] = useState("");
   // a valid national ID fills the date of birth and the gender (the server derives them again and wins)
   const derived = parseNationalId(nid.trim());
+  const [cvStatus, setCvStatus] = useState<"idle" | "reading" | "filled" | "manual">("idle");
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const errorText = (code: string) => (a.errors as Record<string, string>)[code] ?? a.errors.generic;
+
+  // CV first: when the switch is on, the chosen CV is read by the assistant and only EMPTY fields are filled. Any failure
+  // (switch off, service down, slow, unreadable) leaves the form exactly as it was, to be filled by hand.
+  async function onCvChosen(file: File | undefined) {
+    if (!cvAi || !file) return;
+    setCvStatus("reading");
+    try {
+      const fd = new FormData();
+      fd.set("__mode", "extract");
+      fd.set("file", file);
+      const res = await fetch("/api/apply", { method: "POST", body: fd });
+      const body = (await res.json().catch(() => ({}))) as { ok?: boolean; fields?: Record<string, string> };
+      if (!res.ok || !body.ok || !body.fields) return setCvStatus("manual");
+      let filled = 0;
+      for (const [key, value] of Object.entries(body.fields)) {
+        const el = document.getElementById(`apply-${key}`) as HTMLInputElement | HTMLTextAreaElement | null;
+        if (!el || el.value.trim() !== "" || typeof value !== "string") continue;
+        const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        filled++;
+      }
+      setCvStatus(filled > 0 ? "filled" : "manual");
+    } catch {
+      setCvStatus("manual");
+    }
+  }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,7 +147,7 @@ export function ApplyForm({ jobs, fields, allowOtherJob = false }: { jobs: Apply
             </label>
           </div>
 
-          {fields.map((f) => {
+          {[...fields].sort((x, y) => Number(y.key === CV_KEY) - Number(x.key === CV_KEY)).map((f) => {
             const id = `apply-${f.key}`;
             const err = fieldErrors[f.key];
             return (
@@ -146,7 +174,12 @@ export function ApplyForm({ jobs, fields, allowOtherJob = false }: { jobs: Apply
                   </select>
                 ) : f.type === "file" ? (
                   <>
-                    <Input id={id} name={f.key} type="file" multiple={f.key !== CV_KEY} accept={APPLICATION_ACCEPT_ATTR} required={f.key === CV_KEY ? cvNeeded : f.required} />
+                    <Input id={id} name={f.key} type="file" multiple={f.key !== CV_KEY} accept={APPLICATION_ACCEPT_ATTR} required={f.key === CV_KEY ? cvNeeded : f.required} onChange={f.key === CV_KEY ? (e) => void onCvChosen(e.target.files?.[0]) : undefined} />
+                    {f.key === CV_KEY && cvAi && cvStatus !== "idle" && (
+                      <p className="text-xs text-muted-foreground" data-testid="cv-status" role="status">
+                        {cvStatus === "reading" ? a.cvReading : cvStatus === "filled" ? a.cvFilled : a.cvManual}
+                      </p>
+                    )}
                     <p className="text-xs text-muted-foreground">{format(a.fileHint, { size: Math.round(L.maxFileBytes / (1024 * 1024)), count: f.key === CV_KEY ? L.maxCvFiles : L.maxFiles })}</p>
                   </>
                 ) : (

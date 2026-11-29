@@ -7,6 +7,7 @@ import { getLocale } from "@/lib/i18n/locale";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { ApplyForm, type ApplyFieldView } from "@/components/recruitment/apply-form";
 import { loadFormConfig, loadOpenJobs, loadRecruitmentSettings, type PublicJob } from "@/lib/recruitment/data";
+import { cvAiEnabled } from "@/lib/recruitment/cv-extract";
 import { visibleFields } from "@/lib/recruitment/form-config";
 
 // The public page (no login). It reads only the open jobs and the form configuration, through the whitelisted loaders in
@@ -54,7 +55,7 @@ export default async function ApplyPage() {
           <h1 className="text-2xl font-extrabold">{a.pageTitle}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{a.subtitle}</p>
         </div>
-        <ApplyForm jobs={jobs.map((j) => ({ id: j.id, title: j.title, description: j.description, cvRequired: j.cvRequired, salaryText: salaryText(j, a, locale) }))} fields={fields} allowOtherJob={settings.allowOtherJob} />
+        <ApplyForm jobs={jobs.map((j) => ({ id: j.id, title: j.title, description: j.description, cvRequired: j.cvRequired, salaryText: salaryText(j, a, locale) }))} fields={fields} allowOtherJob={settings.allowOtherJob} cvAi={cvAiEnabled()} />
       </main>
     </div>
   );
