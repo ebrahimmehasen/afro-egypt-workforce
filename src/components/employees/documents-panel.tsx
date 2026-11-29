@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { ArrowDown, ArrowUp, FileCheck2, FileWarning, Trash2, Upload } from "lucide-react";
 import { EMPLOYEE_DOCUMENT_TYPES, EmployeeDocument, EmployeeDocumentType } from "@/lib/types";
 import { ACCEPTED_DOCUMENT_MIME, canBeRequired } from "@/lib/documents";
-import { setDocumentRequired } from "@/lib/actions/employee-documents";
+import { setDocumentRequired, setDocumentRotation } from "@/lib/actions/employee-documents";
 import { useT } from "@/components/providers/locale-provider";
 import { FilePreview } from "@/components/employees/file-preview";
 import { Button } from "@/components/ui/button";
@@ -151,7 +151,7 @@ export function DocumentsPanel({
               <li key={doc.id} className="flex items-center justify-between gap-2">
                 <p className="truncate text-xs text-muted-foreground">{doc.fileName ?? doc.fileUrl}</p>
                 <div className="flex shrink-0 items-center gap-1">
-                  <FilePreview url={doc.fileUrl} name={doc.fileName} mime={doc.mimeType} />
+                  <FilePreview url={doc.fileUrl} name={doc.fileName} mime={doc.mimeType} initialRotation={doc.rotation ?? 0} onRotationSave={canManage ? (r) => void setDocumentRotation(doc.id, r) : undefined} />
                   {canManage && (
                     <Button
                       size="icon"

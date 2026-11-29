@@ -706,6 +706,8 @@ model EmployeeDocument {
   mimeType   String?
   uploadedBy String? // display name of the user who uploaded it
   uploadedAt DateTime             @default(now())
+  /// How the viewer shows an image: 0, 90, 180 or 270 degrees clockwise. Only the display changes; the stored file is never touched.
+  rotation   Int                  @default(0)
 
   @@index([employeeId])
   @@index([employeeId, type])

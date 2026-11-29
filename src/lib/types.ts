@@ -351,6 +351,8 @@ export interface EmployeeDocument {
   mimeType?: string;
   uploadedBy?: string;
   uploadedAt: string;
+  /** Saved viewer orientation in degrees clockwise (0, 90, 180, 270). The file itself is never changed. */
+  rotation?: number;
 }
 
 /** The three fixed acknowledgment slots. Custom slots use `key` = "custom-<id>". */
