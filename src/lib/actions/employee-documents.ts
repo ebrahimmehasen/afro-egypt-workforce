@@ -55,7 +55,7 @@ export async function setDocumentRequired(
   return { success: true, message: t.documents.requirementSaved };
 }
 
-export const DOCUMENT_ROTATIONS = [0, 90, 180, 270] as const;
+const DOCUMENT_ROTATIONS = [0, 90, 180, 270] as const;
 
 /**
  * Saves how a document image is turned in the viewer. Display only: the stored file is not rewritten, so the original is
