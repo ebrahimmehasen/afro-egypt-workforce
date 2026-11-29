@@ -133,6 +133,8 @@ export function leaveCharges(input: {
   year: number;
   upTo: string;
   kindOf?: DayKindOf;
+  /** Whole days earned by a rotating weekly off, usable from the start (see earnedOffDays). */
+  earnedOffDays?: number;
 }): Map<string, DayCharge> {
   const kindOf = input.kindOf ?? everyDayWorks;
   const inYear = (day: string) => day.startsWith(`${input.year}-`) && day <= input.upTo;
@@ -151,11 +153,30 @@ export function leaveCharges(input: {
   const out = new Map<string, DayCharge>();
   let consumed = 0;
   for (const day of [...charged.keys()].sort()) {
-    const covered = accruedUnits(input.hireDate, day) - consumed >= UNITS_PER_DAY;
+    const covered = accruedUnits(input.hireDate, day) + (input.earnedOffDays ?? 0) * UNITS_PER_DAY - consumed >= UNITS_PER_DAY;
     if (covered) consumed += UNITS_PER_DAY;
     out.set(day, { coveredByBalance: covered, sandwiched: charged.get(day)!.sandwiched });
   }
   return out;
+}
+
+/**
+ * Rotating weekly off (the security shift): one day off a week, on any day, not Friday. Weeks run Saturday to
+ * Friday. A COMPLETE week (all 7 days on or before `upTo`) in which the employee took no day off earns 1 day,
+ * which is added to the balance. `isOffDay` says whether he was off that day (a weekly off, an approved leave or
+ * a recorded absence); the caller decides, this stays pure. Returns the earned whole days in [from, upTo].
+ */
+export function earnedOffDays(input: { from: string; upTo: string; isOffDay: (day: string) => boolean }): number {
+  const all = calendarDays(input.from, input.upTo);
+  let earned = 0;
+  for (let i = 0; i < all.length; i++) {
+    // Saturday = weekday 6
+    if (new Date(`${all[i]}T00:00:00Z`).getUTCDay() !== 6) continue;
+    const week = all.slice(i, i + 7);
+    if (week.length < 7) break;
+    if (!week.some((d) => input.isOffDay(d))) earned++;
+  }
+  return earned;
 }
 
 export interface LeaveBalance {
@@ -191,13 +212,15 @@ export function annualLeaveBalance(input: {
   absentDays?: string[];
   asOf: string;
   kindOf?: DayKindOf;
+  /** Whole days earned by a rotating-weekly-off employee (see earnedOffDays); added to what has accrued. */
+  earnedOffDays?: number;
 }): LeaveBalance {
   const { hireDate, leaves, asOf } = input;
   const kindOf = input.kindOf ?? everyDayWorks;
   const year = parts(asOf).y;
-  const accrued = accruedUnits(hireDate, asOf);
+  const accrued = accruedUnits(hireDate, asOf) + (input.earnedOffDays ?? 0) * UNITS_PER_DAY;
 
-  const settled = leaveCharges({ hireDate, leaves, absentDays: input.absentDays ?? [], year, upTo: asOf, kindOf });
+  const settled = leaveCharges({ hireDate, leaves, absentDays: input.absentDays ?? [], year, upTo: asOf, kindOf, earnedOffDays: input.earnedOffDays });
   let covered = 0;
   let toPay = 0;
   for (const c of settled.values()) {
