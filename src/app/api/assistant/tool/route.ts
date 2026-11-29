@@ -5,6 +5,7 @@ import { getDictionary } from "@/lib/i18n";
 import { today } from "@/lib/today";
 import { dayStr } from "@/lib/serialize";
 import type { AdminExtras } from "@/lib/assistant/admin-tools";
+import type { ModulesData } from "@/lib/assistant/module-tools";
 import { saveDraft } from "@/lib/assistant/drafts";
 import { handleToolRequest } from "@/lib/assistant/tool-endpoint";
 import type { Store } from "@/lib/store";
@@ -89,6 +90,58 @@ async function readExtras(): Promise<AdminExtras> {
     holidays: holidays.map((h) => ({ name: h.name, from: dayStr(h.from), to: dayStr(h.to) })),
     devices: devices.map((d) => ({ name: d.name, location: d.location, active: d.active })),
     biometric: biometric ? { ip: biometric.ip, port: biometric.port } : null,
+    modules: await readModules(),
+  };
+}
+
+// The newer modules, as plain values for the assistant's read-only tools. Never file keys or contents, photos, SMS recipient
+// lists or password hashes; the latest rows only.
+async function readModules(): Promise<ModulesData> {
+  const [openings, applications, settings, fields, levels, changes, scale, reviews, templates, generated, smsTemplates, smsMessages, caseProofs, payTypes, schedules, absence, users] = await Promise.all([
+    prisma.jobOpening.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.jobApplication.findMany({ orderBy: { createdAt: "desc" }, take: 300, include: { _count: { select: { documents: true } } } }),
+    prisma.recruitmentSettings.findFirst(),
+    prisma.formField.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.jobLevel.findMany({ where: { deletedAt: null }, orderBy: { sortOrder: "asc" } }),
+    prisma.employeeLevelChange.findMany({ orderBy: { createdAt: "desc" }, take: 200, include: { jobLevel: true } }),
+    prisma.evaluationScaleItem.findMany({ where: { deletedAt: null }, orderBy: { sortOrder: "asc" } }),
+    prisma.evaluationReview.findMany({ orderBy: { createdAt: "desc" }, take: 300, include: { scaleItem: true } }),
+    prisma.documentTemplate.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.generatedDocument.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),
+    prisma.smsTemplate.findMany({ orderBy: { createdAt: "asc" } }),
+    prisma.smsMessage.findMany({ orderBy: { createdAt: "desc" }, take: 100, select: { audience: true, audienceRef: true, body: true, recipientCount: true, withoutPhoneCount: true, status: true, createdBy: true, createdAt: true } }),
+    prisma.caseProof.findMany({ orderBy: { createdAt: "desc" }, take: 200, include: { department: true } }),
+    prisma.payType.findMany({ where: { deletedAt: null }, orderBy: { sortOrder: "asc" } }),
+    prisma.workSchedule.findMany({ where: { deletedAt: null }, orderBy: { sortOrder: "asc" } }),
+    prisma.absenceReview.findMany({ orderBy: { date: "desc" }, take: 200 }),
+    prisma.user.findMany({ where: { NOT: { role: "admin" } }, select: { name: true, role: true, headAccess: true } }),
+  ]);
+  const plain = <T extends Record<string, unknown>>(row: T): Record<string, unknown> => {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(row)) {
+      if (k === "id" || k === "deletedAt" || k === "createdAt" || k === "updatedAt" || k === "code") continue;
+      out[k] = v instanceof Date ? v.toISOString() : v;
+    }
+    return out;
+  };
+  return {
+    openings: openings.map((o) => ({ id: o.id, title: o.title, open: o.open, description: o.description, salaryMin: o.salaryMin, salaryMax: o.salaryMax, showSalary: o.showSalary, cvRequired: o.cvRequired })),
+    applications: applications.map((x) => ({ jobOpeningId: x.jobOpeningId, otherJobTitle: x.otherJobTitle, fullName: x.fullName, phone: x.phone, email: x.email, nationalId: x.nationalId, city: x.city, education: x.education, experience: x.experience, expectedSalary: x.expectedSalary, status: x.status, note: x.note, fileCount: x._count.documents, createdAt: x.createdAt.toISOString() })),
+    allowOtherJob: settings?.allowOtherJob ?? false,
+    formFields: fields.map((f) => ({ key: f.key, labelAr: f.labelAr, labelEn: f.labelEn, type: f.type, required: f.required, visible: f.visible, builtin: f.builtin })),
+    jobLevels: levels.map((l) => ({ id: l.id, name: l.name })),
+    levelChanges: changes.map((c) => ({ employeeId: c.employeeId, level: c.jobLevel.name, reason: c.reason, by: c.changedByName, at: c.createdAt.toISOString() })),
+    scale: scale.map((s) => ({ id: s.id, label: s.label })),
+    reviews: reviews.map((r) => ({ employeeId: r.employeeId, period: r.periodLabel, scale: r.scaleItem.label, comment: r.comment, by: r.createdByName, at: r.createdAt.toISOString() })),
+    templates: templates.map((t) => ({ title: t.title, active: t.active, bodyChars: t.body.length, body: t.body.slice(0, 1200) })),
+    generatedDocuments: generated.map((d) => ({ employeeId: d.employeeId, title: d.title, by: d.createdBy, at: d.createdAt.toISOString(), body: d.body.slice(0, 1200) })),
+    smsTemplates: smsTemplates.map((t) => ({ title: t.title, body: t.body })),
+    smsMessages: smsMessages.map((s) => ({ audience: s.audience, audienceRef: s.audienceRef, body: s.body, recipientCount: s.recipientCount, withoutPhoneCount: s.withoutPhoneCount, status: s.status, by: s.createdBy, at: s.createdAt.toISOString() })),
+    caseProofs: caseProofs.map((c) => ({ employeeId: c.employeeId, department: c.department.name, severity: c.severity, lossPercent: c.estimatedLossPercent, status: c.status, text: c.finalText ?? c.aiDraft, by: c.createdByName, at: c.createdAt.toISOString() })),
+    payTypes: payTypes.map((p) => plain(p)),
+    workSchedules: schedules.map((w) => plain(w)),
+    absenceReviews: absence.map((r) => ({ employeeId: r.employeeId, date: dayStr(r.date), note: r.note })),
+    headAccess: users.filter((u) => u.headAccess).map((u) => ({ userName: u.name, role: u.role, settings: u.headAccess as Record<string, unknown> })),
   };
 }
 

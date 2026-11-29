@@ -1,6 +1,7 @@
 import type { ToolContext } from "@/lib/assistant/employee-tools";
 import { deptName } from "@/lib/assistant/employee-tools";
 import { MAX_ROWS, byId, clip, isDay, str, tally } from "@/lib/assistant/system-tools";
+import type { ModulesData } from "@/lib/assistant/module-tools";
 import { leaveTypeLabel, overtimeKindLabel, requestStatusLabel } from "@/lib/i18n/labels";
 
 // The admin-only part of the assistant's reading: everything the admin pages show that is not in the main
@@ -52,6 +53,8 @@ export interface AdminExtras {
   holidays: { name: string; from: string; to: string }[];
   devices: { name: string; location: string | null; active: boolean }[];
   biometric: { ip: string; port: number } | null;
+  /** The newer modules (recruitment, evaluations, Smart Documents, SMS, case proofs, pay rules...). */
+  modules?: ModulesData;
 }
 
 const STATUS = ["pending", "approved", "rejected"];
