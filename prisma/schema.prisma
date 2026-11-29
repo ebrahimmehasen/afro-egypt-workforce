@@ -408,6 +408,9 @@ model WorkSchedule {
   /// Security-style schedule: Friday is a normal working day and one day off a week is taken on any day; a week with
   /// no day off earns 1 day of leave balance (see earnedOffDays). Default false: nothing changes for anyone.
   rotatingWeeklyOff Boolean @default(false)
+  /// The common public-holiday list does not apply to this schedule: a holiday is an ordinary working day (no holiday
+  /// pay, no holiday leave exemption). Independent of the switch above. Default false.
+  ignoreHolidays Boolean @default(false)
   /// Offered when adding or editing an employee.
   active        Boolean   @default(true)
   sortOrder     Int       @default(0)

@@ -189,6 +189,7 @@ const scheduleSchema = z.object({
   endTime: time,
   overtimeStart: optionalTime,
   rotatingWeeklyOff: bool,
+  ignoreHolidays: bool,
   active: bool,
 });
 
@@ -207,7 +208,7 @@ async function scheduleEditor(from: ScheduleFrom) {
   return allowed ? { t, user, error: null } : { t, user: null, error: t.validation.notAllowed };
 }
 
-type SchedulePayload = { id?: string; name: string; startTime: string; endTime: string; overtimeStart: string | null; rotatingWeeklyOff: boolean; active: boolean; from: ScheduleFrom };
+type SchedulePayload = { id?: string; name: string; startTime: string; endTime: string; overtimeStart: string | null; rotatingWeeklyOff: boolean; ignoreHolidays: boolean; active: boolean; from: ScheduleFrom };
 
 export async function saveWorkSchedule(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const from = scheduleFrom(formData.get("from"));

@@ -41,6 +41,7 @@ export interface ScheduleRow {
   endTime: string;
   overtimeStart: string | null;
   rotatingWeeklyOff: boolean;
+  ignoreHolidays: boolean;
   active: boolean;
   deletedAt: string | null;
   employees: number;
@@ -304,6 +305,13 @@ function ScheduleDialog({ schedule, from }: { schedule?: ScheduleRow; from: "set
             <span className="flex flex-col">
               <span>{t.paySettings.scheduleRotatingOff}</span>
               <span className="text-xs text-muted-foreground">{t.paySettings.scheduleRotatingOffHint}</span>
+            </span>
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <Switch name="ignoreHolidays" defaultChecked={schedule?.ignoreHolidays ?? false} />
+            <span className="flex flex-col">
+              <span>{t.paySettings.scheduleIgnoreHolidays}</span>
+              <span className="text-xs text-muted-foreground">{t.paySettings.scheduleIgnoreHolidaysHint}</span>
             </span>
           </label>
           <label className="flex items-center gap-2 text-sm">

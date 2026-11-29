@@ -953,6 +953,8 @@ export interface Dictionary {
     scheduleOvertimeStart: string;
     scheduleRotatingOff: string;
     scheduleRotatingOffHint: string;
+    scheduleIgnoreHolidays: string;
+    scheduleIgnoreHolidaysHint: string;
     scheduleActive: string;
     noSchedules: string;
     rulesTitle: string;

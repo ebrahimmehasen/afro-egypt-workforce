@@ -1,21 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { kindOfFor, kindOf } from "@/lib/pay-context";
-import { rotatingKindOf } from "@/lib/leave-days";
+import { balanceRule } from "@/lib/leave-days";
 import { annualLeaveBalance, requestDays } from "@/lib/leave-balance";
 
 const ctx = {
   weeklyOffDays: [5],
   holidays: [{ from: "2026-12-02", to: "2026-12-02" }],
   schedules: [
-    { id: "sec", rotatingWeeklyOff: true },
-    { id: "day", rotatingWeeklyOff: false },
+    { id: "sec", rotatingWeeklyOff: true, ignoreHolidays: true },
+    { id: "rot", rotatingWeeklyOff: true, ignoreHolidays: false },
+    { id: "day", rotatingWeeklyOff: false, ignoreHolidays: false },
   ],
 } as never;
 
+const K = (rotating: boolean, ignoreHolidays: boolean) => balanceRule({ rotating, ignoreHolidays }, (d: string) => (d === "2026-12-02" ? "holiday" : d === "2026-12-04" ? "weekly_off" : "workday") as never, { hireDate: "2025-01-01", asOf: "2026-12-10", leaves: [], attendance: [] }).kindOf;
+
 describe("holidays and the rotating-off (security) schedule", () => {
-  it("a flagged employee's holiday is an ordinary workday for pay; Friday is unchanged", () => {
+  it("with ignoreHolidays on, a holiday is an ordinary workday for pay; Friday is unchanged", () => {
     expect(kindOfFor(ctx, { workScheduleId: "sec" }, "2026-12-02")).toBe("workday");
     expect(kindOfFor(ctx, { workScheduleId: "sec" }, "2026-12-04")).toBe("weekly_off");
+  });
+  it("the rotating-off switch alone does not touch holidays", () => {
+    expect(kindOfFor(ctx, { workScheduleId: "rot" }, "2026-12-02")).toBe("holiday");
   });
   it("everyone else, and an employee with no schedule, still gets the holiday", () => {
     expect(kindOfFor(ctx, { workScheduleId: "day" }, "2026-12-02")).toBe("holiday");
@@ -25,8 +31,23 @@ describe("holidays and the rotating-off (security) schedule", () => {
   it("in the leave balance every day is a working day for them, so a holiday is charged", () => {
     const base = (d: string) => (d === "2026-12-02" ? "holiday" : "workday") as "holiday" | "workday";
     expect(requestDays("2026-12-01", "2026-12-03", base)).toBe(2);
-    expect(requestDays("2026-12-01", "2026-12-03", rotatingKindOf(base))).toBe(3);
-    const b = annualLeaveBalance({ hireDate: "2025-01-01", leaves: [{ type: "annual", status: "approved", from: "2026-12-01", to: "2026-12-03" }], asOf: "2026-12-10", kindOf: rotatingKindOf(base) });
+    expect(requestDays("2026-12-01", "2026-12-03", K(true, true))).toBe(3);
+    const b = annualLeaveBalance({ hireDate: "2025-01-01", leaves: [{ type: "annual", status: "approved", from: "2026-12-01", to: "2026-12-03" }], asOf: "2026-12-10", kindOf: K(true, true) });
     expect(b.usedDays).toBe(3);
+  });
+});
+
+describe("the two leave switches are independent", () => {
+  it("both off: nothing changes", () => {
+    expect(K(false, false)("2026-12-02")).toBe("holiday");
+    expect(K(false, false)("2026-12-04")).toBe("weekly_off");
+  });
+  it("holidays only: Friday stays off", () => {
+    expect(K(false, true)("2026-12-02")).toBe("workday");
+    expect(K(false, true)("2026-12-04")).toBe("weekly_off");
+  });
+  it("rotating only: holiday stays, Friday works", () => {
+    expect(K(true, false)("2026-12-02")).toBe("holiday");
+    expect(K(true, false)("2026-12-04")).toBe("workday");
   });
 });
