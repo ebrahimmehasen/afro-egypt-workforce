@@ -10,6 +10,7 @@ import { getLocale } from "@/lib/i18n/locale";
 import { translateLabel } from "@/lib/i18n/data-labels";
 import { requestStatusLabel, deductionTypeLabel } from "@/lib/i18n/labels";
 import { canManageEmployeeFiles, hasPermission } from "@/lib/permissions";
+import { employeeFieldVisibility } from "@/lib/department-head/access";
 import { loadEmployeeCaseProofTab } from "@/lib/case-proof/data";
 import { EmployeeCases } from "@/components/case-proof/employee-cases";
 import { missingDocumentTypes, requiredDocumentTypes } from "@/lib/documents";
@@ -80,6 +81,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
   // (this page is keyed by the employee NUMBER in the URL; the tab reads by the employee's database id, employee.id)
   const { show: showCaseProof, cases: caseProofs } = await loadEmployeeCaseProofTab(user, { id: employee.id, departmentId: employee.departmentId });
   const canEdit = hasPermission(user, "employees");
+  const view = employeeFieldVisibility(user);
   const archived = isArchived(employee);
   // Annual-leave balance, worked out now from the hire date, this employee's leaves and the days they were absent
   // (db is already scoped). The same inputs settle, day by day, which absences the balance paid for.
@@ -194,10 +196,10 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
         <TabsList>
           <TabsTrigger value="basic">{t.employees.tabBasic}</TabsTrigger>
           <TabsTrigger value="documents">{t.documents.title}</TabsTrigger>
-          <TabsTrigger value="attendance">{t.employees.tabAttendance}</TabsTrigger>
-          <TabsTrigger value="overtime">{t.employees.tabOvertime}</TabsTrigger>
-          <TabsTrigger value="deductions">{t.employees.tabDeductions}</TabsTrigger>
-          <TabsTrigger value="payroll">{t.employees.tabPayroll}</TabsTrigger>
+          {view.showAttendance && <TabsTrigger value="attendance">{t.employees.tabAttendance}</TabsTrigger>}
+          {view.showPay && <TabsTrigger value="overtime">{t.employees.tabOvertime}</TabsTrigger>}
+          {view.showPay && <TabsTrigger value="deductions">{t.employees.tabDeductions}</TabsTrigger>}
+          {view.showPay && <TabsTrigger value="payroll">{t.employees.tabPayroll}</TabsTrigger>}
           {showCaseProof && <TabsTrigger value="case-proof">{t.caseProof.profileTitle}</TabsTrigger>}
           {showActions && <TabsTrigger value="actions">{t.common.actions}</TabsTrigger>}
         </TabsList>
@@ -221,13 +223,14 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
           <Card>
             <CardContent className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
               <Field label={t.employees.colId} value={employee.employeeNumber} />
-              <Field label={t.employees.colDepartment} value={translateLabel(department?.name ?? "-", locale)} />
-              <Field label={t.employees.colJobTitle} value={translateLabel(employee.jobTitle, locale)} />
-              <Field label={t.employees.colShift} value={translateLabel(shift?.name ?? "-", locale)} />
-              <Field label={t.employees.formHireDate} value={employee.hireDate} />
-              <Field label={t.employees.colBasicSalary} value={formatEGP(employee.basicSalary, locale)} />
-              <Field label={t.employees.formAllowances} value={formatEGP(employee.allowances, locale)} />
-              <Field label={t.employees.formBiometricId} value={employee.biometricDeviceUserId ?? t.biometricDevice.notLinked} />
+              {view.showDepartment && <Field label={t.employees.colDepartment} value={translateLabel(department?.name ?? "-", locale)} />}
+              {view.showJobTitle && <Field label={t.employees.colJobTitle} value={translateLabel(employee.jobTitle, locale)} />}
+              {view.showShift && <Field label={t.employees.colShift} value={translateLabel(shift?.name ?? "-", locale)} />}
+              {view.showHireDate && <Field label={t.employees.formHireDate} value={employee.hireDate} />}
+              {view.showPay && <Field label={t.employees.colBasicSalary} value={formatEGP(employee.basicSalary, locale)} />}
+              {view.showPay && <Field label={t.employees.formAllowances} value={formatEGP(employee.allowances, locale)} />}
+              {view.showAttendance && <Field label={t.employees.formBiometricId} value={employee.biometricDeviceUserId ?? t.biometricDevice.notLinked} />}
+              {view.showStatus && (
               <Field
                 label={t.employees.colStatus}
                 value={
@@ -242,13 +245,17 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
                   </Badge>
                 }
               />
+              )}
 
+              {view.showPersonalSection && (
               <div className="sm:col-span-2 lg:col-span-3 border-t border-border pt-3 -mb-1 mt-1">
                 <p className="text-sm font-semibold text-muted-foreground">{t.employees.sectionPersonal}</p>
               </div>
-              <Field label={t.employees.formNationalId} value={employee.nationalId ?? "—"} />
-              <Field label={t.employees.formPhone} value={employee.phone ?? "—"} />
-              <Field label={t.employees.formQualification} value={employee.qualification ?? "—"} />
+              )}
+              {view.showPersonalSection && <Field label={t.employees.formNationalId} value={employee.nationalId ?? "—"} />}
+              {view.showPhone && <Field label={t.employees.formPhone} value={employee.phone ?? "—"} />}
+              {view.showPersonalSection && <Field label={t.employees.formQualification} value={employee.qualification ?? "—"} />}
+              {view.showPersonalSection && (
               <Field
                 label={t.employees.formMilitaryStatus}
                 value={
@@ -262,7 +269,8 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
                     : "—"
                 }
               />
-              <Field label={t.employees.formAddress} value={employee.address ?? "—"} />
+              )}
+              {view.showPersonalSection && <Field label={t.employees.formAddress} value={employee.address ?? "—"} />}
               {canEdit && (
                 <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center gap-3 border-t border-border pt-4">
                   <EmployeeFormDialog
@@ -279,6 +287,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
           </Card>
         </TabsContent>
 
+        {view.showAttendance && (
         <TabsContent value="attendance" className="flex flex-col gap-4">
           <LeaveBalanceCard balance={leaveBalance} />
           <DayPayCard
@@ -289,7 +298,10 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
             times={{ start: schedule.start, end: schedule.end, overtime: schedule.overtimeStart }}
           />
         </TabsContent>
+        )}
 
+        {view.showPay && (
+        <>
         <TabsContent value="overtime">
           <Card>
             <CardContent className="p-0">
@@ -387,6 +399,8 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
             </CardContent>
           </Card>
         </TabsContent>
+        </>
+        )}
 
         {showCaseProof && (
           <TabsContent value="case-proof">

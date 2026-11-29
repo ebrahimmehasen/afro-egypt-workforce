@@ -1201,6 +1201,30 @@ export interface Dictionary {
       requests: string;
     };
     biometricDeviceHint: string;
+    departmentHead: {
+      sectionTitle: string;
+      raiseCaseProofLabel: string;
+      raiseCaseProofHint: string;
+      viewEmployeesLabel: string;
+      viewPayLabel: string;
+      viewPayHint: string;
+      viewAttendanceLabel: string;
+      viewAttendanceHint: string;
+      dataLevelLabel: string;
+      dataLevelFull: string;
+      dataLevelBasic: string;
+      basicFieldsLabel: string;
+      basicFieldsHint: string;
+      basicFieldKeys: {
+        department: string;
+        jobTitle: string;
+        phone: string;
+        hireDate: string;
+        status: string;
+      };
+    };
+    hrCaseProofLabel: string;
+    hrCaseProofHint: string;
   };
   changeRequests: {
     title: string;
@@ -1573,7 +1597,9 @@ export interface Dictionary {
     statuses: {
       draft: string;
       saved: string;
+      raised: string;
     };
+    readOnlyHint: string;
     view: string;
     back: string;
     photoAlt: string;

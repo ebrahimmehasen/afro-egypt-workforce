@@ -32,6 +32,7 @@ import { format } from "@/lib/i18n/format";
 import { translateLabel } from "@/lib/i18n/data-labels";
 import { useLocale, useT } from "@/components/providers/locale-provider";
 import { today } from "@/lib/today";
+import type { ProfileFieldVisibility } from "@/lib/department-head/access";
 
 const STATUS_VARIANT: Record<Employee["status"], "success" | "secondary" | "warning" | "destructive"> = {
   active: "success",
@@ -114,6 +115,7 @@ export function EmployeesTable({
   shifts,
   incompleteDocIds = [],
   photoUrls = {},
+  view,
 }: {
   employees: Employee[];
   departments: Department[];
@@ -121,7 +123,15 @@ export function EmployeesTable({
   incompleteDocIds?: string[];
   /** employee id → the personal photo uploaded under Documents */
   photoUrls?: Record<string, string>;
+  /** Which columns this viewer may see — unrestricted for every role but a "basic" department head. */
+  view?: ProfileFieldVisibility;
 }) {
+  const showDepartment = view?.showDepartment ?? true;
+  const showJobTitle = view?.showJobTitle ?? true;
+  const showShift = view?.showShift ?? true;
+  const showStatus = view?.showStatus ?? true;
+  const showPay = view?.showPay ?? true;
+  const showAttendance = view?.showAttendance ?? true;
   const t = useT();
   const locale = useLocale();
   const incompleteDocs = new Set(incompleteDocIds);
@@ -227,12 +237,12 @@ export function EmployeesTable({
                 <TableHead>{t.employees.colId}</TableHead>
                 <TableHead className="w-12"><span className="sr-only">{t.employees.colPhoto}</span></TableHead>
                 <TableHead>{t.employees.colName}</TableHead>
-                <TableHead>{t.employees.colDepartment}</TableHead>
-                <TableHead>{t.employees.colJobTitle}</TableHead>
-                <TableHead>{t.employees.colDevice}</TableHead>
-                <TableHead>{t.employees.colShift}</TableHead>
-                <TableHead>{t.employees.colBasicSalary}</TableHead>
-                <TableHead>{t.employees.colStatus}</TableHead>
+                {showDepartment && <TableHead>{t.employees.colDepartment}</TableHead>}
+                {showJobTitle && <TableHead>{t.employees.colJobTitle}</TableHead>}
+                {showAttendance && <TableHead>{t.employees.colDevice}</TableHead>}
+                {showShift && <TableHead>{t.employees.colShift}</TableHead>}
+                {showPay && <TableHead>{t.employees.colBasicSalary}</TableHead>}
+                {showStatus && <TableHead>{t.employees.colStatus}</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -264,12 +274,12 @@ export function EmployeesTable({
                       )}
                     </span>
                   </TableCell>
-                  <TableCell>{translateLabel(deptMap.get(e.departmentId) ?? "", locale)}</TableCell>
-                  <TableCell>{translateLabel(e.jobTitle, locale)}</TableCell>
-                  <TableCell><DeviceCell employee={e} names={deviceNames} /></TableCell>
-                  <TableCell>{translateLabel(shiftMap.get(e.shiftId) ?? "", locale)}</TableCell>
-                  <TableCell className="tabular-nums">{formatEGP(e.basicSalary, locale)}</TableCell>
-                  <TableCell><Badge variant={STATUS_VARIANT[e.status]}>{STATUS_LABEL[e.status]}</Badge></TableCell>
+                  {showDepartment && <TableCell>{translateLabel(deptMap.get(e.departmentId) ?? "", locale)}</TableCell>}
+                  {showJobTitle && <TableCell>{translateLabel(e.jobTitle, locale)}</TableCell>}
+                  {showAttendance && <TableCell><DeviceCell employee={e} names={deviceNames} /></TableCell>}
+                  {showShift && <TableCell>{translateLabel(shiftMap.get(e.shiftId) ?? "", locale)}</TableCell>}
+                  {showPay && <TableCell className="tabular-nums">{formatEGP(e.basicSalary, locale)}</TableCell>}
+                  {showStatus && <TableCell><Badge variant={STATUS_VARIANT[e.status]}>{STATUS_LABEL[e.status]}</Badge></TableCell>}
                 </ClickableRow>
               ))}
             </TableBody>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAccess } from "@/lib/auth";
-import { canUseCaseProof } from "@/lib/case-proof/audience";
+import { canUseCaseProof, canViewCaseProofNav } from "@/lib/case-proof/audience";
 import { employeesForCaseProof } from "@/lib/case-proof/access";
 import { loadCaseProofs } from "@/lib/case-proof/data";
 import { getT } from "@/lib/i18n";
@@ -11,12 +11,13 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CaseProofFlow } from "@/components/case-proof/case-proof-flow";
-import { CASE_PROOF_SEVERITY_BADGE } from "@/lib/case-proof/config";
+import { CASE_PROOF_SEVERITY_BADGE, CASE_PROOF_STATUS_BADGE } from "@/lib/case-proof/config";
 
 export default async function CaseProofPage() {
   const user = await requireAccess("/case-proof");
-  // the admin, or a department supervisor with departments on his account: nobody else (HR included)
-  if (!canUseCaseProof(user)) redirect("/dashboard");
+  // the admin, a department supervisor with the raise switch on, or an HR account with its view switch on (read-only)
+  if (!canViewCaseProofNav(user)) redirect("/dashboard");
+  const canRaise = canUseCaseProof(user);
   const t = await getT();
   const locale = await getLocale();
   const c = t.caseProof;
@@ -27,7 +28,8 @@ export default async function CaseProofPage() {
     <div className="flex flex-col gap-4">
       <PageHeader title={c.title} description={c.subtitle} />
       <p className="rounded-lg border-2 border-warning/60 bg-warning/10 px-3 py-2 text-sm font-medium" data-testid="case-proof-no-effect">{c.noEffect}</p>
-      <CaseProofFlow employees={employees.map((e) => ({ id: e.id, name: e.name, employeeNumber: e.employeeNumber }))} />
+      {canRaise && <CaseProofFlow employees={employees.map((e) => ({ id: e.id, name: e.name, employeeNumber: e.employeeNumber }))} />}
+      {!canRaise && <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground" data-testid="case-proof-readonly">{c.readOnlyHint}</p>}
 
       <h2 className="mt-2 font-semibold">{c.list}</h2>
       {cases.length === 0 ? (
@@ -52,7 +54,7 @@ export default async function CaseProofPage() {
                   <TableCell>{[...new Set(row.employees.map((e) => e.departmentName))].join("، ")}</TableCell>
                   <TableCell>{row.createdByName}</TableCell>
                   <TableCell>{dateFmt.format(row.createdAt)}</TableCell>
-                  <TableCell><Badge variant={row.status === "saved" ? "success" : "gold"}>{c.statuses[row.status]}</Badge></TableCell>
+                  <TableCell><Badge variant={CASE_PROOF_STATUS_BADGE[row.status]}>{c.statuses[row.status]}</Badge></TableCell>
                   <TableCell>
                     {row.severity ? <Badge variant={CASE_PROOF_SEVERITY_BADGE[row.severity]}>{c.severities[row.severity]}</Badge> : <span className="text-xs text-muted-foreground">{c.severityNotSet}</span>}
                   </TableCell>

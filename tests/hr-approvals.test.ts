@@ -49,8 +49,8 @@ describe("who approves leaves and deductions", () => {
     expect(canAccess(user({ role: "supervisor", permissions: ["leaves", "deductions"] }), "/change-requests")).toBe(false);
     expect(canAccess(user({ role: "hr", permissions: ["employees"] }), "/change-requests")).toBe(false);
     expect(reviewsRequests(user({ role: "hr", permissions: ["employees"] }))).toBe(false);
-    // nothing else changes for them: still exactly their grants
-    expect(allowedNavPaths(user({ role: "hr", permissions: ["deductions"] }))).toEqual(["/dashboard", "/deductions", "/change-requests"]);
+    // nothing else changes for them: still exactly their grants, plus the read-only case-proof view HR has by default
+    expect(allowedNavPaths(user({ role: "hr", permissions: ["deductions"] }))).toEqual(["/dashboard", "/deductions", "/change-requests", "/case-proof"]);
   });
 });
 

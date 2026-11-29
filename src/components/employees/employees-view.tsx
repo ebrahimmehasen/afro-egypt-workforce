@@ -8,6 +8,7 @@ import { useT } from "@/components/providers/locale-provider";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmployeesTable } from "@/components/employees/employees-table";
+import type { ProfileFieldVisibility } from "@/lib/department-head/access";
 
 /**
  * The /employees page body: header, the "المؤرشفون" switch and the table. Which list is showing is a client
@@ -21,6 +22,7 @@ export function EmployeesView({
   shifts,
   incompleteDocIds,
   photoUrls,
+  view,
   headerActions,
 }: {
   employees: Employee[];
@@ -29,6 +31,7 @@ export function EmployeesView({
   shifts: Shift[];
   incompleteDocIds: string[];
   photoUrls: Record<string, string>;
+  view: ProfileFieldVisibility;
   /** The page's own buttons (add employee), rendered on the server. */
   headerActions?: React.ReactNode;
 }) {
@@ -66,6 +69,7 @@ export function EmployeesView({
         shifts={shifts}
         incompleteDocIds={incompleteDocIds}
         photoUrls={photoUrls}
+        view={view}
       />
     </>
   );

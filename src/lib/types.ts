@@ -1,5 +1,21 @@
 export type Role = "admin" | "hr" | "supervisor" | "staff" | "employee";
 
+/**
+ * Department-head (role supervisor) per-account switches, plus HR's own case-proof view switch — one JSON blob,
+ * null/missing keys all defaulting to today's behaviour (see resolveHeadAccess in src/lib/department-head/access.ts).
+ * Ignored for every other role.
+ */
+export interface HeadAccessSettings {
+  canRaiseCaseProof?: boolean;
+  /** See the employees of the listed departments at all. Default true (what a head sees today). */
+  canViewEmployees?: boolean;
+  canViewPay?: boolean;
+  canViewAttendance?: boolean;
+  employeeDataLevel?: "full" | "basic";
+  basicFields?: string[];
+  hrViewCaseProofs?: boolean;
+}
+
 export interface User {
   id: string;
   name: string;
@@ -9,6 +25,7 @@ export interface User {
   departmentId?: string; // legacy single-department link — superseded by departmentIds
   departmentIds?: string[]; // scope for hr/supervisor "اداري" accounts; empty = all departments
   permissions?: string[]; // granular page grants for hr/supervisor "اداري" accounts; ignored for admin/employee
+  headAccess?: HeadAccessSettings | null; // department-head switches / HR case-proof view switch; see HeadAccessSettings
 }
 
 export type EmployeeStatus = "active" | "on_leave" | "terminated";

@@ -55,6 +55,9 @@ export async function saveCaseProof(_prev: ActionState, formData: FormData): Pro
   if (!canEditCaseProof(user, row.createdById)) return { error: t.validation.notAllowed };
 
   const first = row.status === "draft";
+  // first save by a department head: the case is "raised" — it goes up to the admin and HR. First save by the admin: "saved",
+  // same as before heads existed. An edit afterwards (by the admin or the same head) never changes the status either way.
+  const newStatus = first ? (user.role === "admin" ? "saved" : "raised") : row.status;
   await recordChangeAs(
     user.name,
     {
@@ -68,7 +71,7 @@ export async function saveCaseProof(_prev: ActionState, formData: FormData): Pro
     (tx) =>
       tx.caseProof.update({
         where: { id },
-        data: { finalText: text, status: "saved", savedAt: row.savedAt ?? new Date(), severity: severity.value, estimatedLossPercent: lossPercent.value },
+        data: { finalText: text, status: newStatus, savedAt: row.savedAt ?? new Date(), severity: severity.value, estimatedLossPercent: lossPercent.value },
       }),
   );
   refresh(row.employees.map((e) => e.employeeNumber));

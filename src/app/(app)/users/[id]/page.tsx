@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { getDb } from "@/lib/data";
 import { requireAccess } from "@/lib/auth";
 import { isStaffRole, PERMISSION_KEYS } from "@/lib/permissions";
+import { resolveHeadAccess, hrViewCaseProofs } from "@/lib/department-head/access";
+import type { HeadAccessSettings } from "@/lib/types";
 import { getT } from "@/lib/i18n";
 import { getLocale } from "@/lib/i18n/locale";
 import { translateLabel } from "@/lib/i18n/data-labels";
@@ -43,6 +45,9 @@ export default async function UserDetailsPage({ params }: { params: Promise<{ id
   const permissions = Array.isArray(user.permissions) ? (user.permissions as string[]) : [];
   const departmentIds = Array.isArray(user.departmentIds) ? (user.departmentIds as string[]) : [];
   const departmentOpts = departments.map((d) => ({ id: d.id, name: translateLabel(d.name, locale) }));
+  const headAccessJson = user.headAccess as HeadAccessSettings | null;
+  const headAccess = resolveHeadAccess({ headAccess: headAccessJson });
+  const hrViewCases = hrViewCaseProofs({ role: user.role, headAccess: headAccessJson });
 
   const fields: { label: string; value: React.ReactNode }[] = [
     { label: t.users.name, value: user.name },
@@ -113,7 +118,7 @@ export default async function UserDetailsPage({ params }: { params: Promise<{ id
         {isStaffRole(user.role) ? (
           <PermissionsEditor
             // remount when the saved data changes — the checkbox state is seeded once on mount
-            key={`${user.id}:${user.active}:${user.directEdit}:${permissions.join(",")}:${departmentIds.join(",")}`}
+            key={`${user.id}:${user.active}:${user.directEdit}:${permissions.join(",")}:${departmentIds.join(",")}:${JSON.stringify(headAccessJson)}`}
             user={{
               id: user.id,
               name: user.name,
@@ -123,9 +128,11 @@ export default async function UserDetailsPage({ params }: { params: Promise<{ id
               directEdit: user.directEdit,
               permissions,
               departmentIds,
+              headAccess,
             }}
             keys={PERMISSION_KEYS}
             departments={departmentOpts}
+            hrViewCaseProofs={hrViewCases}
           />
         ) : (
           <Card>

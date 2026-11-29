@@ -13,6 +13,8 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import type { PermissionKey } from "@/lib/permissions";
 import type { Role } from "@/lib/types";
+import { HEAD_BASIC_FIELD_KEYS, type HeadBasicFieldKey } from "@/lib/department-head/config";
+import type { HeadAccess } from "@/lib/department-head/access";
 
 interface StaffUser {
   id: string;
@@ -23,6 +25,7 @@ interface StaffUser {
   directEdit: boolean;
   permissions: string[];
   departmentIds: string[];
+  headAccess: HeadAccess;
 }
 
 function SubmitButton({ label }: { label: string }) {
@@ -35,10 +38,13 @@ export function PermissionsEditor({
   user,
   keys,
   departments,
+  hrViewCaseProofs,
 }: {
   user: StaffUser;
   keys: PermissionKey[];
   departments: { id: string; name: string }[];
+  /** Only meaningful for an hr account — the "view raised case-proofs" switch. */
+  hrViewCaseProofs: boolean;
 }) {
   const t = useT();
   const [state, formAction] = useActionState(updateUserPermissions, {});
@@ -47,6 +53,13 @@ export function PermissionsEditor({
   const [scopedDepts, setScopedDepts] = useState<Set<string>>(new Set(user.departmentIds));
   const [active, setActive] = useState(user.active);
   const [directEdit, setDirectEdit] = useState(user.directEdit);
+  const [raiseCaseProof, setRaiseCaseProof] = useState(user.headAccess.canRaiseCaseProof);
+  const [viewEmployees, setViewEmployees] = useState(user.headAccess.canViewEmployees);
+  const [viewPay, setViewPay] = useState(user.headAccess.canViewPay);
+  const [viewAttendance, setViewAttendance] = useState(user.headAccess.canViewAttendance);
+  const [dataLevel, setDataLevel] = useState<"full" | "basic">(user.headAccess.employeeDataLevel);
+  const [basicFields, setBasicFields] = useState<Set<string>>(new Set(user.headAccess.basicFields));
+  const [hrViewCases, setHrViewCases] = useState(hrViewCaseProofs);
 
   const toggle = (set: React.Dispatch<React.SetStateAction<Set<string>>>) => (key: string) =>
     set((prev) => {
@@ -56,6 +69,7 @@ export function PermissionsEditor({
       return next;
     });
   const togglePerm = toggle(setGranted);
+  const toggleBasicField = toggle(setBasicFields);
   const allPages = granted.size === keys.length;
   const allDepts = departments.length > 0 && scopedDepts.size === departments.length;
   const toggleDept = toggle(setScopedDepts);
@@ -131,6 +145,79 @@ export function PermissionsEditor({
               {scopedDepts.size === 0 ? t.permissions.allDepartmentsHint : null}
             </p>
           </div>
+
+          {user.role === "supervisor" && (
+            <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-3">
+              <p className="text-sm font-semibold text-foreground">{t.permissions.departmentHead.sectionTitle}</p>
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox name="headCanRaiseCaseProof" checked={raiseCaseProof} onCheckedChange={(v) => setRaiseCaseProof(v === true)} className="mt-0.5" />
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-medium">{t.permissions.departmentHead.raiseCaseProofLabel}</span>
+                  <span className="text-xs text-muted-foreground">{t.permissions.departmentHead.raiseCaseProofHint}</span>
+                </span>
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox name="headCanViewEmployees" checked={viewEmployees} onCheckedChange={(v) => setViewEmployees(v === true)} />
+                <span className="font-medium">{t.permissions.departmentHead.viewEmployeesLabel}</span>
+              </label>
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox name="headCanViewPay" checked={viewPay} onCheckedChange={(v) => setViewPay(v === true)} className="mt-0.5" />
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-medium">{t.permissions.departmentHead.viewPayLabel}</span>
+                  <span className="text-xs text-muted-foreground">{t.permissions.departmentHead.viewPayHint}</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox name="headCanViewAttendance" checked={viewAttendance} onCheckedChange={(v) => setViewAttendance(v === true)} className="mt-0.5" />
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-medium">{t.permissions.departmentHead.viewAttendanceLabel}</span>
+                  <span className="text-xs text-muted-foreground">{t.permissions.departmentHead.viewAttendanceHint}</span>
+                </span>
+              </label>
+
+              <div className="flex flex-col gap-2 border-t border-border pt-3">
+                <Label className="text-xs text-muted-foreground">{t.permissions.departmentHead.dataLevelLabel}</Label>
+                <div className="flex flex-wrap gap-4 text-sm">
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name="headEmployeeDataLevel" value="full" checked={dataLevel === "full"} onChange={() => setDataLevel("full")} />
+                    {t.permissions.departmentHead.dataLevelFull}
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name="headEmployeeDataLevel" value="basic" checked={dataLevel === "basic"} onChange={() => setDataLevel("basic")} />
+                    {t.permissions.departmentHead.dataLevelBasic}
+                  </label>
+                </div>
+                {dataLevel === "basic" && (
+                  <div className="flex flex-col gap-2 ps-1">
+                    <span className="text-xs text-muted-foreground">{t.permissions.departmentHead.basicFieldsLabel}</span>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+                      {HEAD_BASIC_FIELD_KEYS.map((key: HeadBasicFieldKey) => (
+                        <label key={key} className="flex items-center gap-2 text-sm">
+                          <Checkbox
+                            name={`headBasicField_${key}`}
+                            checked={basicFields.has(key)}
+                            onCheckedChange={() => toggleBasicField(key)}
+                          />
+                          <span>{t.permissions.departmentHead.basicFieldKeys[key]}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className="text-xs text-muted-foreground">{t.permissions.departmentHead.basicFieldsHint}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {user.role === "hr" && (
+            <label className="flex items-start gap-2 rounded-lg border border-border bg-muted/30 p-3 text-sm">
+              <Checkbox name="hrCanViewCaseProofs" checked={hrViewCases} onCheckedChange={(v) => setHrViewCases(v === true)} className="mt-0.5" />
+              <span className="flex flex-col gap-0.5">
+                <span className="font-medium">{t.permissions.hrCaseProofLabel}</span>
+                <span className="text-xs text-muted-foreground">{t.permissions.hrCaseProofHint}</span>
+              </span>
+            </label>
+          )}
 
           <label className="flex items-start gap-2 rounded-lg border border-border bg-muted/30 p-3 text-sm">
             <Checkbox

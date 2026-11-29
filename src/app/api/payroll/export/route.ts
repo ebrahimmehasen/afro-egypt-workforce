@@ -30,6 +30,7 @@ export async function GET(req: NextRequest) {
   if (!period) return NextResponse.json({ error: t.validation.periodNotFound }, { status: 404 });
 
   const scope = viewerScope(user, db.employees);
+  if (scope.flags && !scope.flags.pay) return NextResponse.json({ error: t.validation.notAllowed }, { status: 403 }); // a head sees pay only when switched on
   const records = db.payrollRecords.filter((r) => r.periodId === period.id && inScope(scope, r.employeeId));
   if (records.length === 0) return NextResponse.json({ error: t.payroll.export.noRecords }, { status: 404 });
 

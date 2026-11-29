@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { requireAccess } from "@/lib/auth";
-import { canUseCaseProof } from "@/lib/case-proof/audience";
+import { canViewCaseProofNav } from "@/lib/case-proof/audience";
 import { canEditCaseProof, loadCaseProof } from "@/lib/case-proof/data";
 import { getT } from "@/lib/i18n";
 import { getLocale } from "@/lib/i18n/locale";
@@ -11,11 +11,11 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CasePhotos, CaseTextForm } from "@/components/case-proof/case-proof-flow";
-import { CASE_PROOF_SEVERITY_BADGE } from "@/lib/case-proof/config";
+import { CASE_PROOF_SEVERITY_BADGE, CASE_PROOF_STATUS_BADGE } from "@/lib/case-proof/config";
 
 export default async function CaseProofDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireAccess("/case-proof");
-  if (!canUseCaseProof(user)) redirect("/dashboard");
+  if (!canViewCaseProofNav(user)) redirect("/dashboard");
   const t = await getT();
   const locale = await getLocale();
   const c = t.caseProof;
@@ -45,7 +45,7 @@ export default async function CaseProofDetailPage({ params }: { params: Promise<
             ))}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Badge variant={row.status === "saved" ? "success" : "gold"}>{c.statuses[row.status]}</Badge>
+            <Badge variant={CASE_PROOF_STATUS_BADGE[row.status]}>{c.statuses[row.status]}</Badge>
             {row.aiGenerated && <Badge variant="outline" className="gap-1"><Sparkles className="h-3 w-3" />{c.aiBadgeSaved}</Badge>}
           </div>
           {canEditCaseProof(user, row.createdById) ? (

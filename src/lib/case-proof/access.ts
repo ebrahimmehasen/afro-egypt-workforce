@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import type { User } from "@/lib/types";
 import { canUseCaseProof, canUseDepartment, caseProofDepartments } from "@/lib/case-proof/audience";
 
-export { canUseCaseProof, caseProofDepartments, canUseDepartment } from "@/lib/case-proof/audience";
+export { canUseCaseProof, caseProofDepartments, canUseDepartment, canViewCaseProofNav, hrCaseProofDepartments } from "@/lib/case-proof/audience";
 
 export interface PickedEmployee {
   id: string;

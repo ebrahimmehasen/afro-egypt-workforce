@@ -1,4 +1,5 @@
 import { Employee, User } from "@/lib/types";
+import { resolveHeadAccess } from "@/lib/department-head/access";
 import { hasPermission, isSelfService } from "@/lib/permissions";
 import { Store } from "@/lib/store";
 import { prisma } from "@/lib/prisma";
@@ -14,9 +15,21 @@ import { prisma } from "@/lib/prisma";
  * Every read entry point takes a `Scope` as its first argument, so a scoped
  * read cannot be forgotten. Build one with `viewerScope(user, employees)`.
  */
-export type Scope = { all: true } | { all: false; ids: ReadonlySet<string> };
+export type Scope = ({ all: true } | { all: false; ids: ReadonlySet<string> }) & {
+  /** Department-head switches for pay and attendance (read only, see HeadAccess). Absent for everyone but a department head. */
+  flags?: { pay: boolean; attendance: boolean };
+};
 
 export function viewerScope(user: User, allEmployees: Pick<Employee, "id" | "departmentId">[]): Scope {
+  const base = baseScope(user, allEmployees);
+  if (user.role !== "supervisor") return base;
+  // a department head: the per-account switches only narrow what he already reached, never widen it
+  const head = resolveHeadAccess(user);
+  const narrowed: Scope = head.canViewEmployees ? base : { all: false, ids: new Set() };
+  return { ...narrowed, flags: { pay: head.canViewPay, attendance: head.canViewAttendance } };
+}
+
+function baseScope(user: User, allEmployees: Pick<Employee, "id" | "departmentId">[]): Scope {
   if (user.role === "admin") return { all: true };
   if (isSelfService(user)) {
     return user.employeeId ? { all: false, ids: new Set([user.employeeId]) } : { all: false, ids: new Set() };
@@ -42,6 +55,7 @@ export function inScope(scope: Scope, employeeId: string): boolean {
  */
 export async function canViewEmployee(user: User, employeeId: string): Promise<boolean> {
   if (user.role === "admin") return true;
+  if (user.role === "supervisor" && !resolveHeadAccess(user).canViewEmployees) return false;
   if (isSelfService(user)) return user.employeeId === employeeId;
   const departmentIds = user.departmentIds ?? [];
   if (departmentIds.length === 0) return true; // company-wide اداري
@@ -72,6 +86,14 @@ export function rowsInScope<T extends { employeeId: string }>(scope: Scope, rows
 
 /** A read-model snapshot with every employee-keyed collection narrowed to the scope. */
 export function scopedSnapshot(scope: Scope, db: Store): Store {
+  const narrowed = narrowSnapshot(scope, db);
+  const f = scope.flags;
+  if (!f) return narrowed;
+  // department-head switches: pay and attendance are read-only views, pay OFF unless the admin turned it on
+  return { ...narrowed, ...(f.pay ? {} : { payrollRecords: [] }), ...(f.attendance ? {} : { dailyAttendance: [] }) };
+}
+
+function narrowSnapshot(scope: Scope, db: Store): Store {
   if (scope.all) return db;
   return {
     ...db,

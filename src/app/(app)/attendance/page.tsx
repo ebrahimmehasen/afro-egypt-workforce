@@ -40,7 +40,8 @@ export default async function AttendancePage({
   const employees = employeesInScope(scope, db.employees).filter((e) => e.status === "active");
   const employeeIds = new Set(employees.map((e) => e.id));
 
-  const records = db.dailyAttendance.filter((a) => a.date === date && employeeIds.has(a.employeeId));
+  // a department head sees attendance details only when the admin switched them on for the account
+  const records = scope.flags && !scope.flags.attendance ? [] : db.dailyAttendance.filter((a) => a.date === date && employeeIds.has(a.employeeId));
   const logs = await getAttendanceLogsForDate(date, employeeIds);
   const summary = attendanceSummary(records);
 

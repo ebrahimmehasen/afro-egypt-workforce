@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { canAccess } from "@/lib/permissions";
 import { isPublicPath } from "@/lib/public-paths";
 import { isAllowedOnApplyHost, isApplyOnlyHost } from "@/lib/apply-host-gate";
-import { Role } from "@/lib/types";
+import { HeadAccessSettings, Role } from "@/lib/types";
 
 const SESSION_COOKIE = "afro_egypt_session";
 const ALWAYS_ALLOWED = ["/dashboard", "/payslip", "/leave-paper"];
@@ -36,12 +36,17 @@ function withApplyHostSecurityHeaders(res: NextResponse, pathname: string): Next
  * this middleware never runs on them at all — they carry their own session +
  * per-record scope check (canViewEmployee).
  */
-function userFromCookie(raw: string): { role: Role; permissions: string[]; departmentIds: string[] } | null {
+function userFromCookie(raw: string): { role: Role; permissions: string[]; departmentIds: string[]; headAccess: HeadAccessSettings | null } | null {
   try {
     const body = raw.slice(0, raw.lastIndexOf("."));
     const json = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
     if (!json?.role) return null;
-    return { role: json.role, permissions: Array.isArray(json.permissions) ? json.permissions : [], departmentIds: Array.isArray(json.departmentIds) ? json.departmentIds : [] };
+    return {
+      role: json.role,
+      permissions: Array.isArray(json.permissions) ? json.permissions : [],
+      departmentIds: Array.isArray(json.departmentIds) ? json.departmentIds : [],
+      headAccess: json.headAccess ?? null,
+    };
   } catch {
     return null;
   }

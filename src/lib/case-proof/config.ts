@@ -34,6 +34,13 @@ export const CASE_PROOF_LIMITS = {
 /** The department supervisors' account role. */
 export const CASE_PROOF_SUPERVISOR_ROLE = "supervisor";
 
+/** The badge color for each case status. */
+export const CASE_PROOF_STATUS_BADGE = {
+  draft: "gold",
+  saved: "success",
+  raised: "warning",
+} as const;
+
 /** The optional severity a supervisor may pick, written by nobody but the supervisor — never guessed by the AI. */
 export const CASE_PROOF_SEVERITIES = ["small", "medium", "large"] as const;
 export type CaseProofSeverity = (typeof CASE_PROOF_SEVERITIES)[number];
