@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Clock3, UserPlus } from "lucide-react";
+import { Clock3, MessageSquare, UserPlus } from "lucide-react";
 import { getDb } from "@/lib/data";
 import { getT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,7 @@ import { requireAccess } from "@/lib/auth";
 import { employeesInScope, viewerScope } from "@/lib/scope";
 import { missingDocumentTypes, requiredDocumentTypes } from "@/lib/documents";
 import { missingAcknowledgmentKeys, requiredAcknowledgmentKeys } from "@/lib/acknowledgments";
-import { canManageApplications, hasPermission } from "@/lib/permissions";
+import { canManageApplications, canManageEmployeeFiles, hasPermission } from "@/lib/permissions";
 import { employeeFieldVisibility } from "@/lib/department-head/access";
 import { prisma } from "@/lib/prisma";
 import { isArchived } from "@/lib/employee-order";
@@ -66,7 +66,7 @@ export default async function EmployeesPage() {
         photoUrls={photoUrls}
         view={view}
         headerActions={
-          canEdit || canSeeOvertime || canSeeApplications ? (
+          canEdit || canSeeOvertime || canSeeApplications || canManageEmployeeFiles(user) ? (
             <>
               {canSeeApplications && (
                 <Button asChild variant="outline" className="gap-2">
@@ -82,6 +82,14 @@ export default async function EmployeesPage() {
                   <Link href="/overtime/statement">
                     <Clock3 className="h-4 w-4" />
                     {t.overtime.statement.button}
+                  </Link>
+                </Button>
+              )}
+              {canManageEmployeeFiles(user) && (
+                <Button asChild variant="outline" className="gap-2">
+                  <Link href="/employees/sms">
+                    <MessageSquare className="h-4 w-4" />
+                    SMS
                   </Link>
                 </Button>
               )}

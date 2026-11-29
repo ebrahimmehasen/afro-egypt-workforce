@@ -1186,3 +1186,28 @@ model GeneratedDocument {
 
   @@index([employeeId, createdAt])
 }
+
+/// SMS / Employee alerts: reusable message texts. The SMS provider is not wired; these only prepare the wording.
+model SmsTemplate {
+  id        String   @id @default(cuid())
+  title     String
+  body      String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// One message HR composed. status "not_sent" = no provider was configured, so nothing left the system.
+model SmsMessage {
+  id                String   @id @default(cuid())
+  audience          String
+  audienceRef       String   @default("")
+  body              String   @db.Text
+  recipientCount    Int
+  withoutPhoneCount Int      @default(0)
+  recipientsJson    String   @db.LongText
+  status            String
+  createdBy         String
+  createdAt         DateTime @default(now())
+
+  @@index([createdAt])
+}
