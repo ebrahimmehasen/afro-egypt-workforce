@@ -46,7 +46,8 @@ describe("module tools: listed", () => {
     expect(ALL_TOOL_DEFINITIONS.length).toBeGreaterThan(MODULE_TOOL_DEFINITIONS.length);
   });
   it("without the modules data every tool answers a plain error, never throws", () => {
-    for (const d of MODULE_TOOL_DEFINITIONS) expect(run(d.function.name, {}, { ...base, extras: { ...extras, modules: undefined } } as ToolContext).error).toBeTruthy();
+    // missions_overview reads the main store, not the modules snapshot, so it answers without it
+    for (const d of MODULE_TOOL_DEFINITIONS.filter((x) => x.function.name !== "missions_overview")) expect(run(d.function.name, {}, { ...base, extras: { ...extras, modules: undefined } } as ToolContext).error).toBeTruthy();
   });
 });
 
@@ -106,6 +107,29 @@ describe("the other module tools", () => {
     expect(run("pay_types_and_schedules").payTypes[0].lateMultiplier).toBe(1.5);
     expect(run("absence_reviews")[0].note).toBe("عذر مقبول");
     expect(run("department_head_access")[0].settings.canViewPay).toBe(false);
+  });
+  it("missions_overview: the confirmed return time, where the return time came from, and open missions", () => {
+    const missions = [
+      { id: "m1", employeeId: emp.id, destination: "القاهرة", from: "2026-09-10", to: "2026-09-10", startTime: "09:00", confirmedEnd: "14:30", status: "approved", createdAt: "2026-09-09T00:00:00.000Z" },
+      { id: "m2", employeeId: emp.id, destination: "الإسكندرية", from: "2026-09-12", to: "2026-09-12", startTime: "09:00", durationMinutes: 90, status: "approved", createdAt: "2026-09-09T00:00:00.000Z" },
+      { id: "m3", employeeId: emp.id, destination: "طنطا", from: "2026-09-14", to: "2026-09-14", startTime: "10:00", status: "approved", createdAt: "2026-09-09T00:00:00.000Z" },
+      { id: "m4", employeeId: emp.id, destination: "دمياط", from: "2026-09-20", to: "2026-09-22", status: "approved", createdAt: "2026-09-09T00:00:00.000Z" },
+      { id: "m5", employeeId: emp.id, destination: "بورسعيد", from: "2026-09-16", to: "2026-09-16", startTime: "08:00", endTime: "11:00", confirmedEnd: "12:00", status: "approved", createdAt: "2026-09-09T00:00:00.000Z" },
+    ];
+    const c = { ...ctx, db: { ...ctx.db, missions } } as unknown as ToolContext;
+    const r = run("missions_overview", {}, c);
+    const by = (d: string) => r.missions.find((m: any) => m.destination === d);
+    expect(r.total).toBe(5);
+    expect(by("القاهرة")).toMatchObject({ confirmedEnd: "14:30", returnTime: "14:30", returnSource: "confirmed_by_hr", stillOpen: false });
+    expect(by("الإسكندرية")).toMatchObject({ returnTime: "10:30", returnSource: "start_plus_duration" });
+    expect(by("طنطا")).toMatchObject({ returnTime: null, stillOpen: true });
+    expect(by("دمياط")).toMatchObject({ kind: "whole_days", returnTime: null, stillOpen: false });
+    expect(by("بورسعيد")).toMatchObject({ returnTime: "11:00", returnSource: "end_time" });
+    expect(r.openWithoutReturnTime).toBe(1);
+    expect(run("missions_overview", { open: true }, c).missions.map((m: any) => m.destination)).toEqual(["طنطا"]);
+    expect(run("missions_overview", { from: "2026-09-15", to: "2026-09-18" }, c).matching).toBe(1);
+    expect(run("missions_overview", { employee: "لا أحد" }, c).matching).toBe(0);
+    expect(() => run("missions_overview", "x", c)).not.toThrow();
   });
   it("bad arguments do not throw", () => {
     expect(() => run("recruitment_overview", "x")).not.toThrow();

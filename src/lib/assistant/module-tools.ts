@@ -1,5 +1,6 @@
 import type { ToolContext } from "@/lib/assistant/employee-tools";
 import { MAX_ROWS } from "@/lib/assistant/system-tools";
+import { missionResolvedEnd } from "@/lib/missions";
 
 // The assistant's reading of the newer parts of the system: recruitment, the apply form, job levels and evaluations,
 // Smart Documents, SMS, case proofs, the pay types and work schedules, absence reviews and the department-head switches.
@@ -56,6 +57,7 @@ export const MODULE_TOOL_DEFINITIONS = [
   { type: "function", function: { name: "pay_types_and_schedules", description: "The pay types (how each kind of worker is paid and the late, overtime, Friday, holiday, permission and absence rules) and the work schedules (start, end, overtime start, rotating day off). Use it to explain WHY a worker is calculated a certain way.", parameters: obj({}) } },
   { type: "function", function: { name: "absence_reviews", description: "Absence days an admin or HR reviewed, with the note: the worker, the day, the note.", parameters: obj({ employee: TEXT("Part of the employee's name."), limit: LIMIT_PROP }) } },
   { type: "function", function: { name: "department_head_access", description: "The department-head and HR switches on each account: whether they may see employees, pay, attendance, raise case proofs, how much employee data they see.", parameters: obj({}) } },
+  { type: "function", function: { name: "missions_overview", description: "Missions (المأموريات): the worker, destination, dates, start and end time, the HR-confirmed end time (وقت الانتهاء المؤكد / وقت الرجوع المؤكد, set when the worker never punched back in), the duration HR set, the resolved return time and where it came from, the reason and the status. Flags timed missions whose return time is still unknown (open). A date-range mission covers whole days and has no return time.", parameters: obj({ employee: TEXT("Part of the employee's name."), from: TEXT("Only missions that end on or after this date (yyyy-mm-dd)."), to: TEXT("Only missions that start on or before this date (yyyy-mm-dd)."), open: { type: "boolean", description: "True to list only timed missions whose return time is still unknown." }, limit: LIMIT_PROP }) } },
 ] as const;
 
 export type ModuleToolName = (typeof MODULE_TOOL_DEFINITIONS)[number]["function"]["name"];
@@ -157,13 +159,67 @@ function absenceReviews(ctx: ToolContext, m: ModulesData, a: Record<string, unkn
   return m.absenceReviews.filter((r) => matchEmployee(ctx, r.employeeId, employee)).slice(0, lim(a)).map((r) => ({ employee: nameOf(ctx, r.employeeId), day: r.date, note: cut(r.note, 300) }));
 }
 
+/** Missions come from the store the other tools already use, so this one does not need the modules snapshot. */
+function missionsOverview(ctx: ToolContext, a: Record<string, unknown>) {
+  const employee = str(a.employee);
+  const from = str(a.from);
+  const to = str(a.to);
+  const onlyOpen = a.open === true;
+  const rows = (ctx.db.missions ?? [])
+    .filter((x) => matchEmployee(ctx, x.employeeId, employee) && (!from || x.to >= from) && (!to || x.from <= to))
+    .map((x) => {
+      const timed = Boolean(x.startTime);
+      let returnTime: string | null = null;
+      let returnSource: "end_time" | "confirmed_by_hr" | "start_plus_duration" | null = null;
+      if (timed) {
+        if (x.endTime) {
+          returnTime = x.endTime;
+          returnSource = "end_time";
+        } else if (x.confirmedEnd) {
+          returnTime = x.confirmedEnd;
+          returnSource = "confirmed_by_hr";
+        } else if (x.durationMinutes != null) {
+          const end = missionResolvedEnd({ startTime: x.startTime ?? null, endTime: null, confirmedEnd: null, durationMinutes: x.durationMinutes }, x.from);
+          returnTime = end ? `${String(end.getHours()).padStart(2, "0")}:${String(end.getMinutes()).padStart(2, "0")}` : null;
+          returnSource = "start_plus_duration";
+        }
+      }
+      return { x, timed, returnTime, returnSource, open: timed && !returnTime };
+    })
+    .filter((r) => !onlyOpen || r.open)
+    .sort((l, r) => (l.x.from < r.x.from ? 1 : -1));
+  return {
+    total: ctx.db.missions?.length ?? 0,
+    matching: rows.length,
+    openWithoutReturnTime: rows.filter((r) => r.open).length,
+    missions: rows.slice(0, lim(a)).map(({ x, timed, returnTime, returnSource, open }) => ({
+      employee: nameOf(ctx, x.employeeId),
+      destination: x.destination,
+      from: x.from,
+      to: x.to,
+      kind: timed ? "timed" : "whole_days",
+      startTime: x.startTime ?? null,
+      endTime: x.endTime ?? null,
+      confirmedEnd: x.confirmedEnd ?? null,
+      durationMinutes: x.durationMinutes ?? null,
+      returnTime,
+      returnSource,
+      stillOpen: open,
+      reason: cut(x.reason, 300),
+      status: x.status,
+      approvedBy: x.approvedBy ?? null,
+    })),
+  };
+}
+
 /** Runs one of these tools, or returns undefined when the name isn't one of them. */
 export function executeModuleTool(name: string, args: unknown, ctx: ToolContext): unknown {
   const known = MODULE_TOOL_DEFINITIONS.some((d) => d.function.name === name);
   if (!known) return undefined;
+  const a = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
+  if (name === "missions_overview") return missionsOverview(ctx, a);
   const m = ctx.extras?.modules;
   if (!m) return NOT_AVAILABLE;
-  const a = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
   switch (name as ModuleToolName) {
     case "recruitment_overview":
       return recruitment(m, a);
@@ -183,5 +239,7 @@ export function executeModuleTool(name: string, args: unknown, ctx: ToolContext)
       return absenceReviews(ctx, m, a);
     case "department_head_access":
       return m.headAccess;
+    case "missions_overview":
+      return missionsOverview(ctx, a);
   }
 }
