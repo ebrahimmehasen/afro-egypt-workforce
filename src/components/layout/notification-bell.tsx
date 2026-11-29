@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Bell } from "lucide-react";
 import type { AppNotification, NotificationFeed } from "@/lib/notifications";
 import { useLocale, useT } from "@/components/providers/locale-provider";
@@ -38,6 +39,7 @@ export function NotificationBell() {
   const [feed, setFeed] = useState<NotificationFeed>({ items: [], pendingCount: 0 });
   const [seenAt, setSeenAt] = useState(0);
   const [open, setOpen] = useState(false);
+  const router = useRouter();
 
   const load = useCallback(async () => {
     try {
@@ -92,7 +94,16 @@ export function NotificationBell() {
         ) : (
           <ul className="max-h-96 divide-y divide-border overflow-y-auto">
             {feed.items.map((n) => (
-              <li key={n.id} className="hover:bg-muted">
+              // the whole card opens the main link; the inner links keep their own target (a click on one never bubbles here)
+              <li
+                key={n.id}
+                className="cursor-pointer hover:bg-muted"
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest("a")) return;
+                  setOpen(false);
+                  router.push(n.href);
+                }}
+              >
                 <Link href={n.href} onClick={() => setOpen(false)} className="flex gap-3 px-4 py-3">
                   <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", toneDot[n.tone])} />
                   <span className="flex min-w-0 flex-col gap-0.5">

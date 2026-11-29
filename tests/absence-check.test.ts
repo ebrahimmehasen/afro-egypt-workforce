@@ -20,7 +20,7 @@ describe("absenceCheckDays (pure)", () => {
 
   it("lists an absent day for an employee in scope", () => {
     expect(absenceCheckDays({ rows: [{ employeeId: "E1", date: "2026-11-10" }], employees, scope: scopeAll, reviewed: new Set() })).toEqual([
-      { employeeId: "E1", name: "Hossam", date: "2026-11-10" },
+      { employeeId: "E1", employeeNumber: "E1", name: "Hossam", date: "2026-11-10" },
     ]);
   });
 

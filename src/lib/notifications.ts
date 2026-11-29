@@ -102,7 +102,7 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
         href: `/attendance?date=${d.date}`,
         actionable: true,
         tone: "info",
-        secondaryHref: `/employees/${d.employeeId}`,
+        secondaryHref: `/employees/${encodeURIComponent(d.employeeNumber)}`,
         secondaryLabel: t.notifications.absenceCheckProfileLink,
       });
     }

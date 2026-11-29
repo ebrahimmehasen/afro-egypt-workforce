@@ -20,9 +20,13 @@ export interface AbsentDayRow {
 export interface AbsenceCheckEmployee {
   id: string;
   name: string;
+  /** The number the employee page is keyed by in the URL (/employees/<number>); the database id is not the same thing. */
+  employeeNumber?: string;
 }
 export interface AbsenceCheckDay {
   employeeId: string;
+  /** What /employees/<...> takes. Falls back to the id only when no number is known. */
+  employeeNumber: string;
   name: string;
   date: string;
 }
@@ -48,7 +52,7 @@ export function absenceCheckDays(input: {
   const byId = new Map(input.employees.map((e) => [e.id, e]));
   return input.rows
     .filter((r) => byId.has(r.employeeId) && inScope(input.scope, r.employeeId) && !input.reviewed.has(absenceReviewKey(r.employeeId, r.date)))
-    .map((r) => ({ employeeId: r.employeeId, name: byId.get(r.employeeId)!.name, date: r.date }))
+    .map((r) => ({ employeeId: r.employeeId, employeeNumber: byId.get(r.employeeId)!.employeeNumber ?? r.employeeId, name: byId.get(r.employeeId)!.name, date: r.date }))
     .sort((a, b) => (a.date === b.date ? a.name.localeCompare(b.name) : a.date < b.date ? 1 : -1));
 }
 
@@ -62,7 +66,7 @@ export async function loadAbsenceCheckForRange(user: User, from: string, to: str
   const range = { gte: new Date(`${from}T00:00:00.000Z`), lte: new Date(`${to}T00:00:00.000Z`) };
 
   const [employees, rows, reviewed] = await Promise.all([
-    prisma.employee.findMany({ where: { deletedAt: null }, select: { id: true, name: true, departmentId: true } }),
+    prisma.employee.findMany({ where: { deletedAt: null }, select: { id: true, name: true, departmentId: true, employeeNumber: true } }),
     prisma.dailyAttendance.findMany({ where: { status: "absent", date: range }, select: { employeeId: true, date: true } }),
     prisma.absenceReview.findMany({ where: { date: range }, select: { employeeId: true, date: true } }),
   ]);
