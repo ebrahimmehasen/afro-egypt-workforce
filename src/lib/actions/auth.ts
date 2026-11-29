@@ -1,10 +1,15 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { clearSessionCookie, setSessionCookie } from "@/lib/auth";
+import { clearLoginFailures, loginBlocked, recordLoginFailure } from "@/lib/login-limits";
+import { isLandingHost } from "@/lib/landing-host";
+import { isApplyOnlyHost } from "@/lib/apply-host-gate";
+import { clientIp } from "@/lib/recruitment/rate-limit";
 import type { HeadAccessSettings } from "@/lib/types";
 
 export interface LoginState {
@@ -24,13 +29,25 @@ export async function loginAction(_prevState: LoginState, formData: FormData): P
   const invalid = { error: "البريد الإلكتروني أو كلمة المرور غير صحيحة" };
   if (!parsed.success) return invalid;
 
-  const user = await prisma.user.findUnique({
-    where: { email: parsed.data.email.trim().toLowerCase() },
-  });
-  if (!user || !user.active) return invalid;
+  const email = parsed.data.email.trim().toLowerCase();
+  // on a public hostname only Cloudflare's header counts as the visitor's address (a client can set x-forwarded-for to anything)
+  const h = await headers();
+  const host = h.get("host");
+  const ip = clientIp(h, { trustOnlyCloudflare: isLandingHost(host) || isApplyOnlyHost(host) });
+  if (loginBlocked(email, ip)) return { error: "محاولات كتير. جرّب بعد شوية." };
+
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user || !user.active) {
+    recordLoginFailure(email, ip);
+    return invalid;
+  }
 
   const ok = await bcrypt.compare(parsed.data.password, user.passwordHash);
-  if (!ok) return invalid;
+  if (!ok) {
+    recordLoginFailure(email, ip);
+    return invalid;
+  }
+  clearLoginFailures(email);
 
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
 
