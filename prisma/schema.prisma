@@ -176,6 +176,10 @@ model User {
   /// Free multi-department scope for hr/supervisor "اداري" accounts — empty
   /// array means company-wide (all departments), like the old hr role.
   departmentIds Json       @default("[]")
+  /// Department-head (role supervisor) switches, plus HR's own case-proof view switch — one JSON blob, missing/null keys
+  /// defaulting to today's behaviour (see HeadAccessSettings in src/lib/types.ts, resolveHeadAccess in
+  /// src/lib/department-head/access.ts). Ignored for every other role. Null (the default) means every default applies.
+  headAccess   Json?
   lastLoginAt  DateTime?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
@@ -973,6 +977,10 @@ model FormField {
 enum CaseProofStatus {
   draft
   saved
+  /// First saved by a department head (role supervisor): visible read-only to the admin and, when they hold the view
+  /// switch, to HR — "the case goes up to the manager and HR". An edit afterwards (by the admin or the same head)
+  /// stays "raised"; it never reverts to "saved".
+  raised
 }
 
 /// How serious the supervisor judges the case to be. Optional, never guessed by the AI: null ("not set") on every case
