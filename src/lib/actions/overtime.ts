@@ -60,6 +60,10 @@ export async function decideOvertime(id: string, decision: "approved" | "rejecte
   // "له إضافي" off: nothing of theirs can be approved (rejecting still can)
   if (decision === "approved" && !overtime.employee.overtimeEligible) return { error: t.overtime.notEligible };
   const actor = await getSession();
+  // A department head (role supervisor) decides nothing, ever — not even queued for the admin, and not through
+  // "all permissions" either: "overtime.decide" has no HR_APPROVALS entry, so gate() would otherwise let a
+  // directEdit supervisor apply this immediately, the one approval-like action that fell outside that rule.
+  if (actor?.role === "supervisor") return { error: t.validation.notAllowed };
 
   return gate(
     {
