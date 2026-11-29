@@ -43,6 +43,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
       ["email", application.email],
       ["nationalId", application.nationalId],
       ["birthDate", application.birthDate ? dateFmt.format(application.birthDate) : null],
+      ["gender", application.gender ? (application.gender === "male" ? (locale === "en" ? "Male" : "ذكر") : locale === "en" ? "Female" : "أنثى") : null],
       ["city", application.city],
       ["education", application.education],
       ["experience", application.experience],

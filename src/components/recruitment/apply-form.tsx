@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { parseNationalId } from "@/lib/national-id";
 import { CheckCircle2 } from "lucide-react";
 import { useT } from "@/components/providers/locale-provider";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,9 @@ export function ApplyForm({ jobs, fields, allowOtherJob = false }: { jobs: Apply
   const a = t.recruitment.apply;
   const [jobId, setJobId] = useState(jobs[0]?.id ?? (allowOtherJob ? OTHER_JOB_VALUE : ""));
   const cvNeeded = jobs.find((j) => j.id === jobId)?.cvRequired ?? true;
+  const [nid, setNid] = useState("");
+  // a valid national ID fills the date of birth and the gender (the server derives them again and wins)
+  const derived = parseNationalId(nid.trim());
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -134,7 +138,7 @@ export function ApplyForm({ jobs, fields, allowOtherJob = false }: { jobs: Apply
                 ) : f.type === "longtext" ? (
                   <Textarea id={id} name={f.key} required={f.required} maxLength={L.maxExperience} />
                 ) : f.type === "select" ? (
-                  <select id={id} name={f.key} className={selectCls} required={f.required} defaultValue="">
+                  <select key={`${f.key}-${derived.ok ? derived.info.gender : "x"}`} id={id} name={f.key} className={selectCls} required={f.required} defaultValue={f.key === "gender" && derived.ok ? derived.info.gender : ""}>
                     <option value="">{a.selectPlaceholder}</option>
                     {f.options.map((o) => (
                       <option key={o.value} value={o.value}>{o.label}</option>
@@ -147,8 +151,13 @@ export function ApplyForm({ jobs, fields, allowOtherJob = false }: { jobs: Apply
                   </>
                 ) : (
                   <Input
+                    key={f.key === "birthDate" ? `birthDate-${derived.ok ? derived.info.birthDate : "x"}` : f.key}
                     id={id}
                     name={f.key}
+                    defaultValue={f.key === "birthDate" && derived.ok ? derived.info.birthDate : undefined}
+                    onChange={f.key === "nationalId" ? (e) => setNid(e.target.value) : undefined}
+                    inputMode={f.key === "nationalId" ? "numeric" : undefined}
+                    maxLength={f.key === "nationalId" ? L.nationalIdLength : undefined}
                     type={f.type === "number" ? "number" : f.type === "date" ? "date" : f.key === "email" ? "email" : f.key === "phone" ? "tel" : "text"}
                     min={f.type === "number" ? 0 : undefined}
                     dir={f.type === "number" || f.key === "phone" || f.key === "nationalId" || f.key === "email" ? "ltr" : undefined}

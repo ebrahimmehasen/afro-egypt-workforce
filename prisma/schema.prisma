@@ -918,6 +918,7 @@ model JobApplication {
   email          String?
   nationalId     String?
   birthDate      DateTime?             @db.Date
+  gender         Gender?
   city           String?
   education      String?
   experience     String?               @db.Text
