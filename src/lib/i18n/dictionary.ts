@@ -1436,6 +1436,10 @@ export interface Dictionary {
       submit: string;
       sending: string;
       fileHint: string;
+      cvReading: string;
+      cvSlow: string;
+      cvFilled: string;
+      cvManual: string;
       addFile: string;
       removeFile: string;
       leaveEmpty: string;
