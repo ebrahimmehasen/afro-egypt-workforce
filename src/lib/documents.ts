@@ -37,9 +37,40 @@ export function parseRequiredDocuments(raw: unknown): EmployeeDocumentType[] | u
   return EMPLOYEE_DOCUMENT_TYPES.filter((t) => canBeRequired(t) && raw.includes(t));
 }
 
-/** The document types this employee must have on file — their own list, otherwise their computed default. */
+/** Display order of required papers, most important first. Types not listed go last, in their usual order. */
+export const DOCUMENT_IMPORTANCE_ORDER: EmployeeDocumentType[] = [
+  "national_id_photo",
+  "personal_photo",
+  "cv",
+  "birth_certificate",
+  "qualification_certificate",
+  "military_certificate",
+  "criminal_record",
+  "work_experience_certificate",
+  "social_insurance_form",
+  "job_application_form",
+  "driving_license",
+];
+
+export function sortByImportance(types: EmployeeDocumentType[]): EmployeeDocumentType[] {
+  const rank = (t: EmployeeDocumentType) => {
+    const i = DOCUMENT_IMPORTANCE_ORDER.indexOf(t);
+    return i === -1 ? DOCUMENT_IMPORTANCE_ORDER.length : i;
+  };
+  return [...types].sort((a, b) => rank(a) - rank(b));
+}
+
+/** Slots that do not apply to this employee at all (military service for a woman). Display only; nothing stored changes. */
+export function inapplicableDocumentTypes(employee: DocEmployee): EmployeeDocumentType[] {
+  return employee.gender === "female" ? ["military_certificate"] : [];
+}
+
+/** The document types this employee must have on file — their own list, otherwise their computed default — most important first. */
 export function requiredDocumentTypes(employee: DocEmployee & { requiredDocuments?: EmployeeDocumentType[] }): EmployeeDocumentType[] {
-  return employee.requiredDocuments ?? defaultRequiredDocumentTypes(employee);
+  const hidden = inapplicableDocumentTypes(employee);
+  return sortByImportance(
+    (employee.requiredDocuments ?? defaultRequiredDocumentTypes(employee)).filter((t) => !hidden.includes(t)),
+  );
 }
 
 /**

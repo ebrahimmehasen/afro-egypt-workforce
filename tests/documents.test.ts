@@ -61,7 +61,7 @@ describe("missingDocumentTypes", () => {
 
 describe("per-employee required documents", () => {
   it("falls back to the company default until a custom list is set", () => {
-    expect(requiredDocumentTypes({})).toEqual(REQUIRED_EMPLOYEE_DOCUMENT_TYPES);
+    expect(requiredDocumentTypes({}).slice().sort()).toEqual([...REQUIRED_EMPLOYEE_DOCUMENT_TYPES].sort());
     expect(requiredDocumentTypes({ requiredDocuments: ["driving_license"] })).toEqual(["driving_license"]);
   });
 

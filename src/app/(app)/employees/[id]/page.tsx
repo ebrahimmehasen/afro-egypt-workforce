@@ -13,7 +13,7 @@ import { canManageEmployeeFiles, hasPermission } from "@/lib/permissions";
 import { employeeFieldVisibility } from "@/lib/department-head/access";
 import { loadEmployeeCaseProofTab } from "@/lib/case-proof/data";
 import { EmployeeCases } from "@/components/case-proof/employee-cases";
-import { missingDocumentTypes, requiredDocumentTypes } from "@/lib/documents";
+import { inapplicableDocumentTypes, missingDocumentTypes, requiredDocumentTypes } from "@/lib/documents";
 import { missingAcknowledgmentKeys, requiredAcknowledgmentKeys } from "@/lib/acknowledgments";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { ArchiveEmployeeButton } from "@/components/employees/archive-employee-button";
@@ -218,6 +218,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
             employeeId={employee.id}
             documents={documents}
             requiredTypes={requiredDocs}
+            hiddenTypes={inapplicableDocumentTypes(employee)}
             canManage={canManageDocs}
           />
           <AcknowledgmentsPanel
