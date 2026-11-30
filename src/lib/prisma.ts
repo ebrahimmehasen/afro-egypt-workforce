@@ -1,5 +1,9 @@
 import { PrismaClient } from "@prisma/client";
 import { notifyDataChanged } from "@/lib/events";
+import { retryTransient } from "@/lib/db-retry";
+
+// Reads only: a repeated write might land twice.
+const READ_OPERATIONS = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany", "count", "aggregate", "groupBy"]);
 
 const MUTATING_OPERATIONS = new Set([
   "create", "createMany", "createManyAndReturn",
@@ -24,7 +28,8 @@ function createClient() {
     query: {
       $allModels: {
         async $allOperations({ operation, args, query }) {
-          const result = await query(args);
+          // a read that failed only because the connection hiccuped (restart, dropped connection, full pool) gets two more tries
+          const result = READ_OPERATIONS.has(operation) ? await retryTransient(() => query(args)) : await query(args);
           if (MUTATING_OPERATIONS.has(operation)) notifyDataChanged();
           return result;
         },
@@ -43,9 +48,8 @@ type ExtendedPrismaClient = ReturnType<typeof createClient>;
  */
 export type TransactionClient = Parameters<Parameters<ExtendedPrismaClient["$transaction"]>[0]>[0];
 
-// Reuse one PrismaClient across Next.js dev-server hot reloads.
+// One PrismaClient (one connection pool) per process: across dev hot reloads, and in production too, where this module
+// is compiled into several server bundles (the other shared state here lives on globalThis for the same reason).
 const globalForPrisma = globalThis as unknown as { prisma?: ExtendedPrismaClient };
 
-export const prisma = globalForPrisma.prisma ?? createClient();
-
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+export const prisma = (globalForPrisma.prisma ??= createClient());

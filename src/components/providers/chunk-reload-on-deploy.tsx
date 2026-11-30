@@ -11,7 +11,8 @@ const RELOADED_FLAG = "afro-egypt-chunk-reload";
 function isChunkLoadError(reason: unknown): boolean {
   const message = reason instanceof Error ? reason.message : String(reason ?? "");
   const name = reason instanceof Error ? reason.name : "";
-  return name === "ChunkLoadError" || /Loading chunk [\w-]+ failed/i.test(message);
+  // the second form: a server action from an old build, which the new server no longer knows ("Failed to find Server Action")
+  return name === "ChunkLoadError" || /Loading chunk [\w-]+ failed/i.test(message) || /An unexpected response was received from the server/i.test(message);
 }
 
 function reloadOnce() {

@@ -1,4 +1,5 @@
 import { prisma, TransactionClient } from "@/lib/prisma";
+import { LONG_TRANSACTION } from "@/lib/db-retry";
 import { writeAudit } from "@/lib/audit";
 import { calculatePayrollRecord } from "@/lib/payroll-engine";
 import { dailyPaidDays, payPeriodRange } from "@/lib/pay-rules";
@@ -150,7 +151,7 @@ export async function calculatePeriodRecords(
       actorName,
     );
     return "done";
-  });
+  }, LONG_TRANSACTION);
 }
 
 /**

@@ -18,7 +18,8 @@ describe("use server files", () => {
       const text = readFileSync(f, "utf8");
       if (!/^\s*["']use server["']/.test(text)) continue;
       for (const line of text.split(/\r?\n/)) {
-        if (/^export (const|let|var|class|enum|default)\b/.test(line) || /^export \{/.test(line)) bad.push(`${f}: ${line.trim()}`);
+        // anything but `export async function name(` (types are erased and fine): a constant, a class, a sync function, a re-export
+        if (/^export\b/.test(line) && !/^export async function [A-Za-z0-9_]+\s*[<(]/.test(line) && !/^export (type|interface)\b/.test(line)) bad.push(`${f}: ${line.trim()}`);
       }
     }
     expect(bad).toEqual([]);

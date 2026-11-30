@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { LONG_TRANSACTION } from "@/lib/db-retry";
 import { ABSENCE_TRACKING_FROM } from "@/lib/attendance-engine";
 import { getDictionary } from "@/lib/i18n";
 import { dayStr } from "@/lib/serialize";
@@ -484,7 +485,7 @@ export async function postAttendanceDeductions(now: Date = new Date()): Promise<
         newValue: `+${created} / ~${updated} / -${removed}`,
       },
     });
-  });
+  }, LONG_TRANSACTION);
   return { created, updated, removed };
 }
 
