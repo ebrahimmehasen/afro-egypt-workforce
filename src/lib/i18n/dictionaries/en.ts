@@ -1535,6 +1535,8 @@ export const en: Dictionary = {
       documents: "Certificates and files",
       noDocuments: "No files uploaded.",
       download: "Download",
+      view: "View",
+      previewNotAvailable: "Preview isn't available for this file type — download it to view it",
       noteLabel: "Note (internal)",
       statusLabel: "Application status",
       save: "Save",

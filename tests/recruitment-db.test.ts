@@ -325,26 +325,52 @@ describe.skipIf(!hasDb)("who may change jobs, the form and applications", () => 
 describe.skipIf(!hasDb)("the certificate download", () => {
   let appId = "";
   let docId = "";
+  let imageDocId = "";
+  let wordDocId = "";
+  const jpg = () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(10).fill(0x00)]);
+  const docx = () => new Uint8Array([0x50, 0x4b, 0x03, 0x04, ...new Array(10).fill(0x00)]);
+
   beforeAll(async () => {
     await mkdir(APPLICATION_STORAGE_ROOT, { recursive: true });
     const key = `${TAG}-fixture.pdf`;
-    storedKeys.add(key);
+    const imageKey = `${TAG}-fixture.jpg`;
+    const wordKey = `${TAG}-fixture.docx`;
+    for (const k of [key, imageKey, wordKey]) storedKeys.add(k);
     await writeFile(path.join(APPLICATION_STORAGE_ROOT, key), pdf());
+    await writeFile(path.join(APPLICATION_STORAGE_ROOT, imageKey), jpg());
+    await writeFile(path.join(APPLICATION_STORAGE_ROOT, wordKey), docx());
     const app = await prisma.jobApplication.create({
-      data: { jobOpeningId: openJob, fullName: "Download Test", phone: "01000000000", education: "x", documents: { create: { fieldKey: "certificates", fileName: "شهادة.pdf", storageKey: key, mimeType: "application/pdf", size: pdf().length } } },
+      data: {
+        jobOpeningId: openJob,
+        fullName: "Download Test",
+        phone: "01000000000",
+        education: "x",
+        documents: {
+          create: [
+            { fieldKey: "certificates", fileName: "شهادة.pdf", storageKey: key, mimeType: "application/pdf", size: pdf().length },
+            { fieldKey: "certificates", fileName: "صورة.jpg", storageKey: imageKey, mimeType: "image/jpeg", size: jpg().length },
+            { fieldKey: "certificates", fileName: "سيرة.docx", storageKey: wordKey, mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: docx().length },
+          ],
+        },
+      },
       include: { documents: true },
     });
     appId = app.id;
-    docId = app.documents[0].id;
+    docId = app.documents.find((d) => d.mimeType === "application/pdf")!.id;
+    imageDocId = app.documents.find((d) => d.mimeType === "image/jpeg")!.id;
+    wordDocId = app.documents.find((d) => d.mimeType.includes("word"))!.id;
   });
-  const get = (id = appId, doc = docId) => downloadDocument(new Request("http://localhost/x") as never, { params: Promise.resolve({ id, docId: doc }) });
+  const get = (id = appId, doc = docId, view = false) =>
+    downloadDocument(new Request(`http://localhost/x${view ? "?view=1" : ""}`) as never, { params: Promise.resolve({ id, docId: doc }) });
 
-  it("anonymous: 401; an employee, a supervisor, HR without the grant: 403", async () => {
-    session = null;
-    expect((await get()).status).toBe(401);
-    for (const who of [user({ role: "employee" }), user({ role: "supervisor", permissions: ["employees"] }), user({ role: "hr", permissions: ["leaves"] })]) {
-      session = who;
-      expect((await get()).status, who.role).toBe(403);
+  it("anonymous: 401; an employee, a supervisor, HR without the grant: 403 — in both the default and the view mode", async () => {
+    for (const view of [false, true]) {
+      session = null;
+      expect((await get(appId, docId, view)).status).toBe(401);
+      for (const who of [user({ role: "employee" }), user({ role: "supervisor", permissions: ["employees"] }), user({ role: "hr", permissions: ["leaves"] })]) {
+        session = who;
+        expect((await get(appId, docId, view)).status, `${who.role} view=${view}`).toBe(403);
+      }
     }
   });
 
@@ -357,8 +383,41 @@ describe.skipIf(!hasDb)("the certificate download", () => {
       expect(res.headers.get("content-disposition")).toMatch(/^attachment;/);
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
       expect(res.headers.get("content-security-policy")).toContain("sandbox");
+      expect(res.headers.get("content-security-policy")).not.toContain("frame-ancestors");
       expect(Buffer.from(await res.arrayBuffer())).toEqual(Buffer.from(pdf()));
     }
+  });
+
+  it("?view=1 on a PDF: inline, and a relaxed (same-origin only) frame header", async () => {
+    session = admin();
+    const res = await get(appId, docId, true);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/pdf");
+    expect(res.headers.get("content-disposition")).toMatch(/^inline;/);
+    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(Buffer.from(pdf()));
+  });
+
+  it("?view=1 on an image: inline too", async () => {
+    session = admin();
+    const res = await get(appId, imageDocId, true);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect(res.headers.get("content-disposition")).toMatch(/^inline;/);
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(Buffer.from(jpg()));
+  });
+
+  it("?view=1 on a Word file (allow-listed for download, not for inline): refused, never silently downloaded", async () => {
+    session = admin();
+    const res = await get(appId, wordDocId, true);
+    expect(res.status).toBe(400);
+  });
+
+  it("the Word file still downloads normally without ?view=1", async () => {
+    session = admin();
+    const res = await get(appId, wordDocId, false);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toMatch(/^attachment;/);
   });
 
   it("a document id under another application, or an unknown one, is not served", async () => {

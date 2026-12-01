@@ -12,6 +12,16 @@ export const APPLICATION_FILE_TYPES = [
 ] as const;
 export const APPLICATION_ACCEPT_ATTR = ".pdf,.doc,.docx,.jpg,.jpeg,.png";
 
+/** Of the allow-listed types above, the ones the in-system viewer can actually render (a PDF in a sandboxed
+ * iframe, an image in an <img> tag). Word files are allow-listed for upload/download but never previewed inline. */
+export const PREVIEWABLE_DOCUMENT_MIMES = ["application/pdf", "image/jpeg", "image/png"] as const;
+
+/** Whether the viewer may show this mime inline instead of only offering a download. Checked again on the
+ * server (the route) before it ever sends inline bytes — this is only for the button/dialog in the UI. */
+export function isPreviewableMime(mime: string): boolean {
+  return (PREVIEWABLE_DOCUMENT_MIMES as readonly string[]).includes(mime);
+}
+
 export const RECRUITMENT_LIMITS = {
   /** One certificate, in bytes. */
   maxFileBytes: 3 * 1024 * 1024,

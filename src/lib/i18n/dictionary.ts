@@ -1485,6 +1485,8 @@ export interface Dictionary {
       documents: string;
       noDocuments: string;
       download: string;
+      view: string;
+      previewNotAvailable: string;
       noteLabel: string;
       statusLabel: string;
       save: string;

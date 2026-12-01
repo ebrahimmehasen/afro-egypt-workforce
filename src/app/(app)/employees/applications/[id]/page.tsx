@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ApplicationReviewForm } from "@/components/recruitment/application-review-form";
+import { ApplicationDocumentViewer } from "@/components/recruitment/application-document-viewer";
 import { loadFormConfig } from "@/lib/recruitment/data";
 
 type Answer = { key: string; labelAr: string; labelEn: string; value: string | number };
@@ -95,9 +96,12 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
                     <Badge variant="outline">{d.mimeType.split("/")[1]}</Badge>
                     <span className="text-xs text-muted-foreground">{Math.max(1, Math.round(d.size / 1024))} KB</span>
                   </span>
-                  <Button asChild size="sm" variant="outline" className="gap-1.5">
-                    <a href={`/api/applications/${application.id}/documents/${d.id}`}><Download className="h-3.5 w-3.5" />{r.download}</a>
-                  </Button>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <ApplicationDocumentViewer applicationId={application.id} documentId={d.id} fileName={d.fileName} mimeType={d.mimeType} />
+                    <Button asChild size="sm" variant="outline" className="gap-1.5">
+                      <a href={`/api/applications/${application.id}/documents/${d.id}`}><Download className="h-3.5 w-3.5" />{r.download}</a>
+                    </Button>
+                  </div>
                 </li>
               ))}
             </ul>

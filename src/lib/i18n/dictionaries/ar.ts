@@ -1535,6 +1535,8 @@ export const ar: Dictionary = {
       documents: "الشهادات والملفات",
       noDocuments: "ما رفعش ملفات.",
       download: "تحميل",
+      view: "عرض",
+      previewNotAvailable: "معاينة هذا الملف غير متاحة — حمّله لعرضه",
       noteLabel: "ملاحظة (داخلية)",
       statusLabel: "حالة الطلب",
       save: "حفظ",
