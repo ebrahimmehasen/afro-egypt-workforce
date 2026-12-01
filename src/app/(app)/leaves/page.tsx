@@ -5,7 +5,7 @@ import { canApprove, hasPermission } from "@/lib/permissions";
 import { getT } from "@/lib/i18n";
 import { annualLeaveBalance, type LeaveBalance } from "@/lib/leave-balance";
 import { today } from "@/lib/today";
-import { balanceRule, loadDayKindRule, loadScheduleSwitches, trackedAbsentDays } from "@/lib/leave-days";
+import { balanceRule, loadDayKindRule, loadLeaveAccrualSettings, loadScheduleSwitches, trackedAbsentDays } from "@/lib/leave-days";
 import { PageHeader } from "@/components/shared/page-header";
 import { LeaveFormDialog } from "@/components/leaves/leave-form-dialog";
 import { LeavesTable } from "@/components/leaves/leaves-table";
@@ -27,6 +27,7 @@ export default async function LeavesPage() {
   const day = today();
   const dayKindOf = await loadDayKindRule();
   const switches = await loadScheduleSwitches();
+  const accrual = await loadLeaveAccrualSettings();
   const balances: Record<string, LeaveBalance> = {};
   for (const e of employees) {
     const own = leaves.filter((l) => l.employeeId === e.id);
@@ -39,6 +40,8 @@ export default async function LeavesPage() {
       asOf: day,
       kindOf: rule.kindOf,
       earnedOffDays: rule.earnedOffDays,
+      monthlyAccrualUnits: accrual.monthlyAccrualUnits,
+      eligibilityMonths: accrual.eligibilityMonths,
     });
   }
 

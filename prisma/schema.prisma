@@ -822,6 +822,14 @@ model PayrollSettings {
   workingHoursPerDay       Int    @default(8)
   /// The pay month runs from this day of the month before up to the day before it in the named month.
   payPeriodStartDay        Int    @default(26)
+  /// Annual-leave rules (board: 21 days a year, 6 of them casual), editable on Settings. Defaults equal the
+  /// values leave-balance.ts used to hardcode, so nothing changes until an admin edits them.
+  annualDaysPerYear        Int     @default(21)
+  eligibilityMonths        Int     @default(6)
+  annualNoticeHours        Int     @default(48)
+  casualDaysPerYear        Int     @default(6)
+  /// Switch, off by default: when on, casual leave in one calendar year may not exceed casualDaysPerYear.
+  casualCapEnabled         Boolean @default(false)
 }
 
 /// Connection settings for the ZKTeco biometric device managed from /biometric-device.

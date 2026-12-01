@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { CompanySettingsForm } from "@/components/settings/settings-forms";
 import { Card, CardContent } from "@/components/ui/card";
 import { HolidaysCard } from "@/components/settings/holidays-card";
-import { GeneralPaySection, PayRulesSection, PayTypesSection, WorkSchedulesSection } from "@/components/settings/pay-settings";
+import { GeneralPaySection, LeaveAccrualSection, PayRulesSection, PayTypesSection, WorkSchedulesSection } from "@/components/settings/pay-settings";
 import { EvaluationScaleSection, JobLevelsSection } from "@/components/settings/evaluation-settings";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
@@ -87,6 +87,14 @@ export default async function SettingsPage() {
         canManage={canManagePay}
         weeklyOffDays={parseWeeklyOffDays(db.attendanceSettings.weeklyOffDays)}
         payPeriodStartDay={db.payrollSettings.payPeriodStartDay}
+      />
+      <LeaveAccrualSection
+        canManage={canManagePay}
+        annualDaysPerYear={db.payrollSettings.annualDaysPerYear}
+        eligibilityMonths={db.payrollSettings.eligibilityMonths}
+        annualNoticeHours={db.payrollSettings.annualNoticeHours}
+        casualDaysPerYear={db.payrollSettings.casualDaysPerYear}
+        casualCapEnabled={db.payrollSettings.casualCapEnabled}
       />
       <HolidaysCard
         holidays={holidays.map((h) => ({ id: h.id, name: h.name, from: dayStr(h.from), to: dayStr(h.to) }))}

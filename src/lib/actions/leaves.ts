@@ -13,8 +13,8 @@ import { recalculateRange } from "@/lib/attendance-service";
 import { ActionState } from "@/hooks/use-action-feedback";
 import { getT, format } from "@/lib/i18n";
 import { dayStr } from "@/lib/serialize";
-import { checkAnnualLeaveRequest } from "@/lib/leave-balance";
-import { balanceRule, loadBalanceInputs, loadDayKindRule, loadScheduleSwitches } from "@/lib/leave-days";
+import { checkAnnualLeaveRequest, checkCasualLeaveCap } from "@/lib/leave-balance";
+import { balanceRule, loadBalanceInputs, loadDayKindRule, loadLeaveAccrualSettings, loadScheduleSwitches } from "@/lib/leave-days";
 import { leaveTypeLabel } from "@/lib/i18n/labels";
 import { scheduleAttendanceEffects } from "@/lib/attendance-effects";
 import { kindOf, loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
@@ -139,7 +139,12 @@ export async function createLeave(_prev: ActionState, formData: FormData): Promi
     const employee = await prisma.employee.findFirst({ where: { id: parsed.data.employeeId, deletedAt: null } });
     if (!employee) return { error: t.validation.employeeNotFound };
     const year = Number(parsed.data.from.slice(0, 4));
-    const [{ leaves, absentDays }, baseKind, switches] = await Promise.all([loadBalanceInputs(employee.id, year), loadDayKindRule(), loadScheduleSwitches()]);
+    const [{ leaves, absentDays }, baseKind, switches, accrual] = await Promise.all([
+      loadBalanceInputs(employee.id, year),
+      loadDayKindRule(),
+      loadScheduleSwitches(),
+      loadLeaveAccrualSettings(),
+    ]);
     const attendanceRows = switches.rotating.has(employee.id)
       ? await prisma.dailyAttendance.findMany({
           where: { employeeId: employee.id, date: { gte: new Date(`${year}-01-01T00:00:00.000Z`), lte: new Date(`${year}-12-31T00:00:00.000Z`) } },
@@ -164,6 +169,9 @@ export async function createLeave(_prev: ActionState, formData: FormData): Promi
       now,
       kindOf,
       earnedOffDays: rule.earnedOffDays,
+      monthlyAccrualUnits: accrual.monthlyAccrualUnits,
+      eligibilityMonths: accrual.eligibilityMonths,
+      annualNoticeHours: accrual.annualNoticeHours,
     });
     const b = t.leaves.balance;
     if (!check.ok) {
@@ -180,6 +188,28 @@ export async function createLeave(_prev: ActionState, formData: FormData): Promi
       check.fromPay > 0
         ? format(b.submittedPartlyFromPay, { days: check.days, fromBalance: check.fromBalance, fromPay: check.fromPay })
         : format(b.submittedFromBalance, { days: check.days });
+  }
+
+  // Casual leave is still taken from the same balance as before (leaveCharges), with no eligibility or notice
+  // rule of its own. The only extra gate is an opt-in yearly cap (Settings, off by default): when it's on, a
+  // request that would push this calendar year's casual days over the cap is refused outright.
+  if (parsed.data.type === "casual") {
+    const [{ leaves }, baseKind, accrual] = await Promise.all([
+      loadBalanceInputs(parsed.data.employeeId, Number(parsed.data.from.slice(0, 4))),
+      loadDayKindRule(),
+      loadLeaveAccrualSettings(),
+    ]);
+    const capCheck = checkCasualLeaveCap({
+      leaves,
+      from: parsed.data.from,
+      to: parsed.data.to,
+      kindOf: baseKind,
+      capEnabled: accrual.casualCapEnabled,
+      casualDaysPerYear: accrual.casualDaysPerYear,
+    });
+    if (!capCheck.ok) {
+      return { error: format(t.leaves.balance.errCasualCap, { taken: capCheck.takenDays, days: capCheck.days, cap: capCheck.capDays }) };
+    }
   }
 
   await prisma.leave.create({

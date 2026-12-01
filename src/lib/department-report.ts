@@ -14,7 +14,7 @@ import { ATTENDANCE_STATUS_GROUPS, attendanceSummary, isWorkday } from "@/lib/at
 import { payPeriodOf, payPeriodRange } from "@/lib/pay-rules";
 import { type PayContext, kindOf, loadPayContext, rulesFor } from "@/lib/pay-context";
 import { annualLeaveBalance, requestDays } from "@/lib/leave-balance";
-import { trackedAbsentDays } from "@/lib/leave-days";
+import { loadLeaveAccrualSettings, trackedAbsentDays, type LeaveAccrualSettings } from "@/lib/leave-days";
 import { STATEMENT_KINDS, type StatementKind, buildOvertimeStatement } from "@/lib/overtime-statement";
 import { departmentWorkforceCost } from "@/lib/selectors";
 import { missingDocumentTypes, requiredDocumentTypes } from "@/lib/documents";
@@ -194,6 +194,8 @@ export function buildDepartmentReport(input: {
   sections: ReportSections;
   workRequests: WorkRequestSource[];
   locale: "ar" | "en";
+  /** Settings → leave accrual; defaults to today's hardcoded values when not given. */
+  accrual?: Pick<LeaveAccrualSettings, "monthlyAccrualUnits" | "eligibilityMonths">;
 }): DepartmentReport | null {
   const { db, ctx, range, today, sections } = input;
   const dept = db.departments.find((d) => d.id === input.departmentId);
@@ -316,6 +318,8 @@ export function buildDepartmentReport(input: {
       absentDays: trackedAbsentDays(db.dailyAttendance.filter((a) => a.employeeId === e.id)),
       asOf: today,
       kindOf: kindOfDay,
+      monthlyAccrualUnits: input.accrual?.monthlyAccrualUnits,
+      eligibilityMonths: input.accrual?.eligibilityMonths,
     });
     return { employeeNumber: e.employeeNumber, name: e.name, balanceDays: b.balanceDays, availableDays: b.availableDays };
   });
@@ -534,10 +538,11 @@ export async function departmentReport(
 ): Promise<DepartmentReport | null> {
   if (!canViewDepartment(scope, user, departmentId)) return null;
   const sections = reportSections(user);
-  const [db, ctx, workRequests] = await Promise.all([
+  const [db, ctx, workRequests, accrual] = await Promise.all([
     opts.db ? Promise.resolve(opts.db) : getDb(),
     loadPayContext(),
     sections.requests ? loadWorkRequests() : Promise.resolve([]),
+    loadLeaveAccrualSettings(),
   ]);
   const now = opts.now ?? new Date();
   return buildDepartmentReport({
@@ -550,5 +555,6 @@ export async function departmentReport(
     sections,
     workRequests,
     locale,
+    accrual,
   });
 }

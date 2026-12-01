@@ -342,3 +342,48 @@ export async function saveGeneralPaySettings(_prev: ActionState, formData: FormD
   afterChange();
   return { success: true, message: t.paySettings.saved };
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Leave accrual (board: 21 days a year, 6 of them casual) — these four values and the casual-cap switch are
+// read live by leave-balance.ts on every balance/eligibility check; nothing is stored or recalculated here.
+
+const leaveAccrualSchema = z.object({
+  annualDaysPerYear: z.coerce.number().int().min(1).max(365),
+  eligibilityMonths: z.coerce.number().int().min(0).max(60),
+  annualNoticeHours: z.coerce.number().int().min(0).max(720),
+  casualDaysPerYear: z.coerce.number().int().min(1).max(365),
+  casualCapEnabled: bool,
+});
+
+export async function saveLeaveAccrualSettings(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { t, user, error } = await adminOnly();
+  if (error || !user) return { error };
+  const parsed = leaveAccrualSchema.safeParse({
+    annualDaysPerYear: formData.get("annualDaysPerYear"),
+    eligibilityMonths: formData.get("eligibilityMonths"),
+    annualNoticeHours: formData.get("annualNoticeHours"),
+    casualDaysPerYear: formData.get("casualDaysPerYear"),
+    casualCapEnabled: formData.get("casualCapEnabled"),
+  });
+  if (!parsed.success) return { error: t.validation.invalidData };
+  const { annualDaysPerYear, eligibilityMonths, annualNoticeHours, casualDaysPerYear, casualCapEnabled } = parsed.data;
+
+  const before = await prisma.payrollSettings.findUnique({ where: { id: "singleton" } });
+  await recordChangeAs(
+    user.name,
+    {
+      module: t.nav.settings,
+      action: t.auditActions.editLeaveAccrualSettings,
+      oldValue: `annual: ${before?.annualDaysPerYear ?? "-"}, eligibility: ${before?.eligibilityMonths ?? "-"}, notice: ${before?.annualNoticeHours ?? "-"}, casual: ${before?.casualDaysPerYear ?? "-"} (cap ${before?.casualCapEnabled ? "on" : "off"})`,
+      newValue: `annual: ${annualDaysPerYear}, eligibility: ${eligibilityMonths}, notice: ${annualNoticeHours}, casual: ${casualDaysPerYear} (cap ${casualCapEnabled ? "on" : "off"})`,
+    },
+    (tx) =>
+      tx.payrollSettings.upsert({
+        where: { id: "singleton" },
+        update: { annualDaysPerYear, eligibilityMonths, annualNoticeHours, casualDaysPerYear, casualCapEnabled },
+        create: { id: "singleton", annualDaysPerYear, eligibilityMonths, annualNoticeHours, casualDaysPerYear, casualCapEnabled },
+      }),
+  );
+  for (const path of ["/settings", "/leaves", "/employees"]) revalidatePath(path);
+  return { success: true, message: t.paySettings.saved };
+}

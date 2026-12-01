@@ -36,7 +36,7 @@ import { dayStr } from "@/lib/serialize";
 import { annualLeaveBalance, leaveCharges, type DayCharge } from "@/lib/leave-balance";
 import { LeaveBalanceCard } from "@/components/leaves/leave-balance-card";
 import { today } from "@/lib/today";
-import { balanceRule, loadDayKindRule, loadScheduleSwitches, trackedAbsentDays } from "@/lib/leave-days";
+import { balanceRule, loadDayKindRule, loadLeaveAccrualSettings, loadScheduleSwitches, trackedAbsentDays } from "@/lib/leave-days";
 import { dayPayRows } from "@/lib/day-pay-view";
 import { loadMidDayInputs } from "@/lib/mid-day-view";
 import { employeeFormOptions, kindOf, loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
@@ -92,6 +92,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
   // (db is already scoped). The same inputs settle, day by day, which absences the balance paid for.
   const baseDayKind = await loadDayKindRule();
   const switches = await loadScheduleSwitches();
+  const accrual = await loadLeaveAccrualSettings();
   const balanceLeaves = db.leaves.filter((l) => l.employeeId === employee.id);
   const absentDays = trackedAbsentDays(db.dailyAttendance.filter((a) => a.employeeId === employee.id));
   const todayStr = today();
@@ -109,6 +110,8 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
     asOf: todayStr,
     kindOf: dayKindOf,
     earnedOffDays: rule.earnedOffDays,
+    monthlyAccrualUnits: accrual.monthlyAccrualUnits,
+    eligibilityMonths: accrual.eligibilityMonths,
   });
   const chargesByYear = new Map<number, Map<string, DayCharge>>();
   const chargeFor = (date: string) => {
@@ -116,7 +119,17 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
     if (!chargesByYear.has(year)) {
       chargesByYear.set(
         year,
-        leaveCharges({ hireDate: employee.hireDate, leaves: balanceLeaves, absentDays, year, upTo: todayStr, kindOf: dayKindOf, earnedOffDays: rule.earnedOffDays }),
+        leaveCharges({
+          hireDate: employee.hireDate,
+          leaves: balanceLeaves,
+          absentDays,
+          year,
+          upTo: todayStr,
+          kindOf: dayKindOf,
+          earnedOffDays: rule.earnedOffDays,
+          monthlyAccrualUnits: accrual.monthlyAccrualUnits,
+          eligibilityMonths: accrual.eligibilityMonths,
+        }),
       );
     }
     return chargesByYear.get(year)!.get(date);

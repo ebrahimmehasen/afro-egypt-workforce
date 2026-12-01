@@ -570,6 +570,7 @@ export interface Dictionary {
       chargedToPay: string;
       submittedFromBalance: string;
       submittedPartlyFromPay: string;
+      errCasualCap: string;
     };
   };
   missions: {
@@ -996,6 +997,18 @@ export interface Dictionary {
     weeklyOffDays: string;
     payPeriodStartDay: string;
     payPeriodStartDayHint: string;
+    leaveAccrualTitle: string;
+    leaveAccrualDesc: string;
+    annualDaysPerYear: string;
+    annualDaysPerYearHint: string;
+    eligibilityMonths: string;
+    eligibilityMonthsHint: string;
+    annualNoticeHours: string;
+    annualNoticeHoursHint: string;
+    casualDaysPerYear: string;
+    casualDaysPerYearHint: string;
+    casualCapEnabled: string;
+    casualCapEnabledHint: string;
     weekdays: string[];
     saved: string;
     deleted: string;
@@ -1796,6 +1809,7 @@ export interface Dictionary {
     editWorkSchedule: string;
     deleteWorkSchedule: string;
     editGeneralPaySettings: string;
+    editLeaveAccrualSettings: string;
     editDeduction: string;
     systemDeductions: string;
     deleteHoliday: string;

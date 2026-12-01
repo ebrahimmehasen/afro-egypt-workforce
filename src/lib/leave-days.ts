@@ -3,7 +3,16 @@ import { dayKind, parseWeeklyOffDays } from "@/lib/pay-engine";
 import { FALLBACK_WEEKLY_OFF_DAYS } from "@/lib/pay-defaults";
 import { ABSENCE_TRACKING_FROM } from "@/lib/attendance-engine";
 import { dayStr } from "@/lib/serialize";
-import { rotatingOffCredit, type BalanceLeave, type DayKindOf } from "@/lib/leave-balance";
+import {
+  DEFAULT_ANNUAL_DAYS_PER_YEAR,
+  DEFAULT_CASUAL_DAYS_PER_YEAR,
+  ELIGIBILITY_MONTHS,
+  NOTICE_HOURS,
+  monthlyAccrualUnitsFor,
+  rotatingOffCredit,
+  type BalanceLeave,
+  type DayKindOf,
+} from "@/lib/leave-balance";
 
 /**
  * Reads the weekly day off (Settings → attendance) and the public holidays once, and returns what kind of day a
@@ -29,6 +38,32 @@ export async function loadScheduleSwitches(): Promise<{ rotating: Set<string>; i
   return {
     rotating: new Set(rows.filter((r) => r.workSchedule?.rotatingWeeklyOff).map((r) => r.id)),
     ignoreHolidays: new Set(rows.filter((r) => r.workSchedule?.ignoreHolidays).map((r) => r.id)),
+  };
+}
+
+/** The four leave-accrual rules (board: 21 days a year, 6 casual), edited on Settings. Defaults equal today's
+ * hardcoded values (leave-balance.ts), so nothing changes until an admin edits them. */
+export interface LeaveAccrualSettings {
+  annualDaysPerYear: number;
+  eligibilityMonths: number;
+  annualNoticeHours: number;
+  casualDaysPerYear: number;
+  casualCapEnabled: boolean;
+  /** derived from annualDaysPerYear, see monthlyAccrualUnitsFor */
+  monthlyAccrualUnits: number;
+}
+
+/** Reads the leave-accrual settings (Settings → leave accrual), falling back to today's hardcoded values when no row exists yet. */
+export async function loadLeaveAccrualSettings(): Promise<LeaveAccrualSettings> {
+  const payroll = await prisma.payrollSettings.findUnique({ where: { id: "singleton" } });
+  const annualDaysPerYear = payroll?.annualDaysPerYear ?? DEFAULT_ANNUAL_DAYS_PER_YEAR;
+  return {
+    annualDaysPerYear,
+    eligibilityMonths: payroll?.eligibilityMonths ?? ELIGIBILITY_MONTHS,
+    annualNoticeHours: payroll?.annualNoticeHours ?? NOTICE_HOURS,
+    casualDaysPerYear: payroll?.casualDaysPerYear ?? DEFAULT_CASUAL_DAYS_PER_YEAR,
+    casualCapEnabled: payroll?.casualCapEnabled ?? false,
+    monthlyAccrualUnits: monthlyAccrualUnitsFor(annualDaysPerYear),
   };
 }
 

@@ -412,4 +412,9 @@ export interface PayrollSettings {
   workingDaysPerMonth: number;
   workingHoursPerDay: number;
   payPeriodStartDay: number; // the pay month runs from this day of the month before
+  annualDaysPerYear: number; // board: 21 days a year, edited on Settings
+  eligibilityMonths: number; // no entitlement until this many months from the hire date
+  annualNoticeHours: number; // an annual leave must be requested at least this long before its first day
+  casualDaysPerYear: number; // board: 6 of the 21 are casual
+  casualCapEnabled: boolean; // switch, off by default: enforces casualDaysPerYear in one calendar year
 }

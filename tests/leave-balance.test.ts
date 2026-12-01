@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_ANNUAL_DAYS_PER_YEAR,
+  DEFAULT_CASUAL_DAYS_PER_YEAR,
   MONTHLY_ACCRUAL_UNITS,
   accruedUnits,
   annualLeaveBalance,
   chargedLeaveDays,
   checkAnnualLeaveRequest,
+  checkCasualLeaveCap,
   eligibilityDate,
   firstAccrualDay,
   leaveCharges,
+  monthlyAccrualUnitsFor,
   requestDays,
   type BalanceLeave,
   type DayKindOf,
@@ -262,5 +266,115 @@ describe("filing an annual leave", () => {
 
   it("a leave must sit inside the current year, because the balance resets on 1 January", () => {
     expect(check({ from: "2026-12-30", to: "2027-01-02" })).toMatchObject({ ok: false, reason: "other_year" });
+  });
+});
+
+// -------------------------------------------------------------------------------------- configurable leave rules
+// (Settings → leave accrual; board: 21 days a year, 6 of them casual). Every pure function above defaults to
+// today's hardcoded constants, so every test up to this point is unaffected and still passes unchanged.
+
+describe("the board defaults match today's hardcoded values", () => {
+  it("21 days a year, 6 of them casual", () => {
+    expect(DEFAULT_ANNUAL_DAYS_PER_YEAR).toBe(21);
+    expect(DEFAULT_CASUAL_DAYS_PER_YEAR).toBe(6);
+  });
+});
+
+describe("monthlyAccrualUnitsFor: deriving the monthly accrual from annualDaysPerYear", () => {
+  it("the default 21 gives exactly 7 units a month and 84 (21*4) a year, matching MONTHLY_ACCRUAL_UNITS", () => {
+    expect(monthlyAccrualUnitsFor(21)).toBe(MONTHLY_ACCRUAL_UNITS);
+    expect(monthlyAccrualUnitsFor(21)).toBe(7);
+    expect(monthlyAccrualUnitsFor(21) * 12).toBe(84);
+  });
+  it("24 divides evenly too: 2 days (8 units) a month, 96 units (24 days) a year", () => {
+    expect(monthlyAccrualUnitsFor(24)).toBe(8);
+    expect(monthlyAccrualUnitsFor(24) * 12).toBe(96);
+  });
+  it("a value that doesn't divide evenly by 3 is rounded to the nearest whole quarter-day unit", () => {
+    // 22 * 4 / 12 = 7.33.. -> 7; 23 * 4 / 12 = 7.66.. -> 8 (documented remainder handling, see monthlyAccrualUnitsFor)
+    expect(monthlyAccrualUnitsFor(22)).toBe(7);
+    expect(monthlyAccrualUnitsFor(23)).toBe(8);
+  });
+});
+
+describe("accruedUnits and the balance with a changed annualDaysPerYear (24 days a year)", () => {
+  const units24 = monthlyAccrualUnitsFor(24); // 8 units = 2 days a month
+  const hire = "2026-01-15"; // first accrual 2026-08-01 (default 6-month eligibility)
+
+  it("24 days a year gives 2 days a month instead of 1.75", () => {
+    expect(units24).toBe(8);
+    expect(accruedUnits(hire, "2026-10-15", units24)).toBe(3 * 8); // Aug, Sep, Oct = 3 months since first accrual
+  });
+  it("flows through annualLeaveBalance: twelve full months in the year come to exactly 24 days, no fraction error", () => {
+    // hired well before 2026, so the year of asOf (2026) resets and counts a full 12 months, same as the
+    // existing "twelve consecutive months... 84 units" test above, just with the changed monthly unit
+    const b = annualLeaveBalance({ hireDate: "2024-01-01", leaves: [], asOf: "2026-12-31", monthlyAccrualUnits: units24 });
+    expect(b.accruedUnits).toBe(12 * 8);
+    expect(b.accruedUnits).toBe(96);
+    expect(b.accruedDays).toBe(24); // 12 * 2 days — same whole-unit design as the default, just a different monthly unit
+  });
+});
+
+describe("eligibilityMonths can be shortened or lengthened (Settings)", () => {
+  it("3 months instead of 6: eligible sooner", () => {
+    expect(eligibilityDate("2026-01-15", 3)).toBe("2026-04-15");
+    expect(firstAccrualDay("2026-01-15", 3)).toBe("2026-05-01");
+    expect(annualLeaveBalance({ hireDate: "2026-01-15", leaves: [], asOf: "2026-04-15", eligibilityMonths: 3 }).eligible).toBe(true);
+  });
+  it("12 months instead of 6: not yet eligible at the old 6-month mark", () => {
+    expect(annualLeaveBalance({ hireDate: "2026-01-15", leaves: [], asOf: "2026-07-15", eligibilityMonths: 12 }).eligible).toBe(false);
+  });
+  it("defaults still give the original 6-month date when the argument is omitted", () => {
+    expect(eligibilityDate("2026-01-15")).toBe(eligibilityDate("2026-01-15", 6));
+  });
+});
+
+describe("annualNoticeHours can be changed (Settings)", () => {
+  const base = { hireDate: "2020-01-01", leaves: [], absentDays: [] as string[] };
+  it("a shorter notice (12h) accepts a request the default 48h would refuse", () => {
+    const now = new Date(2026, 9, 13, 12, 0, 0); // Tue 13 Oct, noon
+    expect(checkAnnualLeaveRequest({ ...base, from: "2026-10-14", to: "2026-10-14", now })).toMatchObject({ ok: false, reason: "notice" }); // 12h < 48h
+    expect(checkAnnualLeaveRequest({ ...base, from: "2026-10-14", to: "2026-10-14", now, annualNoticeHours: 12 })).toMatchObject({ ok: true });
+  });
+  it("a longer notice (72h) refuses a request the default 48h would accept", () => {
+    const now = new Date(2026, 9, 13, 12, 0, 0);
+    expect(checkAnnualLeaveRequest({ ...base, from: "2026-10-16", to: "2026-10-16", now })).toMatchObject({ ok: true }); // 60h
+    expect(checkAnnualLeaveRequest({ ...base, from: "2026-10-16", to: "2026-10-16", now, annualNoticeHours: 72 })).toMatchObject({ ok: false, reason: "notice" });
+  });
+});
+
+describe("the casual-leave yearly cap (Settings switch, off by default)", () => {
+  const casual = (from: string, to: string, status: BalanceLeave["status"] = "approved"): BalanceLeave => ({ type: "casual", status, from, to });
+
+  it("off: any number of casual days is accepted, even far past a would-be cap", () => {
+    const leaves = [casual("2026-01-05", "2026-01-05"), casual("2026-02-05", "2026-02-05"), casual("2026-03-05", "2026-03-05")];
+    const check = checkCasualLeaveCap({ leaves, from: "2026-04-05", to: "2026-04-05", capEnabled: false, casualDaysPerYear: 2 });
+    expect(check).toMatchObject({ ok: true, days: 1 });
+  });
+
+  it("on: a request within the cap is accepted", () => {
+    const leaves = [casual("2026-01-05", "2026-01-05")];
+    expect(checkCasualLeaveCap({ leaves, from: "2026-02-05", to: "2026-02-05", capEnabled: true, casualDaysPerYear: 6 })).toMatchObject({ ok: true, days: 1, takenDays: 1 });
+  });
+
+  it("on: a request that would push the year's total over the cap is refused", () => {
+    const leaves = [casual("2026-01-05", "2026-01-06"), casual("2026-02-05", "2026-02-05"), casual("2026-03-05", "2026-03-05")]; // 4 days already
+    const check = checkCasualLeaveCap({ leaves, from: "2026-04-05", to: "2026-04-06", capEnabled: true, casualDaysPerYear: 6 }); // +2 would be 6, fine
+    expect(check).toMatchObject({ ok: true, days: 2, takenDays: 4 });
+    const over = checkCasualLeaveCap({ leaves, from: "2026-04-05", to: "2026-04-07", capEnabled: true, casualDaysPerYear: 6 }); // +3 would be 7, over
+    expect(over).toMatchObject({ ok: false, days: 3, takenDays: 4, capDays: 6 });
+  });
+
+  it("a rejected casual leave doesn't count against the cap; a different year's casual leave doesn't either", () => {
+    const leaves = [casual("2026-01-05", "2026-01-10", "rejected"), casual("2025-06-01", "2025-06-01")];
+    expect(checkCasualLeaveCap({ leaves, from: "2026-02-05", to: "2026-02-05", capEnabled: true, casualDaysPerYear: 1 })).toMatchObject({ ok: true, takenDays: 0 });
+  });
+
+  it("only casual leave counts toward the cap, not annual or sick", () => {
+    const leaves: BalanceLeave[] = [
+      { type: "annual", status: "approved", from: "2026-01-05", to: "2026-01-05" },
+      { type: "sick", status: "approved", from: "2026-01-06", to: "2026-01-06" },
+    ];
+    expect(checkCasualLeaveCap({ leaves, from: "2026-02-05", to: "2026-02-05", capEnabled: true, casualDaysPerYear: 1 })).toMatchObject({ ok: true, takenDays: 0 });
   });
 });
