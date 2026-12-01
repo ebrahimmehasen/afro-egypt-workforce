@@ -12,10 +12,11 @@ import { APPLICATION_STORAGE_ROOT } from "@/lib/recruitment/files";
  * physical path is built from the database row (a random key), never from the request, and the file is always sent as a
  * download with a fixed, allow-listed type so a browser never renders or runs it.
  *
- * ?view=1 asks for the in-system viewer instead of a download. It is only ever honored for the allow-listed PDF
- * and image types (see isPreviewableMime) — a Word file, or anything else, still 400s rather than silently
- * falling back to a download, so a crafted URL can't get something the UI never offers inline. Without it (or
- * for any other value), behaviour is byte-for-byte the same download as before this existed.
+ * ?view=1 asks for the in-system viewer instead of a download. It is only ever honored for the allow-listed
+ * image types (see isPreviewableMime — PDF was tried and dropped, see its comment there) — a PDF, a Word file,
+ * or anything else, still 400s rather than silently falling back to a download, so a crafted URL can't get
+ * something the UI never offers inline. Without it (or for any other value), behaviour is byte-for-byte the
+ * same download as before this existed.
  */
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string; docId: string }> }) {
   const user = await getSession();
@@ -40,10 +41,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         "Content-Type": kind.mime,
         "Content-Disposition": `${wantsInline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(doc.fileName)}`,
         "X-Content-Type-Options": "nosniff",
-        // view mode only: the viewer frames this response from our own page, in a sandboxed iframe with no
-        // allow-scripts/allow-same-origin (see ApplicationDocumentViewer) — frame-ancestors 'self' lets exactly
-        // that framing happen and nothing else. The download response keeps its original header, unchanged.
-        "Content-Security-Policy": wantsInline ? "default-src 'none'; sandbox; frame-ancestors 'self'" : "default-src 'none'; sandbox",
+        // unchanged in both modes: the viewer only ever loads this inline as an <img>, never as a frame, so
+        // there is nothing to relax here — see isPreviewableMime for why PDF (which would have needed framing)
+        // isn't offered inline at all.
+        "Content-Security-Policy": "default-src 'none'; sandbox",
         "Cache-Control": "private, no-store",
       },
     });

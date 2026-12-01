@@ -12,9 +12,20 @@ export const APPLICATION_FILE_TYPES = [
 ] as const;
 export const APPLICATION_ACCEPT_ATTR = ".pdf,.doc,.docx,.jpg,.jpeg,.png";
 
-/** Of the allow-listed types above, the ones the in-system viewer can actually render (a PDF in a sandboxed
- * iframe, an image in an <img> tag). Word files are allow-listed for upload/download but never previewed inline. */
-export const PREVIEWABLE_DOCUMENT_MIMES = ["application/pdf", "image/jpeg", "image/png"] as const;
+/**
+ * Of the allow-listed types above, the ones the in-system viewer can actually render: an image in an <img> tag.
+ *
+ * PDF is deliberately NOT here. It was tried in a sandboxed iframe (sandbox="", no allow-scripts, no
+ * allow-same-origin) and measured against two real browsers: Chrome via the Claude-in-Chrome extension, and
+ * the agent's own built-in browser pane. In both, the PDF failed to render inside the sandboxed frame — and
+ * loosening the sandbox didn't fix it either: even sandbox="allow-scripts allow-same-origin" (the most
+ * permissive combination, already more than this app should ever grant a stranger's uploaded file) still
+ * failed in both browsers. Whatever blocks it — the browser's own handling of a sandboxed frame given
+ * Content-Disposition: inline, or a content-blocking extension some real users run — the practical result is
+ * the same: a confusing blank box with no error shown, for no security benefit once already loosened that far.
+ * PDF stays a download, exactly as before this feature existed.
+ */
+export const PREVIEWABLE_DOCUMENT_MIMES = ["image/jpeg", "image/png"] as const;
 
 /** Whether the viewer may show this mime inline instead of only offering a download. Checked again on the
  * server (the route) before it ever sends inline bytes — this is only for the button/dialog in the UI. */

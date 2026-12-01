@@ -388,23 +388,27 @@ describe.skipIf(!hasDb)("the certificate download", () => {
     }
   });
 
-  it("?view=1 on a PDF: inline, and a relaxed (same-origin only) frame header", async () => {
-    session = admin();
-    const res = await get(appId, docId, true);
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toBe("application/pdf");
-    expect(res.headers.get("content-disposition")).toMatch(/^inline;/);
-    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
-    expect(Buffer.from(await res.arrayBuffer())).toEqual(Buffer.from(pdf()));
-  });
-
-  it("?view=1 on an image: inline too", async () => {
+  it("?view=1 on an image: inline, and the CSP is unchanged from the download response (no framing is ever involved)", async () => {
     session = admin();
     const res = await get(appId, imageDocId, true);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/jpeg");
     expect(res.headers.get("content-disposition")).toMatch(/^inline;/);
+    expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
     expect(Buffer.from(await res.arrayBuffer())).toEqual(Buffer.from(jpg()));
+  });
+
+  it("?view=1 on a PDF: refused, never silently downloaded (PDF has no inline preview — see isPreviewableMime)", async () => {
+    session = admin();
+    const res = await get(appId, docId, true);
+    expect(res.status).toBe(400);
+  });
+
+  it("the PDF still downloads normally without ?view=1", async () => {
+    session = admin();
+    const res = await get(appId, docId, false);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toMatch(/^attachment;/);
   });
 
   it("?view=1 on a Word file (allow-listed for download, not for inline): refused, never silently downloaded", async () => {
