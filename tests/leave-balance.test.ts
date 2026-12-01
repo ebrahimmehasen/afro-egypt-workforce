@@ -3,7 +3,9 @@ import {
   DEFAULT_ANNUAL_DAYS_PER_YEAR,
   DEFAULT_CASUAL_DAYS_PER_YEAR,
   MONTHLY_ACCRUAL_UNITS,
+  UNITS_PER_DAY,
   accruedUnits,
+  annualAccrualUnitsFor,
   annualLeaveBalance,
   chargedLeaveDays,
   checkAnnualLeaveRequest,
@@ -11,7 +13,6 @@ import {
   eligibilityDate,
   firstAccrualDay,
   leaveCharges,
-  monthlyAccrualUnitsFor,
   requestDays,
   type BalanceLeave,
   type DayKindOf,
@@ -280,38 +281,82 @@ describe("the board defaults match today's hardcoded values", () => {
   });
 });
 
-describe("monthlyAccrualUnitsFor: deriving the monthly accrual from annualDaysPerYear", () => {
-  it("the default 21 gives exactly 7 units a month and 84 (21*4) a year, matching MONTHLY_ACCRUAL_UNITS", () => {
-    expect(monthlyAccrualUnitsFor(21)).toBe(MONTHLY_ACCRUAL_UNITS);
-    expect(monthlyAccrualUnitsFor(21)).toBe(7);
-    expect(monthlyAccrualUnitsFor(21) * 12).toBe(84);
+describe("annualAccrualUnitsFor: the whole year's entitlement, exact (no rounding at this step)", () => {
+  it("21 days a year is 84 units, matching MONTHLY_ACCRUAL_UNITS * 12", () => {
+    expect(annualAccrualUnitsFor(21)).toBe(84);
+    expect(annualAccrualUnitsFor(21)).toBe(MONTHLY_ACCRUAL_UNITS * 12);
   });
-  it("24 divides evenly too: 2 days (8 units) a month, 96 units (24 days) a year", () => {
-    expect(monthlyAccrualUnitsFor(24)).toBe(8);
-    expect(monthlyAccrualUnitsFor(24) * 12).toBe(96);
-  });
-  it("a value that doesn't divide evenly by 3 is rounded to the nearest whole quarter-day unit", () => {
-    // 22 * 4 / 12 = 7.33.. -> 7; 23 * 4 / 12 = 7.66.. -> 8 (documented remainder handling, see monthlyAccrualUnitsFor)
-    expect(monthlyAccrualUnitsFor(22)).toBe(7);
-    expect(monthlyAccrualUnitsFor(23)).toBe(8);
+  it("is exact for every whole number of days — the multiplication never has a remainder", () => {
+    expect(annualAccrualUnitsFor(22)).toBe(88);
+    expect(annualAccrualUnitsFor(23)).toBe(92);
+    expect(annualAccrualUnitsFor(24)).toBe(96);
   });
 });
 
-describe("accruedUnits and the balance with a changed annualDaysPerYear (24 days a year)", () => {
-  const units24 = monthlyAccrualUnitsFor(24); // 8 units = 2 days a month
-  const hire = "2026-01-15"; // first accrual 2026-08-01 (default 6-month eligibility)
+/** Every month's cumulative accruedUnits (hire well before the year, so a full 12-month year is counted),
+ * and the delta each month adds — the actual remainder-handling this fix is about. */
+function monthByMonth(annualUnits: number): { cumulative: number[]; deltas: number[] } {
+  const cumulative = Array.from({ length: 12 }, (_, i) => accruedUnits("2024-01-01", `2026-${String(i + 1).padStart(2, "0")}-15`, annualUnits));
+  const deltas = cumulative.map((c, i) => c - (i === 0 ? 0 : cumulative[i - 1]));
+  return { cumulative, deltas };
+}
 
-  it("24 days a year gives 2 days a month instead of 1.75", () => {
-    expect(units24).toBe(8);
-    expect(accruedUnits(hire, "2026-10-15", units24)).toBe(3 * 8); // Aug, Sep, Oct = 3 months since first accrual
+describe("accruedUnits: cumulative floor division spends the remainder a month at a time", () => {
+  it("the default 21 days (84 units) divides evenly: every month is exactly 7, identical to today", () => {
+    const { cumulative, deltas } = monthByMonth(annualAccrualUnitsFor(21));
+    expect(deltas).toEqual(Array(12).fill(MONTHLY_ACCRUAL_UNITS));
+    expect(cumulative.at(-1)).toBe(84);
+    // and matches accruedUnits with no third argument at all (the real default)
+    for (let m = 1; m <= 12; m++) expect(accruedUnits("2024-01-01", `2026-${String(m).padStart(2, "0")}-15`)).toBe(m * 7);
   });
-  it("flows through annualLeaveBalance: twelve full months in the year come to exactly 24 days, no fraction error", () => {
+
+  it("24 days (96 units) also divides evenly: every month is exactly 8", () => {
+    const { deltas, cumulative } = monthByMonth(annualAccrualUnitsFor(24));
+    expect(deltas).toEqual(Array(12).fill(8));
+    expect(cumulative.at(-1)).toBe(96);
+  });
+
+  it("22 days (88 units) does not divide evenly: the remainder lands as +1 in three later months, December is exactly 88 — not 84", () => {
+    const { deltas, cumulative } = monthByMonth(annualAccrualUnitsFor(22));
+    expect(deltas).toEqual([7, 7, 8, 7, 7, 8, 7, 7, 8, 7, 7, 8]);
+    expect(deltas.reduce((a, b) => a + b, 0)).toBe(88);
+    expect(cumulative.at(-1)).toBe(88); // the defect this fixes: used to be floor(88/12)*12 = 84
+    expect(cumulative.at(-1)).toBe(22 * UNITS_PER_DAY);
+  });
+
+  it("23 days (92 units) does not divide evenly either: December is exactly 92", () => {
+    const { deltas, cumulative } = monthByMonth(annualAccrualUnitsFor(23));
+    expect(deltas).toEqual([7, 8, 8, 7, 8, 8, 7, 8, 8, 7, 8, 8]);
+    expect(deltas.reduce((a, b) => a + b, 0)).toBe(92);
+    expect(cumulative.at(-1)).toBe(92);
+    expect(cumulative.at(-1)).toBe(23 * UNITS_PER_DAY);
+  });
+
+  it("an employee who becomes eligible mid-year still only accrues from their first accrual month, with the changed unit", () => {
+    const annualUnits = annualAccrualUnitsFor(22);
+    // hired 2026-03-10 -> first accrual 2026-10-01 (6-month eligibility): by 15 Dec, 3 months have accrued
+    // (Oct, Nov, Dec) regardless of which calendar months they are — floor(88 * 3 / 12) = 22
+    expect(accruedUnits("2026-03-10", "2026-12-15", annualUnits)).toBe(22);
+    expect(accruedUnits("2026-03-10", "2026-09-30", annualUnits)).toBe(0);
+  });
+});
+
+describe("accruedUnits and the balance with a changed annualDaysPerYear (22 days a year, the defect case)", () => {
+  const annualUnits = annualAccrualUnitsFor(22); // 88 units
+
+  it("flows through annualLeaveBalance: twelve full months in the year come to exactly 22 days (88 units), not 21", () => {
     // hired well before 2026, so the year of asOf (2026) resets and counts a full 12 months, same as the
-    // existing "twelve consecutive months... 84 units" test above, just with the changed monthly unit
-    const b = annualLeaveBalance({ hireDate: "2024-01-01", leaves: [], asOf: "2026-12-31", monthlyAccrualUnits: units24 });
-    expect(b.accruedUnits).toBe(12 * 8);
-    expect(b.accruedUnits).toBe(96);
-    expect(b.accruedDays).toBe(24); // 12 * 2 days — same whole-unit design as the default, just a different monthly unit
+    // existing "twelve consecutive months... 84 units" test above, just with the changed annual total
+    const b = annualLeaveBalance({ hireDate: "2024-01-01", leaves: [], asOf: "2026-12-31", annualUnits });
+    expect(b.accruedUnits).toBe(88);
+    expect(b.accruedDays).toBe(22);
+  });
+
+  it("flows through leaveCharges/checkAnnualLeaveRequest too (the balance a request is checked against)", () => {
+    // "today" (from `now`) is in December, so the full 12-month year has accrued: floor(88 * 12 / 12) = 88
+    const now = new Date(2026, 11, 1, 12, 0, 0);
+    const check = checkAnnualLeaveRequest({ hireDate: "2024-01-01", leaves: [], from: "2026-12-31", to: "2026-12-31", now, annualUnits });
+    expect(check.balance.accruedUnits).toBe(88);
   });
 });
 

@@ -28,17 +28,12 @@ export const DEFAULT_ANNUAL_DAYS_PER_YEAR = 21;
 export const DEFAULT_CASUAL_DAYS_PER_YEAR = 6;
 
 /**
- * The monthly accrual, in quarter-day units, for a yearly entitlement of `annualDaysPerYear` days. Whole-number
- * arithmetic throughout (annualDaysPerYear and UNITS_PER_DAY are both integers, so the multiplication never
- * drifts); only the final division by 12 can leave a remainder. When it does, the unit is rounded to the nearest
- * whole quarter-day: twelve months then add up to within half a unit of the exact yearly total instead of exactly
- * matching it (the design keeps every month a whole number of units — see the file header — so an annualDaysPerYear
- * that isn't a multiple of 3 can never divide evenly by 12 in quarter-days, and this is the deliberate way that
- * remainder is spent, rather than carrying a fraction of a unit into later months). With the default 21 this is
- * exactly 7 units a month and exactly 84 (21 * 4) a year, matching today's hardcoded MONTHLY_ACCRUAL_UNITS.
+ * The whole year's entitlement, in quarter-day units, for `annualDaysPerYear` days. Exact: both operands are
+ * integers, so this multiplication never has a remainder (unlike dividing by 12 — see accruedUnits below, which
+ * is where a non-multiple-of-3 annualDaysPerYear actually needs rounding).
  */
-export function monthlyAccrualUnitsFor(annualDaysPerYear: number): number {
-  return Math.round((annualDaysPerYear * UNITS_PER_DAY) / 12);
+export function annualAccrualUnitsFor(annualDaysPerYear: number): number {
+  return annualDaysPerYear * UNITS_PER_DAY;
 }
 
 /** What kind of day a date is: the same three kinds the pay rules use. */
@@ -101,13 +96,19 @@ export function firstAccrualDay(hireDate: string, eligibilityMonths: number = EL
 /**
  * Quarter-days accrued in the calendar year of `asOf`, up to and including `asOf`. Accrual lands on the 1st of
  * each month from the first accrual day on, and starts over every January: the year being counted begins at its
- * own January or at the first accrual day, whichever is later. `monthlyAccrualUnits` and `eligibilityMonths`
- * default to today's hardcoded values (Settings → leave accrual overrides them).
+ * own January or at the first accrual day, whichever is later.
+ *
+ * `annualUnits` is the WHOLE YEAR's entitlement (annualDaysPerYear * UNITS_PER_DAY — see annualAccrualUnitsFor),
+ * not a flat monthly rate: the month's cumulative total is `floor(annualUnits * monthsAccrued / 12)`, so any
+ * remainder from a non-multiple-of-3 annualDaysPerYear is picked up a month at a time as the year goes on,
+ * and December (monthsAccrued = 12) always lands on exactly `annualUnits` — never a day short or over. With
+ * the default annualUnits = 84 (21 days) this divides evenly every month, so every month is exactly 7 units,
+ * identical to the old hardcoded MONTHLY_ACCRUAL_UNITS behavior.
  */
 export function accruedUnits(
   hireDate: string,
   asOf: string,
-  monthlyAccrualUnits: number = MONTHLY_ACCRUAL_UNITS,
+  annualUnits: number = MONTHLY_ACCRUAL_UNITS * 12,
   eligibilityMonths: number = ELIGIBILITY_MONTHS,
 ): number {
   const { y: year, m: month } = parts(asOf);
@@ -115,7 +116,8 @@ export function accruedUnits(
   if (fy > year) return 0;
   const startMonth = fy < year ? 1 : fm;
   if (startMonth > month) return 0;
-  return (month - startMonth + 1) * monthlyAccrualUnits;
+  const monthsAccrued = month - startMonth + 1;
+  return Math.floor((annualUnits * monthsAccrued) / 12);
 }
 
 /**
@@ -161,7 +163,7 @@ export function leaveCharges(input: {
   /** Whole days earned by a rotating weekly off, usable from the start (see earnedOffDays). */
   earnedOffDays?: number;
   /** Settings → leave accrual; default to today's hardcoded values. */
-  monthlyAccrualUnits?: number;
+  annualUnits?: number;
   eligibilityMonths?: number;
 }): Map<string, DayCharge> {
   const kindOf = input.kindOf ?? everyDayWorks;
@@ -182,7 +184,7 @@ export function leaveCharges(input: {
   let consumed = 0;
   for (const day of [...charged.keys()].sort()) {
     const covered =
-      accruedUnits(input.hireDate, day, input.monthlyAccrualUnits, input.eligibilityMonths) + (input.earnedOffDays ?? 0) * UNITS_PER_DAY - consumed >=
+      accruedUnits(input.hireDate, day, input.annualUnits, input.eligibilityMonths) + (input.earnedOffDays ?? 0) * UNITS_PER_DAY - consumed >=
       UNITS_PER_DAY;
     if (covered) consumed += UNITS_PER_DAY;
     out.set(day, { coveredByBalance: covered, sandwiched: charged.get(day)!.sandwiched });
@@ -272,13 +274,13 @@ export function annualLeaveBalance(input: {
   /** Whole days earned by a rotating-weekly-off employee (see earnedOffDays); added to what has accrued. */
   earnedOffDays?: number;
   /** Settings → leave accrual; default to today's hardcoded values. */
-  monthlyAccrualUnits?: number;
+  annualUnits?: number;
   eligibilityMonths?: number;
 }): LeaveBalance {
   const { hireDate, leaves, asOf } = input;
   const kindOf = input.kindOf ?? everyDayWorks;
   const year = parts(asOf).y;
-  const accrued = accruedUnits(hireDate, asOf, input.monthlyAccrualUnits, input.eligibilityMonths) + (input.earnedOffDays ?? 0) * UNITS_PER_DAY;
+  const accrued = accruedUnits(hireDate, asOf, input.annualUnits, input.eligibilityMonths) + (input.earnedOffDays ?? 0) * UNITS_PER_DAY;
 
   const settled = leaveCharges({
     hireDate,
@@ -288,7 +290,7 @@ export function annualLeaveBalance(input: {
     upTo: asOf,
     kindOf,
     earnedOffDays: input.earnedOffDays,
-    monthlyAccrualUnits: input.monthlyAccrualUnits,
+    annualUnits: input.annualUnits,
     eligibilityMonths: input.eligibilityMonths,
   });
   let covered = 0;
@@ -361,7 +363,7 @@ export function checkAnnualLeaveRequest(input: {
   kindOf?: DayKindOf;
   earnedOffDays?: number;
   /** Settings → leave accrual; default to today's hardcoded values. */
-  monthlyAccrualUnits?: number;
+  annualUnits?: number;
   eligibilityMonths?: number;
   annualNoticeHours?: number;
 }): AnnualLeaveCheck {
@@ -375,7 +377,7 @@ export function checkAnnualLeaveRequest(input: {
     asOf: today,
     kindOf,
     earnedOffDays: input.earnedOffDays,
-    monthlyAccrualUnits: input.monthlyAccrualUnits,
+    annualUnits: input.annualUnits,
     eligibilityMonths: input.eligibilityMonths,
   });
   const days = input.days ?? requestDays(from, to, kindOf);

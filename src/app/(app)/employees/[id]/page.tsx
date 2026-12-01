@@ -110,7 +110,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
     asOf: todayStr,
     kindOf: dayKindOf,
     earnedOffDays: rule.earnedOffDays,
-    monthlyAccrualUnits: accrual.monthlyAccrualUnits,
+    annualUnits: accrual.annualUnits,
     eligibilityMonths: accrual.eligibilityMonths,
   });
   const chargesByYear = new Map<number, Map<string, DayCharge>>();
@@ -127,7 +127,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
           upTo: todayStr,
           kindOf: dayKindOf,
           earnedOffDays: rule.earnedOffDays,
-          monthlyAccrualUnits: accrual.monthlyAccrualUnits,
+          annualUnits: accrual.annualUnits,
           eligibilityMonths: accrual.eligibilityMonths,
         }),
       );

@@ -195,7 +195,7 @@ export function buildDepartmentReport(input: {
   workRequests: WorkRequestSource[];
   locale: "ar" | "en";
   /** Settings → leave accrual; defaults to today's hardcoded values when not given. */
-  accrual?: Pick<LeaveAccrualSettings, "monthlyAccrualUnits" | "eligibilityMonths">;
+  accrual?: Pick<LeaveAccrualSettings, "annualUnits" | "eligibilityMonths">;
 }): DepartmentReport | null {
   const { db, ctx, range, today, sections } = input;
   const dept = db.departments.find((d) => d.id === input.departmentId);
@@ -318,7 +318,7 @@ export function buildDepartmentReport(input: {
       absentDays: trackedAbsentDays(db.dailyAttendance.filter((a) => a.employeeId === e.id)),
       asOf: today,
       kindOf: kindOfDay,
-      monthlyAccrualUnits: input.accrual?.monthlyAccrualUnits,
+      annualUnits: input.accrual?.annualUnits,
       eligibilityMonths: input.accrual?.eligibilityMonths,
     });
     return { employeeNumber: e.employeeNumber, name: e.name, balanceDays: b.balanceDays, availableDays: b.availableDays };

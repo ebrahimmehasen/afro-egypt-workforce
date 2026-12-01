@@ -169,7 +169,7 @@ export async function createLeave(_prev: ActionState, formData: FormData): Promi
       now,
       kindOf,
       earnedOffDays: rule.earnedOffDays,
-      monthlyAccrualUnits: accrual.monthlyAccrualUnits,
+      annualUnits: accrual.annualUnits,
       eligibilityMonths: accrual.eligibilityMonths,
       annualNoticeHours: accrual.annualNoticeHours,
     });

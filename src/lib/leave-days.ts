@@ -8,7 +8,7 @@ import {
   DEFAULT_CASUAL_DAYS_PER_YEAR,
   ELIGIBILITY_MONTHS,
   NOTICE_HOURS,
-  monthlyAccrualUnitsFor,
+  annualAccrualUnitsFor,
   rotatingOffCredit,
   type BalanceLeave,
   type DayKindOf,
@@ -49,8 +49,9 @@ export interface LeaveAccrualSettings {
   annualNoticeHours: number;
   casualDaysPerYear: number;
   casualCapEnabled: boolean;
-  /** derived from annualDaysPerYear, see monthlyAccrualUnitsFor */
-  monthlyAccrualUnits: number;
+  /** The whole year's entitlement in quarter-day units, derived from annualDaysPerYear (exact — see annualAccrualUnitsFor).
+   * accruedUnits() spends this cumulatively month by month, so December always lands on exactly this total. */
+  annualUnits: number;
 }
 
 /** Reads the leave-accrual settings (Settings → leave accrual), falling back to today's hardcoded values when no row exists yet. */
@@ -63,7 +64,7 @@ export async function loadLeaveAccrualSettings(): Promise<LeaveAccrualSettings> 
     annualNoticeHours: payroll?.annualNoticeHours ?? NOTICE_HOURS,
     casualDaysPerYear: payroll?.casualDaysPerYear ?? DEFAULT_CASUAL_DAYS_PER_YEAR,
     casualCapEnabled: payroll?.casualCapEnabled ?? false,
-    monthlyAccrualUnits: monthlyAccrualUnitsFor(annualDaysPerYear),
+    annualUnits: annualAccrualUnitsFor(annualDaysPerYear),
   };
 }
 

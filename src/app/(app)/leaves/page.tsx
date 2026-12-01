@@ -40,7 +40,7 @@ export default async function LeavesPage() {
       asOf: day,
       kindOf: rule.kindOf,
       earnedOffDays: rule.earnedOffDays,
-      monthlyAccrualUnits: accrual.monthlyAccrualUnits,
+      annualUnits: accrual.annualUnits,
       eligibilityMonths: accrual.eligibilityMonths,
     });
   }
