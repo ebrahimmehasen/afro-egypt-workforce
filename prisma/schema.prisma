@@ -1238,6 +1238,15 @@ model SmsMessage {
   @@index([createdAt])
 }
 
+/// Settings for cleaning the notification history. A singleton row; the switch is off by default, so nothing is ever
+/// deleted until an admin turns it on, and even then only after a preview of the real count and a sample.
+model NotificationSettings {
+  id                String  @id @default("singleton")
+  bulkDeleteEnabled Boolean @default(false)
+  /// How many days of history to keep. Older rows are the only ones a cleanup may touch.
+  retentionDays     Int     @default(30)
+}
+
 /// What the bell and the notifications page show for one account. Rows are written from the live feed (src/lib/notifications.ts)
 /// the first time an item shows up for that account (`key` is the feed item's id), so the history stays after the source changes.
 /// Tapping one stamps `actionedAt`: it turns dark, leaves the bell 24 hours later, and stays on the full page.

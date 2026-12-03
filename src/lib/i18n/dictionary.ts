@@ -144,6 +144,22 @@ export interface Dictionary {
   };
   notifications: {
     title: string;
+    cleanupTitle: string;
+    cleanupHint: string;
+    cleanupEnabled: string;
+    cleanupEnabledHint: string;
+    cleanupRetention: string;
+    cleanupRetentionHint: string;
+    cleanupPreview: string;
+    cleanupCount: string;
+    cleanupSample: string;
+    cleanupConfirm: string;
+    cleanupDelete: string;
+    cleanupSaved: string;
+    cleanupOff: string;
+    cleanupNotConfirmed: string;
+    cleanupDeleted: string;
+    cleanupNothing: string;
     empty: string;
     leavePending: string;
     overtimePending: string;

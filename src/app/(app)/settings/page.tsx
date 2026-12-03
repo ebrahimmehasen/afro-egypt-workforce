@@ -21,6 +21,8 @@ import { CardHeader, CardTitle } from "@/components/ui/card";
 import { loadScheduleRows } from "@/lib/work-schedules";
 import { dayStr } from "@/lib/serialize";
 import { ApprovalSmsSection } from "@/components/settings/approval-sms";
+import { NotificationCleanupSection } from "@/components/settings/notification-cleanup";
+import { loadNotificationCleanupSettings } from "@/lib/notification-cleanup";
 import { APPROVAL_SMS_EVENTS, DEFAULT_APPROVAL_SMS } from "@/lib/sms/approval";
 import { canManageEmployeeFiles } from "@/lib/permissions";
 import { today } from "@/lib/today";
@@ -33,6 +35,7 @@ export default async function SettingsPage() {
   const db = await getDb();
   const t = await getT();
   const recruitmentSettings = await loadRecruitmentSettings();
+  const notificationCleanup = await loadNotificationCleanupSettings();
   const smsTemplates = await prisma.approvalSmsTemplate.findMany();
   const [holidays, payTypes, schedules] = await Promise.all([
     prisma.holiday.findMany({ orderBy: { from: "desc" } }),
@@ -107,6 +110,7 @@ export default async function SettingsPage() {
         sickAlwaysPermitted={db.payrollSettings.sickAlwaysPermitted ?? true}
         excusedNotFromBalance={db.payrollSettings.excusedNotFromBalance ?? true}
       />
+      <NotificationCleanupSection settings={notificationCleanup} canManage={user.role === "admin"} />
       <ApprovalSmsSection
         canManage={canManageEmployeeFiles(user)}
         rows={APPROVAL_SMS_EVENTS.map((k) => {
