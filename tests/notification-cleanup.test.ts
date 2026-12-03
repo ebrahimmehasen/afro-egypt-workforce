@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_DELETE_THROUGH,
   DEFAULT_RETENTION_DAYS,
   MAX_RETENTION_DAYS,
   MIN_RETENTION_DAYS,
   clampRetentionDays,
+  cleanupCutoff,
   cleanupGuard,
   cutoffFor,
 } from "@/lib/notification-cleanup-rules";
@@ -55,5 +57,35 @@ describe("cleanupGuard", () => {
 
   it("allows the run only with the switch on and a confirmation", () => {
     expect(cleanupGuard({ enabled: true, confirmed: true })).toEqual({ ok: true });
+  });
+});
+
+describe("cleanupCutoff", () => {
+  it("includes the given day and stops at local midnight of the next one", () => {
+    const cutoff = cleanupCutoff({ retentionDays: 30, deleteThrough: "2026-11-29" });
+    expect(cutoff.getFullYear()).toBe(2026);
+    expect(cutoff.getMonth()).toBe(10);
+    expect(cutoff.getDate()).toBe(30);
+    expect(cutoff.getHours()).toBe(0);
+  });
+
+  it("crosses a month end correctly", () => {
+    const cutoff = cleanupCutoff({ retentionDays: 30, deleteThrough: "2026-11-30" });
+    expect(cutoff.getMonth()).toBe(11);
+    expect(cutoff.getDate()).toBe(1);
+  });
+
+  it("falls back to the retention window when no day is set", () => {
+    const now = new Date("2026-12-03T10:00:00.000Z");
+    expect(cleanupCutoff({ retentionDays: 30, deleteThrough: null }, now).toISOString()).toBe(cutoffFor(30, now).toISOString());
+  });
+
+  it("ignores a day that is not a real date", () => {
+    const now = new Date("2026-12-03T10:00:00.000Z");
+    expect(cleanupCutoff({ retentionDays: 30, deleteThrough: "29/11/2026" }, now).toISOString()).toBe(cutoffFor(30, now).toISOString());
+  });
+
+  it("ships the board's cutoff by default", () => {
+    expect(DEFAULT_DELETE_THROUGH).toBe("2026-11-29");
   });
 });

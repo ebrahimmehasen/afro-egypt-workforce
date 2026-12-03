@@ -4,6 +4,7 @@
 
 import { prisma } from "@/lib/prisma";
 import {
+  cleanupCutoff,
   clampRetentionDays,
   cutoffFor,
   DEFAULT_NOTIFICATION_SETTINGS,
@@ -20,12 +21,13 @@ export async function loadNotificationCleanupSettings(): Promise<NotificationCle
   return {
     bulkDeleteEnabled: row?.bulkDeleteEnabled ?? DEFAULT_NOTIFICATION_SETTINGS.bulkDeleteEnabled,
     retentionDays: clampRetentionDays(row?.retentionDays ?? DEFAULT_NOTIFICATION_SETTINGS.retentionDays),
+    deleteThrough: row?.deleteThrough ?? DEFAULT_NOTIFICATION_SETTINGS.deleteThrough,
   };
 }
 
 /** What a cleanup would remove right now: the real count and the oldest few rows. Reads only. */
 export async function previewNotificationCleanup(settings: NotificationCleanupSettings): Promise<CleanupPreview> {
-  const cutoff = cutoffFor(settings.retentionDays);
+  const cutoff = cleanupCutoff(settings);
   const where = { eventAt: { lt: cutoff } };
   const [count, rows] = await Promise.all([
     prisma.userNotification.count({ where }),
@@ -36,7 +38,7 @@ export async function previewNotificationCleanup(settings: NotificationCleanupSe
 
 /** Deletes only the notification rows older than the retention window. Returns how many went. */
 export async function deleteOldNotifications(settings: NotificationCleanupSettings): Promise<number> {
-  const cutoff = cutoffFor(settings.retentionDays);
+  const cutoff = cleanupCutoff(settings);
   const res = await prisma.userNotification.deleteMany({ where: { eventAt: { lt: cutoff } } });
   return res.count;
 }

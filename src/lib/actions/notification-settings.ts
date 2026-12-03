@@ -7,11 +7,9 @@ import { recordChange } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import { getT } from "@/lib/i18n";
 import { ActionState } from "@/hooks/use-action-feedback";
+import { validDay } from "@/lib/today";
 import {
-  MAX_RETENTION_DAYS,
-  MIN_RETENTION_DAYS,
   cleanupGuard,
-  clampRetentionDays,
   deleteOldNotifications,
   loadNotificationCleanupSettings,
   previewNotificationCleanup,
@@ -33,7 +31,8 @@ async function adminOnly() {
 
 const settingsSchema = z.object({
   bulkDeleteEnabled: z.preprocess((v) => v === "on" || v === "true", z.boolean()),
-  retentionDays: z.coerce.number().int().min(MIN_RETENTION_DAYS).max(MAX_RETENTION_DAYS),
+  // the last day the cleanup may remove, as a real yyyy-MM-dd day
+  deleteThrough: z.string().refine((v) => validDay(v) !== null, { message: "invalid_day" }),
 });
 
 export async function saveNotificationCleanupSettings(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -41,25 +40,26 @@ export async function saveNotificationCleanupSettings(_prev: ActionState, formDa
   if (error || !user) return { error };
   const parsed = settingsSchema.safeParse({
     bulkDeleteEnabled: formData.get("bulkDeleteEnabled"),
-    retentionDays: formData.get("retentionDays"),
+    deleteThrough: formData.get("deleteThrough"),
   });
-  if (!parsed.success) return { error: t.validation.invalidData, fields: ["retentionDays"] };
+  if (!parsed.success) return { error: t.validation.invalidData, fields: ["deleteThrough"] };
   const bulkDeleteEnabled = parsed.data.bulkDeleteEnabled;
-  const retentionDays = clampRetentionDays(parsed.data.retentionDays);
+  const deleteThrough = validDay(parsed.data.deleteThrough);
+  if (!deleteThrough) return { error: t.validation.invalidData, fields: ["deleteThrough"] };
 
   const before = await prisma.notificationSettings.findUnique({ where: { id: "singleton" } });
   await recordChange(
     {
       module: MODULE,
       action: "Edit notification cleanup settings",
-      oldValue: `${before?.bulkDeleteEnabled ? "on" : "off"}, keep ${before?.retentionDays ?? "-"} days`,
-      newValue: `${bulkDeleteEnabled ? "on" : "off"}, keep ${retentionDays} days`,
+      oldValue: `${before?.bulkDeleteEnabled ? "on" : "off"}, through ${before?.deleteThrough ?? "-"}`,
+      newValue: `${bulkDeleteEnabled ? "on" : "off"}, through ${deleteThrough}`,
     },
     (tx) =>
       tx.notificationSettings.upsert({
         where: { id: "singleton" },
-        update: { bulkDeleteEnabled, retentionDays },
-        create: { id: "singleton", bulkDeleteEnabled, retentionDays },
+        update: { bulkDeleteEnabled, deleteThrough },
+        create: { id: "singleton", bulkDeleteEnabled, deleteThrough },
       }),
   );
   revalidatePath("/settings");
@@ -96,7 +96,7 @@ export async function deleteOldNotificationsAction(_prev: ActionState, formData:
     {
       module: MODULE,
       action: "Delete old notifications",
-      oldValue: `${preview.count} older than ${settings.retentionDays} days`,
+      oldValue: `${preview.count} through ${settings.deleteThrough ?? "-"}`,
       newValue: `${deleted} deleted`,
     },
     async () => null,

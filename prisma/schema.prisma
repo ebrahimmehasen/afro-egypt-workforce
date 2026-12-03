@@ -1245,6 +1245,9 @@ model NotificationSettings {
   bulkDeleteEnabled Boolean @default(false)
   /// How many days of history to keep. Older rows are the only ones a cleanup may touch.
   retentionDays     Int     @default(30)
+  /// The last calendar day (yyyy-MM-dd, server local time) whose notifications the cleanup may remove: the day itself
+  /// is included, the next day is not. Set by the Dec 3 board decision to 29 Nov 2026. Null falls back to retentionDays.
+  deleteThrough     String?
 }
 
 /// What the bell and the notifications page show for one account. Rows are written from the live feed (src/lib/notifications.ts)

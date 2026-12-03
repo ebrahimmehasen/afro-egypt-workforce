@@ -13,7 +13,7 @@ import {
   previewNotificationCleanupAction,
   saveNotificationCleanupSettings,
 } from "@/lib/actions/notification-settings";
-import { MAX_RETENTION_DAYS, MIN_RETENTION_DAYS, type NotificationCleanupSettings } from "@/lib/notification-cleanup-rules";
+import type { NotificationCleanupSettings } from "@/lib/notification-cleanup-rules";
 
 /** Settings: the notification cleanup. The switch is off by default, and even when it is on the delete needs the real
  *  count, a sample and the admin's own confirmation. */
@@ -52,9 +52,11 @@ export function NotificationCleanupSection({ settings, canManage }: { settings: 
             </label>
             <div className="max-w-xs">
               <label className="flex flex-col gap-1 text-sm">
-                {tr("عدد الأيام اللي نحتفظ بيها", "Days of history to keep")}
-                <Input name="retentionDays" type="number" min={MIN_RETENTION_DAYS} max={MAX_RETENTION_DAYS} defaultValue={settings.retentionDays} required />
-                <span className="text-xs text-muted-foreground">{tr("الأقدم من كده هو اللي بيتحسب. الحد الأدنى 7 أيام.", "Anything older than this is what counts. Minimum 7 days.")}</span>
+                {tr("احذف الإشعارات لحد يوم (اليوم ده مشمول)", "Delete notifications through this day (the day is included)")}
+                <Input name="deleteThrough" type="date" defaultValue={settings.deleteThrough ?? ""} required />
+                <span className="text-xs text-muted-foreground">
+                  {tr("أي إشعار قبل اليوم اللي بعده هو اللي بيتحسب. الافتراضي ٢٩ نوفمبر ٢٠٢٦.", "Anything before the next day is what counts. Default: 29 Nov 2026.")}
+                </span>
               </label>
             </div>
           </fieldset>
@@ -66,7 +68,7 @@ export function NotificationCleanupSection({ settings, canManage }: { settings: 
             <form action={preview}><Button type="submit" variant="outline">{tr("معاينة العدد والعينة", "Preview the count and a sample")}</Button></form>
             {found && (
               <div className="flex flex-col gap-2 text-sm" data-testid="cleanup-preview">
-                <p>{tr(`عدد الإشعارات الأقدم من ${settings.retentionDays} يوم: ${found.count}`, `Notifications older than ${settings.retentionDays} days: ${found.count}`)}</p>
+                <p>{tr(`عدد الإشعارات لحد ${settings.deleteThrough ?? ""} (مشمول): ${found.count}`, `Notifications through ${settings.deleteThrough ?? ""} (inclusive): ${found.count}`)}</p>
                 {found.sample.length > 0 && (
                   <div>
                     <p className="text-xs font-semibold">{tr("أقدم عينة (أول 5):", "Oldest few (first 5):")}</p>
