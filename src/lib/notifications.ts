@@ -24,7 +24,7 @@ export interface AppNotification {
 
 export interface NotificationFeed {
   items: AppNotification[];
-  /** Total actionable items waiting on this user (not capped by the list length). */
+  /** Total things waiting on this user (not capped by the list length); a review day shared by both review lists counts once. */
   pendingCount: number;
 }
 
@@ -32,6 +32,16 @@ const PER_KIND = 5;
 const DECISION_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+
+/**
+ * The employee-days waiting across the review lists, each one counted once. The same absent/unpunched day can show up
+ * in both lists; counting it twice is what pushed the bell badge to "+99".
+ */
+export function reviewDayKeys(lists: { employeeId: string; date: string }[][]): Set<string> {
+  const keys = new Set<string>();
+  for (const list of lists) for (const d of list) keys.add(`${d.employeeId}|${d.date}`);
+  return keys;
+}
 
 /**
  * What the bell shows for this user — derived from live data, nothing stored:
@@ -45,6 +55,9 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
   const t = await getT();
   const items: AppNotification[] = [];
   let pendingCount = 0;
+  // The two review lists (forgotten punches, unexplained absences) overlap on the same employee-day. They are counted
+  // once: the badge is the number of things actually waiting, not the same day twice under two headings.
+  const reviewLists: { employeeId: string; date: string }[][] = [];
 
   const deptIds = user.departmentIds ?? [];
   const employeeScope = deptIds.length > 0 ? { employee: { departmentId: { in: deptIds } } } : {};
@@ -73,7 +86,7 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
   // a day a punch was forgotten on waits for a person to look at it (a list only: nothing is charged by guessing)
   if (canSeeMissingPunchReview(user)) {
     const days = await loadMissingPunchReview(user);
-    pendingCount += days.length;
+    reviewLists.push(days.map((d) => ({ employeeId: d.employeeId, date: d.date })));
     const reasonLabel = { missing_punch: t.notifications.punchReviewMissing, odd_punches: t.notifications.punchReviewOdd, permission_unused: t.notifications.punchReviewPermission, permission_no_return: t.notifications.punchReviewNoReturn };
     for (const d of days.slice(0, PER_KIND)) {
       items.push({
@@ -92,7 +105,7 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
   // fingerprint problem?"); it never changes the day, a deduction or anyone's employment — see absence-check.ts
   if (canSeeAbsenceCheck(user)) {
     const days = await loadAbsenceCheckDays(user);
-    pendingCount += days.length;
+    reviewLists.push(days.map((d) => ({ employeeId: d.employeeId, date: d.date })));
     for (const d of days.slice(0, PER_KIND)) {
       items.push({
         id: `absence-check-${d.employeeId}-${d.date}`,
@@ -107,6 +120,8 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
       });
     }
   }
+
+  pendingCount += reviewDayKeys(reviewLists).size;
 
   // an approved timed permission has ended and the employee has not punched back in: informational, a separate group
   // (never counted as pending work, never blocks anything)

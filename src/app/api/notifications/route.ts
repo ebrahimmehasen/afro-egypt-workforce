@@ -1,14 +1,14 @@
 import { getSession } from "@/lib/auth";
 import { getNotifications } from "@/lib/notifications";
-import { autoResolveHandled, bellNotifications, rememberFeed } from "@/lib/notification-store";
-import { prisma } from "@/lib/prisma";
+import { autoResolveHandled, bellNotifications, rememberFeed, unseenFyiCount } from "@/lib/notification-store";
 
 export const dynamic = "force-dynamic";
 
 /**
  * The bell's feed for the signed-in user (session checked here — /api skips the middleware). The live feed is
  * remembered first, so a notification stays after its source changes; the list is the remembered one. The badge is
- * the true count: everything waiting on this user (not capped by the list) plus untouched FYI notifications.
+ * the true count: everything waiting on this user (not capped by the list) plus the untouched FYI notifications of the
+ * last FYI_BADGE_DAYS days — old ones stay on the notifications page but stop counting.
  */
 export async function GET() {
   const user = await getSession();
@@ -19,7 +19,7 @@ export async function GET() {
   await autoResolveHandled(user.id);
   const [items, fyiUntouched] = await Promise.all([
     bellNotifications(user.id),
-    prisma.userNotification.count({ where: { userId: user.id, actionable: false, actionedAt: null } }),
+    unseenFyiCount(user.id),
   ]);
   return Response.json({ items, pendingCount: live.pendingCount, badge: live.pendingCount + fyiUntouched }, { headers: { "Cache-Control": "no-store" } });
 }

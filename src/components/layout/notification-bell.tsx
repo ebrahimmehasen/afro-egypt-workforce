@@ -15,8 +15,8 @@ import { cn } from "@/lib/utils";
 
 type BellFeed = { items: StoredNotification[]; pendingCount: number; badge: number };
 
-/** Largest number the badge prints; beyond it the badge reads "999+" (the real total is on the notifications page). */
-const BADGE_MAX = 999;
+/** Largest number the badge prints; beyond it the badge reads "9999+" (the real total is on the notifications page). */
+const BADGE_MAX = 9999;
 
 const toneDot: Record<AppNotification["tone"], string> = {
   info: "bg-primary",
@@ -73,7 +73,10 @@ export function NotificationBell() {
         <Button variant="ghost" size="icon" className="relative" aria-label={t.notifications.title}>
           <Bell className="h-5 w-5" />
           {badge > 0 && (
-            <span className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground">
+            <span className={cn(
+              "absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary text-[10px] font-semibold leading-none text-primary-foreground",
+              badge > 99 ? "px-1.5" : "px-1",
+            )}>
               {badge > BADGE_MAX ? `${BADGE_MAX}+` : badge}
             </span>
           )}

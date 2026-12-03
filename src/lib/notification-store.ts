@@ -5,6 +5,12 @@ import type { AppNotification } from "@/lib/notifications";
 export const ACTIONED_VISIBLE_MS = 24 * 60 * 60 * 1000;
 /** The bell lists at most this many, newest first; the badge carries the true count. */
 export const BELL_LIMIT = 30;
+/**
+ * How far back an untouched FYI notification still counts in the badge. Older ones stay on the notifications page but
+ * stop counting: a notification nobody opened months ago is not something waiting on anyone, and counting them forever
+ * is what pinned the badge at "+99".
+ */
+export const FYI_BADGE_DAYS = 7;
 
 export interface StoredNotification extends AppNotification {
   /** The user opened it / acted on it: shown dark. */
@@ -72,6 +78,16 @@ export async function bellNotifications(userId: string, now: Date = new Date()):
 /** True count of untouched notifications for the badge (not capped by the list length). */
 export async function unactionedCount(userId: string): Promise<number> {
   return prisma.userNotification.count({ where: { userId, actionedAt: null } });
+}
+
+/** The oldest moment an untouched FYI notification still counts in the badge. */
+export function fyiBadgeCutoff(now: Date = new Date()): Date {
+  return new Date(now.getTime() - FYI_BADGE_DAYS * 24 * 60 * 60 * 1000);
+}
+
+/** The FYI part of the badge: untouched, and recent enough to still be news. */
+export async function unseenFyiCount(userId: string, now: Date = new Date()): Promise<number> {
+  return prisma.userNotification.count({ where: { userId, actionable: false, actionedAt: null, eventAt: { gte: fyiBadgeCutoff(now) } } });
 }
 
 /** Every notification of this account, newest first, one page at a time (the "view all" page). */
