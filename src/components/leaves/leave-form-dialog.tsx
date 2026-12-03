@@ -40,7 +40,8 @@ function SubmitButton() {
 // "mission" is no longer offered here — missions are their own thing now (see /missions). Older approved
 // mission leave rows keep working exactly as before (full-day, no deduction); this just stops new ones.
 // "غياب بعذر" is no longer offered for new requests (Dec 1); records filed earlier keep showing and counting as before
-const LEAVE_TYPES: LeaveType[] = ["annual", "casual", "sick", "unpaid", "permission"];
+// "بدون أجر" is no longer offered for new requests (Dec 2); records filed earlier keep showing and counting as before
+const LEAVE_TYPES: LeaveType[] = ["annual", "casual", "sick", "permission"];
 
 /** An employee's working times and Thursday rule, for telling a temporary permission from leaving early. */
 export type PermissionDayRules = { schedule: ScheduleTimes; rules: Pick<PayTypeRules, "thursdayRuleEnabled" | "thursdayWorkEnd"> };

@@ -156,11 +156,14 @@ describe("any absence takes from the balance first, then from pay", () => {
     expect(later.get("2026-08-03")!.coveredByBalance).toBe(true);
   });
 
-  it("sick, casual, unpaid and annual leave all take from the same balance; a mission doesn't", () => {
-    for (const type of ["sick", "casual", "unpaid", "annual", "excused_absence"]) {
+  it("sick, casual, unpaid and annual leave all take from the same balance; a mission and an excused absence don't", () => {
+    for (const type of ["sick", "casual", "unpaid", "annual"]) {
       const charges = leaveCharges({ hireDate: hire, leaves: [{ type, status: "approved", from: "2026-10-05", to: "2026-10-05" }], absentDays: [], year: 2026, upTo: "2026-10-31", kindOf });
       expect(charges.get("2026-10-05")?.coveredByBalance).toBe(true);
     }
+    // board rule (Dec 2): an excused absence is paid, not taken from the annual balance
+    const excused = leaveCharges({ hireDate: hire, leaves: [{ type: "excused_absence", status: "approved", from: "2026-10-05", to: "2026-10-05" }], absentDays: [], year: 2026, upTo: "2026-10-31", kindOf });
+    expect(excused.get("2026-10-05")?.coveredByBalance).toBe(false);
     const mission = leaveCharges({ hireDate: hire, leaves: [{ type: "mission", status: "approved", from: "2026-10-05", to: "2026-10-05" }], absentDays: [], year: 2026, upTo: "2026-10-31", kindOf });
     expect(mission.size).toBe(0);
   });

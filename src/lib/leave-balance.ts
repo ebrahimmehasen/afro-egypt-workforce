@@ -44,6 +44,13 @@ const everyDayWorks: DayKindOf = () => "workday";
 /** Leave types that are a day of absence. A mission or a short permission is not: it costs nothing and takes nothing. */
 export const ABSENCE_LEAVE_TYPES = ["annual", "casual", "sick", "unpaid", "excused_absence"];
 
+/**
+ * Absence leave types that are NOT taken from the annual balance (board rule, Dec 2): an excused absence is a day
+ * of absence that costs pay (1 day), not entitlement. It still marks the day as spoken for, so an absence record on
+ * the same day is never charged to the balance twice.
+ */
+export const LEAVE_TYPES_NOT_FROM_BALANCE = ["excused_absence"];
+
 export type LeaveRequestStatus = "pending" | "approved" | "rejected";
 
 /** What the balance reads off a leave row. */
@@ -168,21 +175,27 @@ export function leaveCharges(input: {
 }): Map<string, DayCharge> {
   const kindOf = input.kindOf ?? everyDayWorks;
   const inYear = (day: string) => day.startsWith(`${input.year}-`) && day <= input.upTo;
-  const charged = new Map<string, { sandwiched: boolean }>();
+  const charged = new Map<string, { sandwiched: boolean; fromBalance: boolean }>();
   for (const l of input.leaves) {
     if (l.status !== "approved" || !ABSENCE_LEAVE_TYPES.includes(l.type)) continue;
+    const fromBalance = !LEAVE_TYPES_NOT_FROM_BALANCE.includes(l.type);
     for (const { day, kind } of chargedLeaveDays(l.from, l.to, kindOf)) {
-      if (inYear(day)) charged.set(day, { sandwiched: kind === "weekly_off" });
+      if (inYear(day)) charged.set(day, { sandwiched: kind === "weekly_off", fromBalance });
     }
   }
   // only a working day can be an absence: a stray "absent" record on a Friday or a holiday takes nothing
   for (const day of input.absentDays) {
-    if (inYear(day) && kindOf(day) === "workday" && !charged.has(day)) charged.set(day, { sandwiched: false });
+    if (inYear(day) && kindOf(day) === "workday" && !charged.has(day)) charged.set(day, { sandwiched: false, fromBalance: true });
   }
 
   const out = new Map<string, DayCharge>();
   let consumed = 0;
   for (const day of [...charged.keys()].sort()) {
+    // a day the balance does not pay for (an excused absence): spoken for, but no unit is taken from the balance
+    if (!charged.get(day)!.fromBalance) {
+      out.set(day, { coveredByBalance: false, sandwiched: charged.get(day)!.sandwiched });
+      continue;
+    }
     const covered =
       accruedUnits(input.hireDate, day, input.annualUnits, input.eligibilityMonths) + (input.earnedOffDays ?? 0) * UNITS_PER_DAY - consumed >=
       UNITS_PER_DAY;
@@ -315,6 +328,7 @@ export function annualLeaveBalance(input: {
   const ahead = new Set<string>();
   for (const l of leaves) {
     if (l.status === "rejected" || !ABSENCE_LEAVE_TYPES.includes(l.type)) continue;
+    if (LEAVE_TYPES_NOT_FROM_BALANCE.includes(l.type)) continue;
     for (const { day } of chargedLeaveDays(l.from, l.to, kindOf)) {
       if (day > asOf && day.startsWith(`${year}-`)) ahead.add(day);
     }

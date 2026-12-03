@@ -3,6 +3,7 @@ import { Scope, scopedSnapshot } from "@/lib/scope";
 import { addDays, today } from "@/lib/today";
 import { AttendanceStatus, DailyAttendance } from "@/lib/types";
 import { ATTENDANCE_STATUS_GROUPS } from "@/lib/attendance-engine";
+import { countsAsEmployee } from "@/lib/employee-order";
 import type { Store } from "@/lib/store";
 
 /**
@@ -21,10 +22,12 @@ export async function getTodayAttendance(scope: Scope, date: string = today()): 
 
 export async function getTodayKpis(scope: Scope, date: string = today()) {
   const db = await snapshot(scope);
-  // the same people the attendance page counts for the day: active employees only
-  const activeIds = new Set(db.employees.filter((e) => e.status === "active").map((e) => e.id));
-  const dayRecords = db.dailyAttendance.filter((a) => a.date === date && activeIds.has(a.employeeId));
-  const totalEmployees = activeIds.size;
+  // the people the dashboard counts: everyone still employed — archived and terminated people are out,
+  // an employee on leave is in (they are away today, not gone)
+  const employed = db.employees.filter((e) => countsAsEmployee(e));
+  const employedIds = new Set(employed.map((e) => e.id));
+  const dayRecords = db.dailyAttendance.filter((a) => a.date === date && employedIds.has(a.employeeId));
+  const totalEmployees = employed.length;
 
   const count = (status: AttendanceStatus) => dayRecords.filter((a) => a.status === status).length;
 

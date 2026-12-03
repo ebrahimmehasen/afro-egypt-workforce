@@ -45,6 +45,16 @@ export function isArchived(employee: ArchiveFields, now: Date = new Date()): boo
   return now.getTime() - ended >= ARCHIVE_AFTER_DAYS * 24 * 60 * 60 * 1000;
 }
 
+/**
+ * Does this person count as an employee on the dashboard's total? Everyone still employed counts, including
+ * someone on leave (they are on the payroll, they are just away today). A terminated employee never counts,
+ * and that already covers the archived ones — archiving only applies to terminated people.
+ */
+export function countsAsEmployee(employee: ArchiveFields, now: Date = new Date()): boolean {
+  if (employee.status === "terminated") return false;
+  return !isArchived(employee, now);
+}
+
 /** True when the employee is archived because someone did it by hand (not by the one-month rule). */
 export function isManuallyArchived(employee: ArchiveFields): boolean {
   return employee.status === "terminated" && Boolean(employee.archivedAt);

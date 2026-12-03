@@ -91,6 +91,7 @@ export async function punchRows(employee: Emp, slice: Att[], chargeFor: (date: s
     leaveFor: (date) => leaves.find((l) => dayStr(l.from) <= date && dayStr(l.to) >= date && !(l.type === "permission" && l.startTime)) ?? null,
     midDayFor: (date) => midDayInputs(employee.id, date),
     chargeFor,
+    recordedExcuseCountsAnyTime: ctx.recordedExcuseCountsAnyTime,
     posted: [...ded, ...ot].map((p) => ({
       systemKey: p.systemKey!,
       amount: p.amount,
