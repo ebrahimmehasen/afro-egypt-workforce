@@ -13,7 +13,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { DepartmentFormDialog } from "@/components/departments/department-form-dialog";
 import { DeleteDepartmentButton } from "@/components/departments/delete-department-button";
 import { CardActions, ClickableCard } from "@/components/departments/department-card-link";
-import { canViewDepartment } from "@/lib/department-report";
+import { canViewDepartment, visibleDepartments } from "@/lib/department-report";
 import { Building2, Users, Wallet, Percent } from "lucide-react";
 
 export default async function DepartmentsPage() {
@@ -21,8 +21,10 @@ export default async function DepartmentsPage() {
   const user = await requireAccess("/departments");
   const t = await getT();
   const locale = await getLocale();
-  const canEdit = hasPermission(user, "departments");
   const scope = viewerScope(user, db.employees);
+  // a scoped account (a department manager with assigned departments) reads only: no edit, no payroll cost
+  const scoped = !scope.all;
+  const canEdit = hasPermission(user, "departments") && scope.all;
   const rates = await getAttendanceByDepartment(scope);
 
   const managerOptions = db.employees
@@ -30,7 +32,7 @@ export default async function DepartmentsPage() {
     .map((e) => ({ id: e.id, name: e.name, employeeNumber: e.employeeNumber }))
     .sort((a, b) => a.name.localeCompare(b.name, locale === "ar" ? "ar" : "en"));
 
-  const rows = db.departments.map((dept) => {
+  const rows = visibleDepartments(db.departments, user).map((dept) => {
     const employees = db.employees.filter((e) => e.departmentId === dept.id);
     const payrollRecords = db.payrollRecords.filter((r) => employees.some((e) => e.id === r.employeeId));
     const cost = payrollRecords.reduce((sum, r) => sum + r.netSalary, 0);
@@ -42,7 +44,7 @@ export default async function DepartmentsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title={t.departments.title}
-        description={format(t.departments.totalCount, { count: db.departments.length })}
+        description={format(t.departments.totalCount, { count: rows.length })}
         actions={canEdit ? <DepartmentFormDialog employees={managerOptions} /> : null}
       />
 
@@ -76,9 +78,10 @@ export default async function DepartmentsPage() {
                   </CardActions>
                 )}
               </div>
-              <div className="grid grid-cols-3 gap-2 text-center">
+              <div className={`grid gap-2 text-center ${scoped ? "grid-cols-2" : "grid-cols-3"}`}>
                 <Stat icon={Users} label={t.departments.statEmployees} value={String(employeeCount)} />
-                <Stat icon={Wallet} label={t.departments.statPayrollCost} value={formatEGP(cost, locale)} />
+                {/* payroll cost is company-wide eyes only: a scoped department manager does not see it */}
+                {!scoped && <Stat icon={Wallet} label={t.departments.statPayrollCost} value={formatEGP(cost, locale)} />}
                 <Stat icon={Percent} label={t.departments.statAttendanceRate} value={`${rate}%`} />
               </div>
             </CardContent>

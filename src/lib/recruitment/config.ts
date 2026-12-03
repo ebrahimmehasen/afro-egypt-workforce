@@ -12,6 +12,42 @@ export const APPLICATION_FILE_TYPES = [
 ] as const;
 export const APPLICATION_ACCEPT_ATTR = ".pdf,.doc,.docx,.jpg,.jpeg,.png";
 
+/**
+ * Of the allow-listed types above, the ones the in-system viewer renders: an image in an <img>, a PDF in an
+ * <iframe> — the same two ways the employee-document viewer (FilePreview) already renders files, re-used here
+ * per management's decision of Dec 2. A Word file still shows no preview, only a download.
+ *
+ * History: PDF was first tried with the response's sandbox CSP kept on, and the browser's PDF viewer stayed
+ * blank in every tested browser — that CSP is exactly what disables it. The employee-document route has never
+ * sent that header, which is why PDFs render there. Serving applicant PDFs inline therefore drops the sandbox
+ * CSP for that response (see inlineDocumentHeaders); the practical exposure is the one management already
+ * accepted for employee documents, with the browser's own PDF viewer doing the rendering.
+ */
+export const PREVIEWABLE_DOCUMENT_MIMES = ["image/jpeg", "image/png", "application/pdf"] as const;
+
+/**
+ * The response headers for serving one applicant document inline (the exact employee-document approach):
+ * a fixed allow-listed type, inline disposition, nosniff. Images also keep the sandbox CSP (an <img> renders
+ * fine under it, and it defangs the bytes completely); a PDF goes without it, because that header is what
+ * disables the browser's built-in PDF viewer. Anything not previewable never reaches here (the route 400s).
+ */
+export function inlineDocumentHeaders(mime: string, fileName: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Content-Type": mime,
+    "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "private, no-store",
+  };
+  if (mime !== "application/pdf") headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
+  return headers;
+}
+
+/** Whether the viewer may show this mime inline instead of only offering a download. Checked again on the
+ * server (the route) before it ever sends inline bytes — this is only for the button/dialog in the UI. */
+export function isPreviewableMime(mime: string): boolean {
+  return (PREVIEWABLE_DOCUMENT_MIMES as readonly string[]).includes(mime);
+}
+
 export const RECRUITMENT_LIMITS = {
   /** One certificate, in bytes. */
   maxFileBytes: 3 * 1024 * 1024,

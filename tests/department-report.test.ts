@@ -13,6 +13,7 @@ import {
   buildDepartmentReport,
   canViewDepartment,
   parseReportRange,
+  visibleDepartments,
   reportRangeDates,
   reportSections,
 } from "@/lib/department-report";
@@ -390,5 +391,19 @@ describe.skipIf(!sampleDb)("removed (voided) entries", () => {
     await prisma.overtime.create({ data: { employeeId: employee.id, date, hours: 9, hourlyRate: 1000, amount: 9000, status: "approved", notes: VOID_NOTE, voidedAt: new Date(), voidedBy: "x" } });
     await prisma.deduction.create({ data: { employeeId: employee.id, date, type: "penalty", amount: 9000, reason: VOID_NOTE, voidedAt: new Date(), voidedBy: "x" } });
     expect(await totals()).toEqual(before);
+  });
+});
+
+describe("visibleDepartments", () => {
+  const depts = [{ id: "d1" }, { id: "d2" }, { id: "d3" }];
+  it("admin and company-wide accounts see every department", () => {
+    expect(visibleDepartments(depts, { role: "admin", departmentIds: ["d1"] })).toEqual(depts);
+    expect(visibleDepartments(depts, { role: "staff", departmentIds: [] })).toEqual(depts);
+    expect(visibleDepartments(depts, { role: "hr", departmentIds: null as never })).toEqual(depts);
+  });
+  it("a scoped department manager (staff) or supervisor sees only the assigned departments", () => {
+    expect(visibleDepartments(depts, { role: "staff", departmentIds: ["d1", "d3"] })).toEqual([{ id: "d1" }, { id: "d3" }]);
+    expect(visibleDepartments(depts, { role: "supervisor", departmentIds: ["d2"] })).toEqual([{ id: "d2" }]);
+    expect(visibleDepartments(depts, { role: "staff", departmentIds: ["nope"] })).toEqual([]);
   });
 });

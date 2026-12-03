@@ -8,6 +8,8 @@ import { calculatePeriodRecords, previewRecalculation, RecalculationChange } fro
 import { getSession } from "@/lib/auth";
 import { gate } from "@/lib/change-requests";
 import { getT } from "@/lib/i18n";
+import { canApproveOn, approvalOpensOn, dueAutoApproval } from "@/lib/pay-rules";
+import { today } from "@/lib/today";
 import { ActionState } from "@/hooks/use-action-feedback";
 import { format } from "@/lib/i18n/format";
 import { loadPayContext } from "@/lib/pay-context";
@@ -120,6 +122,10 @@ export async function approvePayrollPeriod(periodId: string): Promise<ActionStat
   const period = await prisma.payrollPeriod.findUnique({ where: { id: periodId } });
   if (!period) return { error: t.validation.periodNotFound };
   if (period.status !== "calculated") return { error: t.validation.payrollNotCalculatedFirst };
+  const settings = await prisma.payrollSettings.findUnique({ where: { id: "singleton" } });
+  if (settings?.approveOnlyAfterPeriodEnd && !canApproveOn(today(), period.year, period.month, settings.payPeriodStartDay)) {
+    return { error: `${t.validation.payrollApprovalNotOpen} ${approvalOpensOn(period.year, period.month, settings.payPeriodStartDay)}` };
+  }
   const actor = await getSession();
 
   return gate(
@@ -133,6 +139,29 @@ export async function approvePayrollPeriod(periodId: string): Promise<ActionStat
     { periodId } satisfies PeriodIdPayload,
     () => applyApprovePayrollPeriod({ periodId }, actor?.name ?? t.auditActions.system),
   );
+}
+
+/**
+ * The auto-approve switch (Settings, default off): every calculated pay month whose last day is over approves
+ * itself. Runs when the payroll page opens, so the first visit on or after the start of the 26th is the moment
+ * the old month flips. Each approval goes through applyApprovePayrollPeriod, so a month with punches still
+ * waiting for review is refused there, stays "calculated" and is retried on the next visit. Never recalculates:
+ * it approves exactly what was already calculated, and an uncalculated month is left alone.
+ */
+export async function runPayrollAutoApprove(): Promise<{ approved: string[] }> {
+  const settings = await prisma.payrollSettings.findUnique({ where: { id: "singleton" } });
+  if (!settings?.autoApproveAtPeriodEnd) return { approved: [] };
+  const t = await getT();
+  const periods = await prisma.payrollPeriod.findMany({
+    where: { status: "calculated" },
+    select: { id: true, year: true, month: true, label: true, status: true },
+  });
+  const approved: string[] = [];
+  for (const period of dueAutoApproval(periods, today(), settings.payPeriodStartDay)) {
+    const result = await applyApprovePayrollPeriod({ periodId: period.id }, t.auditActions.system);
+    if (result.success) approved.push(period.label);
+  }
+  return { approved };
 }
 
 export async function applyApprovePayrollPeriod(payload: PeriodIdPayload, actorName: string): Promise<ActionState> {

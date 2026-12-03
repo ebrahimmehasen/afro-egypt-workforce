@@ -15,6 +15,7 @@ export const ASSISTANT_LINK_ROOTS = [
   "evaluation",
   "leaves",
   "missions",
+  "notifications",
   "overtime",
   "payroll",
   "permissions",

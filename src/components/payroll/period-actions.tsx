@@ -101,7 +101,7 @@ export function PeriodActions({ period, canEdit }: { period: PayrollPeriod; canE
               <AlertDialogTitle>{t.payroll.recalcReviewTitle}</AlertDialogTitle>
               <AlertDialogDescription>{t.payroll.recalcReviewDesc}</AlertDialogDescription>
             </AlertDialogHeader>
-            <div className="flex max-h-80 flex-col gap-3 overflow-y-auto rounded-md border border-border p-3">
+            <div className="flex max-h-[min(20rem,50dvh)] flex-col gap-3 overflow-y-auto rounded-md border border-border p-3">
               {changes?.map((c) => (
                 <div key={c.employeeId} className="flex flex-col gap-1 border-b border-border pb-3 last:border-0 last:pb-0">
                   <div className="flex items-center justify-between text-sm">

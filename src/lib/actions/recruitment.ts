@@ -12,6 +12,9 @@ import { applicationJobLabel } from "@/lib/recruitment/job-label";
 import { APPLICATION_STATUSES } from "@/lib/recruitment/config";
 import { DEFAULT_FIELDS, DEFAULT_KEYS, resolveFormConfig, type FieldType, type FormFieldRow } from "@/lib/recruitment/form-config";
 import { formFieldSchema, isValidCustomKey, jobSchema, newQuestionSchema, parseOptionLines } from "@/lib/recruitment/validation";
+import { loadRecruitmentSettings } from "@/lib/recruitment/data";
+import { buildApplicationCvText, requestCvSummary } from "@/lib/recruitment/cv-summary";
+import { getLocale } from "@/lib/i18n/locale";
 
 // Everything HR does with applications, jobs and the public form. Each action re-checks on the server that the caller is the
 // admin or HR holding the employees grant (the same audience as the employee files; no new permission, no wider audience),
@@ -106,6 +109,52 @@ export async function setAllowOtherJob(_prev: ActionState, formData: FormData): 
   refresh();
   revalidatePath("/settings");
   return { success: true, message: t.recruitment.admin.recruitmentCard.saved };
+}
+
+/** The "draft an AI brief of the applicant" switch (Settings > Recruitment). Default off; off = nothing is sent anywhere. */
+export async function setCvAiSummary(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { t, user } = await authorize();
+  if (!user) return { error: t.validation.notAllowed };
+  const on = flag(formData.get("cvAiSummary"));
+  const before = await prisma.recruitmentSettings.findUnique({ where: { id: "singleton" } });
+  await recordChange(
+    { module: t.nav.settings, action: t.auditActions.editJob, oldValue: `${t.recruitment.admin.recruitmentCard.cvAiLabel}: ${before?.cvAiSummary ? "on" : "off"}`, newValue: `${t.recruitment.admin.recruitmentCard.cvAiLabel}: ${on ? "on" : "off"}` },
+    (tx) => tx.recruitmentSettings.upsert({ where: { id: "singleton" }, create: { id: "singleton", cvAiSummary: on }, update: { cvAiSummary: on } }),
+  );
+  refresh();
+  revalidatePath("/settings");
+  return { success: true, message: t.recruitment.admin.recruitmentCard.saved };
+}
+
+export type CvSummaryState = { summary?: string; flagged?: boolean; reason?: string; error?: string };
+
+/** HR pressed "generate draft" on one application. Runs only when the switch is on; the applicant's text goes ONLY to the
+ *  configured assistant bridge (none configured = the panel just says so). Nothing is stored; the draft is shown, not saved. */
+export async function generateCvSummary(_prev: CvSummaryState, formData: FormData): Promise<CvSummaryState> {
+  const { t, user } = await authorize();
+  if (!user) return { error: t.validation.notAllowed };
+  const id = String(formData.get("applicationId") ?? "");
+  const settings = await loadRecruitmentSettings();
+  if (!settings.cvAiSummary) return { reason: "off" };
+  const application = await prisma.jobApplication.findUnique({ where: { id }, include: { jobOpening: true } });
+  if (!application) return { error: t.validation.notAllowed };
+  const locale = await getLocale();
+  const r = t.recruitment.admin;
+  const cvText = buildApplicationCvText(
+    application,
+    { name: locale === "ar" ? "الاسم" : "Name", education: locale === "ar" ? "المؤهل" : "Education", experience: locale === "ar" ? "الخبرة" : "Experience", city: locale === "ar" ? "المحافظة" : "City", expectedSalary: locale === "ar" ? "المرتب المتوقع" : "Expected salary" },
+    applicationJobLabel(application, r.otherJobTag),
+  );
+  const base = (process.env.ASSISTANT_BRIDGE_URL || "http://127.0.0.1:4100").replace(/\/+$/, "");
+  const res = await requestCvSummary({
+    cvText,
+    jobTitle: applicationJobLabel(application, r.otherJobTag),
+    locale,
+    enabled: true,
+    endpoint: { url: `${base}/summarize-cv`, secret: process.env.ASSISTANT_BRIDGE_SECRET ?? "" },
+  });
+  if (!res.ok) return { reason: res.reason };
+  return { summary: res.summary, flagged: res.flagged };
 }
 
 /** The row to store for a default field (its type never changes) or an existing custom one. */

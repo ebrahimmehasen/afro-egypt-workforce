@@ -161,8 +161,8 @@ const WORK_KIND: Record<"ar" | "en", Record<string, string>> = {
   en: { late_work: "Staying late", other: "Other request" },
 };
 const ROLE: Record<"ar" | "en", Record<string, string>> = {
-  ar: { admin: "أدمن", hr: "موارد بشرية", supervisor: "مشرف", staff: "إداري", employee: "موظف" },
-  en: { admin: "Admin", hr: "HR", supervisor: "Supervisor", staff: "Staff", employee: "Employee" },
+  ar: { admin: "أدمن", hr: "موارد بشرية", supervisor: "مشرف", staff: "مدير قسم", employee: "موظف" },
+  en: { admin: "Admin", hr: "HR", supervisor: "Supervisor", staff: "Department manager", employee: "Employee" },
 };
 const WEEKDAYS: Record<"ar" | "en", string[]> = {
   ar: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
@@ -346,6 +346,8 @@ export function settingsOverview(ctx: ToolContext) {
       workingDaysPerMonth: p.workingDaysPerMonth,
       workingHoursPerDay: p.workingHoursPerDay,
       payMonthStartsOnDay: p.payPeriodStartDay,
+      approveOnlyAfterPeriodEnd: p.approveOnlyAfterPeriodEnd ?? false,
+      autoApproveAtPeriodEnd: p.autoApproveAtPeriodEnd ?? false,
     },
     holidays: [...x.holidays].sort((l, r) => (l.from < r.from ? 1 : -1)).slice(0, 40),
     fingerprintDevices: x.devices,

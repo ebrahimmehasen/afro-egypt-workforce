@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PeriodActions } from "@/components/payroll/period-actions";
+import { AutoApproveTrigger } from "@/components/payroll/auto-approve-trigger";
 import { PayrollExportButton } from "@/components/payroll/payroll-export-button";
 import { PayrollPeriodBar } from "@/components/payroll/payroll-period-bar";
 import { BreakdownDialog } from "@/components/payroll/breakdown-dialog";
@@ -88,6 +89,8 @@ export default async function PayrollPage({
 
   return (
     <div className="flex flex-col gap-6">
+      {/* auto-approve switch (Settings, default off): a calculated month whose time has come approves itself here */}
+      <AutoApproveTrigger />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageHeader title={t.payroll.title} description={t.payroll.description} />
         {canEdit && (

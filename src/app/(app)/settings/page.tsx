@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { CompanySettingsForm } from "@/components/settings/settings-forms";
 import { Card, CardContent } from "@/components/ui/card";
 import { HolidaysCard } from "@/components/settings/holidays-card";
-import { GeneralPaySection, PayRulesSection, PayTypesSection, WorkSchedulesSection } from "@/components/settings/pay-settings";
+import { GeneralPaySection, LeaveAccrualSection, PayRulesSection, PayTypesSection, WorkSchedulesSection } from "@/components/settings/pay-settings";
 import { EvaluationScaleSection, JobLevelsSection } from "@/components/settings/evaluation-settings";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
@@ -15,10 +15,14 @@ import { loadRecruitmentSettings } from "@/lib/recruitment/data";
 import { JobsSection } from "@/components/recruitment/jobs-section";
 import { JobDialog } from "@/components/recruitment/job-dialog";
 import { AllowOtherJobSwitch } from "@/components/recruitment/allow-other-job-switch";
+import { CvAiSummarySwitch } from "@/components/recruitment/cv-ai-summary-switch";
 import { Button } from "@/components/ui/button";
 import { CardHeader, CardTitle } from "@/components/ui/card";
 import { loadScheduleRows } from "@/lib/work-schedules";
 import { dayStr } from "@/lib/serialize";
+import { ApprovalSmsSection } from "@/components/settings/approval-sms";
+import { APPROVAL_SMS_EVENTS, DEFAULT_APPROVAL_SMS } from "@/lib/sms/approval";
+import { canManageEmployeeFiles } from "@/lib/permissions";
 import { today } from "@/lib/today";
 import { toPayTypeRules } from "@/lib/pay-context";
 import { parseWeeklyOffDays } from "@/lib/pay-engine";
@@ -29,6 +33,7 @@ export default async function SettingsPage() {
   const db = await getDb();
   const t = await getT();
   const recruitmentSettings = await loadRecruitmentSettings();
+  const smsTemplates = await prisma.approvalSmsTemplate.findMany();
   const [holidays, payTypes, schedules] = await Promise.all([
     prisma.holiday.findMany({ orderBy: { from: "desc" } }),
     prisma.payType.findMany({
@@ -87,6 +92,25 @@ export default async function SettingsPage() {
         canManage={canManagePay}
         weeklyOffDays={parseWeeklyOffDays(db.attendanceSettings.weeklyOffDays)}
         payPeriodStartDay={db.payrollSettings.payPeriodStartDay}
+        approveOnlyAfterPeriodEnd={db.payrollSettings.approveOnlyAfterPeriodEnd ?? false}
+        autoApproveAtPeriodEnd={db.payrollSettings.autoApproveAtPeriodEnd ?? false}
+        creditWorkedHolidays={db.payrollSettings.creditWorkedHolidays ?? false}
+        recordedExcuseCountsAnyTime={db.payrollSettings.recordedExcuseCountsAnyTime ?? false}
+      />
+      <LeaveAccrualSection
+        canManage={canManagePay}
+        annualDaysPerYear={db.payrollSettings.annualDaysPerYear}
+        eligibilityMonths={db.payrollSettings.eligibilityMonths}
+        annualNoticeHours={db.payrollSettings.annualNoticeHours}
+        casualDaysPerYear={db.payrollSettings.casualDaysPerYear}
+        casualCapEnabled={db.payrollSettings.casualCapEnabled}
+      />
+      <ApprovalSmsSection
+        canManage={canManageEmployeeFiles(user)}
+        rows={APPROVAL_SMS_EVENTS.map((k) => {
+          const saved = smsTemplates.find((r) => r.eventKey === k);
+          return { eventKey: k, body: saved?.body ?? DEFAULT_APPROVAL_SMS[k], enabled: saved?.enabled ?? false };
+        })}
       />
       <HolidaysCard
         holidays={holidays.map((h) => ({ id: h.id, name: h.name, from: dayStr(h.from), to: dayStr(h.to) }))}
@@ -107,6 +131,7 @@ export default async function SettingsPage() {
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <AllowOtherJobSwitch initial={recruitmentSettings.allowOtherJob} />
+            <CvAiSummarySwitch initial={recruitmentSettings.cvAiSummary} />
             <JobsSection />
           </CardContent>
         </Card>

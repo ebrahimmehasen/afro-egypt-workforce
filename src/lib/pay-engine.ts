@@ -295,12 +295,19 @@ export function absenceDaysCharged(
   leave: LeaveForAbsence | null,
   dayStart: Date,
   rules: Pick<PayTypeRules, "permittedAbsenceDays" | "unpermittedAbsenceDays" | "leaveNoticeHours">,
+  /**
+   * Switch (default off, so nothing changes until it is turned on): an excuse that is recorded on the system
+   * counts as excused whenever it was recorded, so a retroactive entry on an old date costs the permitted
+   * days (1), never the unpermitted ones (2). The notice-hours rule is then not applied.
+   */
+  options?: { recordedExcuseCountsAnyTime?: boolean },
 ): number {
   if (status === "mission") return 0;
   if (status === "absent") return rules.unpermittedAbsenceDays;
   if (status !== "leave" && status !== "excused_absence") return 0;
   if (!leave) return rules.unpermittedAbsenceDays;
   if (leave.type === "mission" || leave.type === "permission") return 0;
+  if (options?.recordedExcuseCountsAnyTime) return rules.permittedAbsenceDays;
   const inTime = leave.createdAt.getTime() <= dayStart.getTime() - rules.leaveNoticeHours * 3_600_000;
   return inTime ? rules.permittedAbsenceDays : rules.unpermittedAbsenceDays;
 }

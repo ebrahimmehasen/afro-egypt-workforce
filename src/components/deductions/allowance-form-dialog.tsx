@@ -1,5 +1,6 @@
 "use client";
 
+import { EmployeePicker } from "@/components/shared/employee-picker";
 import { useFormStatus } from "react-dom";
 import { useActionState, useState } from "react";
 import { Plus } from "lucide-react";
@@ -60,12 +61,7 @@ export function AllowanceFormDialog({
         <form action={formAction} ref={keepFilledFields} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label>{t.common.employee}</Label>
-            <Select name="employeeId" defaultValue={employees[0]?.id}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {employees.map((e) => <SelectItem key={e.id} value={e.id}>{e.name} — {e.employeeNumber}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <EmployeePicker employees={employees} defaultValue={employees[0]?.id} />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label>{t.deductions.formType}</Label>

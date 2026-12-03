@@ -1,0 +1,135 @@
+import { prisma } from "@/lib/prisma";
+import type { AppNotification } from "@/lib/notifications";
+
+/** After a notification is actioned it stays in the bell this long (dark), then only the full page lists it. */
+export const ACTIONED_VISIBLE_MS = 24 * 60 * 60 * 1000;
+/** The bell lists at most this many, newest first; the badge carries the true count. */
+export const BELL_LIMIT = 30;
+
+export interface StoredNotification extends AppNotification {
+  /** The user opened it / acted on it: shown dark. */
+  actioned: boolean;
+  actionedAt: string | null;
+}
+
+/** Is a notification still listed in the bell? Untouched ones always are; an actioned one for 24 hours. */
+export function showsInBell(actionedAt: Date | null, now: Date = new Date()): boolean {
+  return !actionedAt || now.getTime() - actionedAt.getTime() < ACTIONED_VISIBLE_MS;
+}
+
+type Row = {
+  key: string; title: string; body: string; href: string; secondaryHref: string | null; secondaryLabel: string | null;
+  tone: string; actionable: boolean; eventAt: Date; actionedAt: Date | null;
+};
+
+export function toStored(r: Row): StoredNotification {
+  return {
+    id: r.key,
+    title: r.title,
+    body: r.body,
+    at: r.eventAt.toISOString(),
+    href: r.href,
+    actionable: r.actionable,
+    tone: (r.tone as AppNotification["tone"]) ?? "info",
+    secondaryHref: r.secondaryHref ?? undefined,
+    secondaryLabel: r.secondaryLabel ?? undefined,
+    actioned: Boolean(r.actionedAt),
+    actionedAt: r.actionedAt ? r.actionedAt.toISOString() : null,
+  };
+}
+
+/** Remember the items the live feed shows right now. Already-remembered ones are left exactly as they are. Nothing is deleted. */
+export async function rememberFeed(userId: string, items: AppNotification[]): Promise<void> {
+  if (items.length === 0) return;
+  await prisma.userNotification.createMany({
+    data: items.map((n) => ({
+      userId,
+      key: n.id,
+      title: n.title,
+      body: n.body,
+      href: n.href,
+      secondaryHref: n.secondaryHref ?? null,
+      secondaryLabel: n.secondaryLabel ?? null,
+      tone: n.tone,
+      actionable: n.actionable,
+      eventAt: new Date(n.at),
+    })),
+    skipDuplicates: true,
+  });
+}
+
+/** What the bell lists: everything untouched, plus what was actioned in the last 24 hours. */
+export async function bellNotifications(userId: string, now: Date = new Date()): Promise<StoredNotification[]> {
+  const since = new Date(now.getTime() - ACTIONED_VISIBLE_MS);
+  const rows = await prisma.userNotification.findMany({
+    where: { userId, OR: [{ actionedAt: null }, { actionedAt: { gt: since } }] },
+    orderBy: { eventAt: "desc" },
+    take: BELL_LIMIT,
+  });
+  return rows.map(toStored);
+}
+
+/** True count of untouched notifications for the badge (not capped by the list length). */
+export async function unactionedCount(userId: string): Promise<number> {
+  return prisma.userNotification.count({ where: { userId, actionedAt: null } });
+}
+
+/** Every notification of this account, newest first, one page at a time (the "view all" page). */
+export async function allNotifications(userId: string, page: number, pageSize = 50) {
+  const [total, rows] = await Promise.all([
+    prisma.userNotification.count({ where: { userId } }),
+    prisma.userNotification.findMany({ where: { userId }, orderBy: { eventAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }),
+  ]);
+  return { total, items: rows.map(toStored) };
+}
+
+/** Stamp one notification as actioned (only the owner's own, only the first time). */
+export async function markActioned(userId: string, key: string, now: Date = new Date()): Promise<void> {
+  await prisma.userNotification.updateMany({ where: { userId, key, actionedAt: null }, data: { actionedAt: now } });
+}
+
+/** The pending-* key families backed by one record whose status can be checked directly. */
+export function pendingKeyKind(key: string): "leave" | "overtime" | "change" | "work-request" | null {
+  if (key.startsWith("leave-pending-")) return "leave";
+  if (key.startsWith("overtime-pending-")) return "overtime";
+  if (key.startsWith("change-pending-")) return "change";
+  if (key.startsWith("work-request-pending-")) return "work-request";
+  return null;
+}
+
+/** Of the remembered keys, the ones a direct record check proves are no longer waiting (handled through their own page). */
+export function handledByHandKeys(keys: string[], stillPending: ReadonlySet<string>): string[] {
+  return keys.filter((k) => pendingKeyKind(k) !== null && !stillPending.has(k));
+}
+
+/**
+ * A pending thing handled through its own page (not through the bell) would sit in the remembered list as waiting
+ * forever. This stamps those rows actioned, so they turn dark and age out of the bell after 24 hours like an
+ * opened one. Only the four record-backed families are checked; the day-math kinds (punch review, absence check)
+ * keep their open-to-dismiss behavior.
+ */
+export async function autoResolveHandled(userId: string, now: Date = new Date()): Promise<number> {
+  const rows = await prisma.userNotification.findMany({ where: { userId, actionedAt: null, actionable: true }, select: { key: true } });
+  const ids: Record<string, string[]> = { leave: [], overtime: [], change: [], "work-request": [] };
+  for (const { key } of rows) {
+    const kind = pendingKeyKind(key);
+    if (kind) ids[kind].push(key.slice(`${kind}-pending-`.length));
+  }
+  const [leaves, overtimes, changes, requests] = await Promise.all([
+    ids.leave.length ? prisma.leave.findMany({ where: { id: { in: ids.leave }, status: "pending" }, select: { id: true } }) : [],
+    ids.overtime.length ? prisma.overtime.findMany({ where: { id: { in: ids.overtime }, status: "pending", voidedAt: null }, select: { id: true } }) : [],
+    ids.change.length ? prisma.changeRequest.findMany({ where: { id: { in: ids.change }, status: "pending" }, select: { id: true } }) : [],
+    ids["work-request"].length ? prisma.workRequest.findMany({ where: { id: { in: ids["work-request"] }, status: "pending" }, select: { id: true } }) : [],
+  ]);
+  const stillPending = new Set<string>([
+    ...leaves.map((r) => `leave-pending-${r.id}`),
+    ...overtimes.map((r) => `overtime-pending-${r.id}`),
+    ...changes.map((r) => `change-pending-${r.id}`),
+    ...requests.map((r) => `work-request-pending-${r.id}`),
+  ]);
+  const done = handledByHandKeys(rows.map((r) => r.key), stillPending);
+  if (done.length > 0) {
+    await prisma.userNotification.updateMany({ where: { userId, key: { in: done }, actionedAt: null }, data: { actionedAt: now } });
+  }
+  return done.length;
+}

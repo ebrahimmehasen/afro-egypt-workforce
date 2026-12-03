@@ -47,6 +47,16 @@ export function inScope(scope: Scope, employeeId: string): boolean {
   return scope.all || scope.ids.has(employeeId);
 }
 
+/** The all-vs-scoped half of viewerScope, without loading employees. Write paths that only a company-wide account
+ *  may use (managing departments) check this, so a department-scoped manager is refused on the server, not only
+ *  in the UI: admin is company-wide, self-service never is, and for the rest an empty departmentIds is the old
+ *  company-wide default exactly as in baseScope. */
+export function isCompanyWideScope(user: User): boolean {
+  if (user.role === "admin") return true;
+  if (isSelfService(user)) return false;
+  return (user.departmentIds ?? []).length === 0;
+}
+
 /**
  * Same rule as `viewerScope`, for a single employee id, without loading the
  * whole roster — for API routes (e.g. serving an uploaded file) that only

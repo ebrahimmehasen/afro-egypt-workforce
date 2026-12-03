@@ -74,6 +74,8 @@ function basePaths(user: SessionLike): string[] {
 }
 
 export function canAccess(user: SessionLike, path: string): boolean {
+  // every signed-in account has its own notifications page
+  if (path === "/notifications") return true;
   return allowedNavPaths(user).some((p) => path === p || path.startsWith(`${p}/`));
 }
 

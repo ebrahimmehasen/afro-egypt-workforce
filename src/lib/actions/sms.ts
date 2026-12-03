@@ -9,6 +9,7 @@ import { canViewEmployee } from "@/lib/scope";
 import { getLocale } from "@/lib/i18n/locale";
 import { ActionState } from "@/hooks/use-action-feedback";
 import { smsProviderState } from "@/lib/sms/config";
+import { APPROVAL_SMS_EVENTS, MAX_APPROVAL_SMS } from "@/lib/sms/approval";
 import { MAX_SMS_BODY, STARTER_SMS_TEMPLATES, isAudienceKind, resolveAudience } from "@/lib/sms/audience";
 
 // SMS / Employee alerts. Admin and HR with the employees grant only (same audience as the employee files). The provider is
@@ -112,4 +113,24 @@ export async function sendSms(_prev: ActionState, formData: FormData): Promise<A
   return state.configured
     ? { success: true, message: tr("اتسجلت في الطابور", "Queued") }
     : { error: tr("مش اتبعتت: مزود الرسائل مش متوصل. اتسجلت في السجل بس.", "Not sent: no SMS provider is configured. It was only recorded in the log.") };
+}
+
+/** Saves the four after-a-decision SMS texts and their on/off switches (Settings). Nothing is sent: the provider is not wired. */
+export async function saveApprovalSmsTemplates(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { user, tr } = await authorize();
+  if (!user) return { error: tr("غير مسموح", "Not allowed") };
+  const rows: { eventKey: string; body: string; enabled: boolean }[] = [];
+  for (const eventKey of APPROVAL_SMS_EVENTS) {
+    const body = String(formData.get(`body_${eventKey}`) ?? "").replace(/\r\n/g, "\n").trim();
+    if (body.length < 1 || body.length > MAX_APPROVAL_SMS) return { error: tr("اكتب نص كل رسالة (حتى 320 حرف)", "Enter every message text (up to 320 characters)"), fields: [`body_${eventKey}`] };
+    rows.push({ eventKey, body, enabled: formData.get(`enabled_${eventKey}`) === "on" });
+  }
+  await recordChange({ module: MODULE, action: "Edit approval SMS templates", newValue: rows.map((r) => `${r.eventKey}:${r.enabled ? "on" : "off"}`).join(", ") }, async (tx) => {
+    for (const r of rows) {
+      await tx.approvalSmsTemplate.upsert({ where: { eventKey: r.eventKey }, update: { body: r.body, enabled: r.enabled }, create: r });
+    }
+  });
+  revalidatePath("/settings");
+  revalidatePath("/audit-log");
+  return { success: true, message: tr("تم الحفظ", "Saved") };
 }

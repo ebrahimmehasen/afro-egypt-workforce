@@ -25,3 +25,16 @@ export function currentYearMonth(): { year: number; month: number } {
   const d = new Date();
   return { year: d.getFullYear(), month: d.getMonth() + 1 };
 }
+
+/** Earliest / latest calendar year a typed day may have. A date box emits "0002-…" and "0020-…" while a year is typed. */
+export const MIN_DAY_YEAR = 2000;
+export const MAX_DAY_YEAR = 2100;
+
+/** The day as given when it is a real "yyyy-MM-dd" date inside the supported years, otherwise null. */
+export function validDay(value: string | null | undefined): string | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const year = Number(value.slice(0, 4));
+  if (year < MIN_DAY_YEAR || year > MAX_DAY_YEAR) return null;
+  const d = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value ? null : value;
+}

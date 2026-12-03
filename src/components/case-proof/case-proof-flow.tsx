@@ -283,7 +283,7 @@ export function CaseProofFlow({ employees }: { employees: PickEmployee[] }) {
         <p className="text-xs text-muted-foreground">{c.employeesHint}</p>
         {selected.map((id) => <input key={id} type="hidden" name="employeeId" value={id} />)}
         <Input id="cp-filter" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={c.chooseEmployee} />
-        <div className="max-h-56 overflow-y-auto rounded-md border border-input p-1" role="group" aria-label={c.employeesLabel}>
+        <div className="max-h-[min(14rem,40dvh)] overflow-y-auto rounded-md border border-input p-1" role="group" aria-label={c.employeesLabel}>
           {employees
             .filter((e) => !filter.trim() || `${e.name} ${e.employeeNumber}`.toLowerCase().includes(filter.trim().toLowerCase()))
             .map((e) => (

@@ -1,4 +1,5 @@
 import { FALLBACK_PAY_PERIOD_START_DAY, FALLBACK_WEEKLY_OFF_DAYS } from "@/lib/pay-defaults";
+import { DEFAULT_ANNUAL_DAYS_PER_YEAR, DEFAULT_CASUAL_DAYS_PER_YEAR, ELIGIBILITY_MONTHS, NOTICE_HOURS } from "@/lib/leave-balance";
 import { prisma } from "@/lib/prisma";
 import { Store } from "@/lib/store";
 import { withOpenShift } from "@/lib/attendance-engine";
@@ -40,6 +41,11 @@ const DEFAULT_PAYROLL_SETTINGS = {
   workingDaysPerMonth: 26,
   workingHoursPerDay: 8,
   payPeriodStartDay: FALLBACK_PAY_PERIOD_START_DAY,
+  annualDaysPerYear: DEFAULT_ANNUAL_DAYS_PER_YEAR,
+  eligibilityMonths: ELIGIBILITY_MONTHS,
+  annualNoticeHours: NOTICE_HOURS,
+  casualDaysPerYear: DEFAULT_CASUAL_DAYS_PER_YEAR,
+  casualCapEnabled: false,
 };
 
 /**
@@ -130,6 +136,15 @@ export async function getDb(): Promise<Store> {
           workingDaysPerMonth: payrollSettings.workingDaysPerMonth,
           workingHoursPerDay: payrollSettings.workingHoursPerDay,
           payPeriodStartDay: payrollSettings.payPeriodStartDay,
+          approveOnlyAfterPeriodEnd: payrollSettings.approveOnlyAfterPeriodEnd,
+          autoApproveAtPeriodEnd: payrollSettings.autoApproveAtPeriodEnd,
+          annualDaysPerYear: payrollSettings.annualDaysPerYear,
+          eligibilityMonths: payrollSettings.eligibilityMonths,
+          annualNoticeHours: payrollSettings.annualNoticeHours,
+          casualDaysPerYear: payrollSettings.casualDaysPerYear,
+          casualCapEnabled: payrollSettings.casualCapEnabled,
+          creditWorkedHolidays: payrollSettings.creditWorkedHolidays,
+          recordedExcuseCountsAnyTime: payrollSettings.recordedExcuseCountsAnyTime,
         }
       : DEFAULT_PAYROLL_SETTINGS,
   };

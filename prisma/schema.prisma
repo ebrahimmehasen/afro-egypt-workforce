@@ -146,43 +146,42 @@ enum EmployeeDocumentType {
   other // أخرى
 }
 
-
 // ---------------------------------------------------------------------------
 // Identity & access
 // ---------------------------------------------------------------------------
 
 model User {
-  id           String      @id @default(cuid())
-  name         String
-  email        String      @unique
-  passwordHash String
-  role         Role
+  id            String      @id @default(cuid())
+  name          String
+  email         String      @unique
+  passwordHash  String
+  role          Role
   /// Granular page permissions for non-admin "اداري" (hr/supervisor) accounts —
   /// admin always has full access regardless of this list; employee ignores it.
   /// Empty until an admin grants access via /permissions.
-  permissions  Json        @default("[]")
+  permissions   Json        @default("[]")
   /// "All permissions": this اداري may add/edit/approve without waiting for an admin
   /// (each such action is still logged on /change-requests as a direct execution).
   /// Deletes always still need approval. Ignored for admin/employee.
-  directEdit   Boolean     @default(false)
-  active       Boolean     @default(true)
-  employeeId   String?
-  employee     Employee?   @relation(fields: [employeeId], references: [id])
+  directEdit    Boolean     @default(false)
+  active        Boolean     @default(true)
+  employeeId    String?
+  employee      Employee?   @relation(fields: [employeeId], references: [id])
   /// Legacy single-department link — superseded by `departmentIds` for scoping
   /// (kept only so existing rows don't lose the FK; new code reads/writes
   /// `departmentIds` instead).
-  departmentId String?
-  department   Department? @relation(fields: [departmentId], references: [id])
+  departmentId  String?
+  department    Department? @relation(fields: [departmentId], references: [id])
   /// Free multi-department scope for hr/supervisor "اداري" accounts — empty
   /// array means company-wide (all departments), like the old hr role.
-  departmentIds Json       @default("[]")
+  departmentIds Json        @default("[]")
   /// Department-head (role supervisor) switches, plus HR's own case-proof view switch — one JSON blob, missing/null keys
   /// defaulting to today's behaviour (see HeadAccessSettings in src/lib/types.ts, resolveHeadAccess in
   /// src/lib/department-head/access.ts). Ignored for every other role. Null (the default) means every default applies.
-  headAccess   Json?
-  lastLoginAt  DateTime?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  headAccess    Json?
+  lastLoginAt   DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
 
   assistantMessages AssistantMessage[]
 
@@ -205,8 +204,8 @@ model Department {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  employees Employee[] @relation("DepartmentMembers")
-  users     User[]
+  employees  Employee[]  @relation("DepartmentMembers")
+  users      User[]
   caseProofs CaseProof[]
 
   @@index([managerId])
@@ -239,160 +238,160 @@ model Shift {
 }
 
 model Employee {
-  id                    String         @id @default(cuid())
+  id                      String          @id @default(cuid())
   /// Human-facing employee number, "<DEPT_CODE>-<seq>" (e.g. ACC-001). Auto-generated
   /// on creation from DepartmentNumberSequence — distinct from `id` (internal PK) and
   /// from `biometricDeviceUserId` (the fingerprint device's own user id). Never edited.
-  employeeNumber        String         @unique
-  name                  String
-  departmentId          String
-  department            Department     @relation("DepartmentMembers", fields: [departmentId], references: [id])
-  jobTitle              String
-  hireDate              DateTime       @db.Date
-  shiftId               String
-  shift                 Shift          @relation(fields: [shiftId], references: [id])
+  employeeNumber          String          @unique
+  name                    String
+  departmentId            String
+  department              Department      @relation("DepartmentMembers", fields: [departmentId], references: [id])
+  jobTitle                String
+  hireDate                DateTime        @db.Date
+  shiftId                 String
+  shift                   Shift           @relation(fields: [shiftId], references: [id])
   /// The pay type whose rules (multipliers, day divisor, Thursday rule…) apply to this employee. Null on rows
   /// saved before pay types existed: those resolve by `salaryType` to the built-in type with that code.
-  payTypeId             String?
-  payType               PayType?       @relation(fields: [payTypeId], references: [id])
+  payTypeId               String?
+  payType                 PayType?        @relation(fields: [payTypeId], references: [id])
   /// A fixed work schedule, or custom times below (custom wins when set). Neither: the pay type's own times,
   /// and failing those the shift.
-  workScheduleId        String?
-  workSchedule          WorkSchedule?  @relation(fields: [workScheduleId], references: [id])
-  customWorkStart       String? // "08:00"
-  customWorkEnd         String? // "18:30"
-  customOvertimeStart   String? // null = from the work end
+  workScheduleId          String?
+  workSchedule            WorkSchedule?   @relation(fields: [workScheduleId], references: [id])
+  customWorkStart         String? // "08:00"
+  customWorkEnd           String? // "18:30"
+  customOvertimeStart     String? // null = from the work end
   /// Mirrors the pay type's basis ("monthly" = full salary, "daily" = paid days), kept for older code paths.
-  salaryType            SalaryType     @default(monthly)
-  basicSalary           Int            // monthly: the full salary. daily: fallback only — dailyRate is authoritative
-  dailyRate             Int?           // required when salaryType = daily — pay for one worked day
-  dailyWorkingHours     Float          @default(8) // this employee's contracted daily hours (for hourly rate)
+  salaryType              SalaryType      @default(monthly)
+  basicSalary             Int // monthly: the full salary. daily: fallback only — dailyRate is authoritative
+  dailyRate               Int? // required when salaryType = daily — pay for one worked day
+  dailyWorkingHours       Float           @default(8) // this employee's contracted daily hours (for hourly rate)
   /// "له إضافي": whether the system may post automatic overtime for this employee (see computeDayPay).
   /// A manual overtime entry from /overtime is unaffected either way — this only gates the automatic
   /// calculation. Defaults true, matching the behaviour every existing employee already had.
-  overtimeEligible      Boolean        @default(true)
-  allowancesTotal       Int            @default(0) // quick-display fixed monthly allowances; itemised in Allowance[]
+  overtimeEligible        Boolean         @default(true)
+  allowancesTotal         Int             @default(0) // quick-display fixed monthly allowances; itemised in Allowance[]
   /// The linked ZKTeco device user's own "User ID" (see BiometricDeviceSettings) -
   /// null when the employee hasn't been linked to a device user yet. Linking/
   /// unlinking happens from /biometric-device, not the employee form (see
   /// linkDeviceUserAction in src/lib/actions/biometric-device.ts). Unique so one
   /// device user can never be linked to two employees at once.
-  biometricDeviceUserId String?        @unique
+  biometricDeviceUserId   String?         @unique
   /// When that link was made - absences are only recorded from this day on, since before it the person
   /// had no way to punch. Null for links made before this was tracked.
-  biometricLinkedAt     DateTime?
-  status                EmployeeStatus @default(active)
+  biometricLinkedAt       DateTime?
+  status                  EmployeeStatus  @default(active)
   /// When the status last became "terminated" (null in any other status). Starts the month after which a
   /// terminated employee counts as archived — see isArchived in src/lib/employee-order.ts.
-  terminatedAt          DateTime?
+  terminatedAt            DateTime?
   /// Set when someone archived this employee by hand. Independent of `deletedAt`, which no screen uses for
   /// employees any more. Cleared by "unarchive", or when the status moves away from terminated.
-  archivedAt            DateTime?
-  phone                 String?
-  address               String?         @db.Text
-  qualification         String?
-  militaryStatus        MilitaryStatus?
-  nationalId            String?         @unique // الرقم القومي — enforced required by the form; nullable for the migration of existing rows
+  archivedAt              DateTime?
+  phone                   String?
+  address                 String?         @db.Text
+  qualification           String?
+  militaryStatus          MilitaryStatus?
+  nationalId              String?         @unique // الرقم القومي — enforced required by the form; nullable for the migration of existing rows
   /// null for rows saved before this existed; enforced required by the form going forward. Drives which
   /// documents/acknowledgments are asked for by default (the military certificate is male-only) — never
   /// used for anything else (payroll, attendance…).
-  gender                Gender?
+  gender                  Gender?
   /// "سواق" — drives whether the driving licence and the vehicle-receipt acknowledgment are asked for by
   /// default. A plain HR-set flag rather than guessed from the job title, so it survives any title wording.
-  isDriver              Boolean        @default(false)
+  isDriver                Boolean         @default(false)
   /// This employee's own list of required document types (a JSON array of
   /// EmployeeDocumentType). null = the company default computed from their gender/isDriver (see
   /// defaultRequiredDocumentTypes in @/lib/documents) — only set once someone moves a document between
   /// "required" and "additional".
-  requiredDocuments     Json?
+  requiredDocuments       Json?
   /// Same idea as `requiredDocuments`, for the signed-acknowledgment checklist (see
   /// defaultRequiredAcknowledgmentKeys in @/lib/acknowledgments).
   requiredAcknowledgments Json?
-  avatarColor           String?
-  deletedAt             DateTime?
-  createdAt             DateTime       @default(now())
-  updatedAt             DateTime       @updatedAt
+  avatarColor             String?
+  deletedAt               DateTime?
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
 
-  attendanceLogs  AttendanceLog[]
-  dailyAttendance DailyAttendance[]
-  leaves          Leave[]
-  missions        Mission[]
-  overtime        Overtime[]
-  deductions      Deduction[]
-  allowances      Allowance[]
-  payrollRecords  PayrollRecord[]
-  documents       EmployeeDocument[]
+  attendanceLogs     AttendanceLog[]
+  dailyAttendance    DailyAttendance[]
+  leaves             Leave[]
+  missions           Mission[]
+  overtime           Overtime[]
+  deductions         Deduction[]
+  allowances         Allowance[]
+  payrollRecords     PayrollRecord[]
+  documents          EmployeeDocument[]
   generatedDocuments GeneratedDocument[]
-  acknowledgments EmployeeAcknowledgment[]
-  users           User[]
-  managedDepartments Department[] @relation("DepartmentManager")
+  acknowledgments    EmployeeAcknowledgment[]
+  users              User[]
+  managedDepartments Department[]             @relation("DepartmentManager")
+  caseProofs         CaseProof[]
+  caseProofLinks     CaseProofEmployee[]
+  absenceReviews     AbsenceReview[]
+  levelChanges       EmployeeLevelChange[]
+  evaluations        EvaluationReview[]
 
   @@index([departmentId])
   @@index([shiftId])
   @@index([status])
   @@index([payTypeId])
   @@index([workScheduleId])
-  caseProofs CaseProof[]
-  caseProofLinks CaseProofEmployee[]
-  absenceReviews AbsenceReview[]
-  levelChanges EmployeeLevelChange[]
-  evaluations  EvaluationReview[]
 }
 
 /// A pay type (نوع الأجر) and every rule used to calculate its pay. Nothing about pay is fixed in code: each
 /// number here is edited from /settings, and a new type can be added with rules of its own. Soft-deleted
 /// (deletedAt) so employees and past calculations that used a type keep resolving it.
 model PayType {
-  id                         String     @id @default(cuid())
+  id                          String     @id @default(cuid())
   /// "monthly" / "daily" for the two built-in types that pre-existing employees resolve to by salaryType.
-  code                       String?    @unique
-  name                       String
+  code                        String?    @unique
+  name                        String
   /// How the base pay is formed: the full salary ("monthly") or paid days × day rate ("daily").
-  basis                      SalaryType @default(monthly)
+  basis                       SalaryType @default(monthly)
   /// A day's pay = salary / this (30 for salaried, 26 for daily, …).
-  dayDivisor                 Float      @default(30)
+  dayDivisor                  Float      @default(30)
   /// Hours a day's pay covers, for the hourly rate. Null = from the schedule (work start → overtime start).
-  hoursPerDay                Float?
+  hoursPerDay                 Float?
   /// Default times for employees of this type (used when an employee has no schedule or custom times).
-  workStart                  String?
-  workEnd                    String?
-  overtimeStart              String?
+  workStart                   String?
+  workEnd                     String?
+  overtimeStart               String?
   /// Minutes of lateness tolerated before any of it counts.
-  graceMinutes               Float      @default(0)
+  graceMinutes                Float      @default(0)
   /// Each late minute costs this many minutes of pay.
-  lateMultiplier             Float      @default(1.5)
+  lateMultiplier              Float      @default(1.5)
   /// Each counted overtime hour pays this many hours.
-  overtimeMultiplier         Float      @default(1.5)
+  overtimeMultiplier          Float      @default(1.5)
   /// Overtime shorter than this is not counted at all.
-  overtimeMinimumMinutes     Int        @default(60)
+  overtimeMinimumMinutes      Int        @default(60)
   /// Counted overtime is taken in whole steps of this many minutes (60 = whole hours, 30 = half hours).
-  overtimeStepMinutes        Int        @default(30)
+  overtimeStepMinutes         Int        @default(30)
   /// System-calculated overtime is approved straight away; off = it waits for approval.
-  overtimeAutoApprove        Boolean    @default(true)
+  overtimeAutoApprove         Boolean    @default(true)
   /// Each hour missed on an approved permission for the rest of the day costs this many hours.
-  permissionMultiplier       Float      @default(1)
+  permissionMultiplier        Float      @default(1)
   /// Each hour missed by leaving without permission costs this many hours.
-  unauthorizedExitMultiplier Float      @default(1.5)
+  unauthorizedExitMultiplier  Float      @default(1.5)
   /// Each minute past a temporary permission's duration costs this many minutes of pay.
-  permissionOverrunMultiplier Float     @default(2)
+  permissionOverrunMultiplier Float      @default(2)
   /// Each hour worked on the weekly day off pays this many hours.
-  fridayMultiplier           Float      @default(2)
+  fridayMultiplier            Float      @default(2)
   /// Each hour worked on a public holiday pays this many hours.
-  holidayMultiplier          Float      @default(2)
+  holidayMultiplier           Float      @default(2)
   /// Thursday rule: the day ends at thursdayWorkEnd, and time worked from then until the usual overtime start
   /// pays thursdayExtraMultiplier (normal time), not overtime.
-  thursdayRuleEnabled        Boolean    @default(false)
-  thursdayWorkEnd            String?
-  thursdayExtraMultiplier    Float      @default(1)
+  thursdayRuleEnabled         Boolean    @default(false)
+  thursdayWorkEnd             String?
+  thursdayExtraMultiplier     Float      @default(1)
   /// Days of pay a day off costs: on approved leave asked for leaveNoticeHours ahead, and otherwise.
-  permittedAbsenceDays       Float      @default(1)
-  unpermittedAbsenceDays     Float      @default(2)
-  leaveNoticeHours           Int        @default(48)
-  active                     Boolean    @default(true)
-  sortOrder                  Int        @default(0)
-  deletedAt                  DateTime?
-  createdAt                  DateTime   @default(now())
-  updatedAt                  DateTime   @updatedAt
+  permittedAbsenceDays        Float      @default(1)
+  unpermittedAbsenceDays      Float      @default(2)
+  leaveNoticeHours            Int        @default(48)
+  active                      Boolean    @default(true)
+  sortOrder                   Int        @default(0)
+  deletedAt                   DateTime?
+  createdAt                   DateTime   @default(now())
+  updatedAt                   DateTime   @updatedAt
 
   employees Employee[]
 }
@@ -400,24 +399,24 @@ model PayType {
 /// A fixed work schedule employees can be put on (08:00 → 16:30 …). Managed from /settings; soft-deleted so
 /// employees who were on one keep their times.
 model WorkSchedule {
-  id            String    @id @default(cuid())
-  name          String
-  startTime     String
-  endTime       String
+  id                String    @id @default(cuid())
+  name              String
+  startTime         String
+  endTime           String
   /// Null = overtime starts at the end time.
-  overtimeStart String?
+  overtimeStart     String?
   /// Security-style schedule: Friday is a normal working day and one day off a week is taken on any day; a week with
   /// no day off earns 1 day of leave balance (see earnedOffDays). Default false: nothing changes for anyone.
-  rotatingWeeklyOff Boolean @default(false)
+  rotatingWeeklyOff Boolean   @default(false)
   /// The common public-holiday list does not apply to this schedule: a holiday is an ordinary working day (no holiday
   /// pay, no holiday leave exemption). Independent of the switch above. Default false.
-  ignoreHolidays Boolean @default(false)
+  ignoreHolidays    Boolean   @default(false)
   /// Offered when adding or editing an employee.
-  active        Boolean   @default(true)
-  sortOrder     Int       @default(0)
-  deletedAt     DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  active            Boolean   @default(true)
+  sortOrder         Int       @default(0)
+  deletedAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   employees Employee[]
 }
@@ -492,21 +491,21 @@ model DailyAttendance {
 // ---------------------------------------------------------------------------
 
 model Leave {
-  id         String        @id @default(cuid())
-  employeeId String
-  employee   Employee      @relation(fields: [employeeId], references: [id])
-  type       LeaveType
-  from       DateTime      @db.Date
-  to         DateTime      @db.Date
-  reason     String        @db.Text
+  id              String        @id @default(cuid())
+  employeeId      String
+  employee        Employee      @relation(fields: [employeeId], references: [id])
+  type            LeaveType
+  from            DateTime      @db.Date
+  to              DateTime      @db.Date
+  reason          String        @db.Text
   /// Permission only: when the employee leaves ("HH:mm") and for how many minutes. Null on older rows and
   /// on every other type — a permission without them is a permission for the rest of the day, as before.
   startTime       String?
   durationMinutes Int?
-  status     RequestStatus @default(pending)
-  approvedBy String?
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
+  status          RequestStatus @default(pending)
+  approvedBy      String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@index([employeeId])
   @@index([status])
@@ -562,24 +561,24 @@ model AbsenceReview {
 }
 
 model Overtime {
-  id         String        @id @default(cuid())
-  employeeId String
-  employee   Employee      @relation(fields: [employeeId], references: [id])
-  date       DateTime      @db.Date
-  hours      Float
-  hourlyRate Int
-  amount     Int           @default(0)
-  status     RequestStatus @default(pending)
-  approvedBy String?
-  notes      String?       @db.Text
+  id             String        @id @default(cuid())
+  employeeId     String
+  employee       Employee      @relation(fields: [employeeId], references: [id])
+  date           DateTime      @db.Date
+  hours          Float
+  hourlyRate     Int
+  amount         Int           @default(0)
+  status         RequestStatus @default(pending)
+  approvedBy     String?
+  notes          String?       @db.Text
   /// What the addition is: "overtime", "friday" (work on the weekly day off), "holiday", "thursday_extra"
   /// (Thursday time after the short day, at normal rate). Entries made by hand are "overtime".
-  kind           String    @default("overtime")
+  kind           String        @default("overtime")
   /// The pay-hours multiplier the system applied (1.5 …). Null on entries made by hand.
   multiplier     Float?
   /// Posted by the system from attendance; systemKey "<employeeId>|<yyyy-MM-dd>|<kind>" keeps it to one.
-  autoGenerated  Boolean   @default(false)
-  systemKey      String?   @unique
+  autoGenerated  Boolean       @default(false)
+  systemKey      String?       @unique
   /// What the system calculated, kept when someone edits it.
   originalHours  Float?
   originalAmount Int?
@@ -588,35 +587,35 @@ model Overtime {
   /// A system entry someone removed: kept (not deleted) so the system doesn't post it again.
   voidedBy       String?
   voidedAt       DateTime?
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   @@index([employeeId])
   @@index([status])
 }
 
 model Deduction {
-  id            String        @id @default(cuid())
-  employeeId    String
-  employee      Employee      @relation(fields: [employeeId], references: [id])
-  type          DeductionType
-  amount        Int
-  date          DateTime      @db.Date
-  reason        String        @db.Text
-  notes         String?       @db.Text
-  autoGenerated Boolean       @default(false)
+  id             String        @id @default(cuid())
+  employeeId     String
+  employee       Employee      @relation(fields: [employeeId], references: [id])
+  type           DeductionType
+  amount         Int
+  date           DateTime      @db.Date
+  reason         String        @db.Text
+  notes          String?       @db.Text
+  autoGenerated  Boolean       @default(false)
   /// For deductions the system posts from attendance: "<employeeId>|<yyyy-MM-dd>|<type>", so each day's
   /// deduction is posted once and kept in step with that day. Null for deductions entered by a person.
-  systemKey     String?       @unique
+  systemKey      String?       @unique
   /// Set when someone edits a system deduction by hand: from then on the system leaves it as they set it.
   /// What the system calculated, kept when someone edits the amount.
   originalAmount Int?
-  editedBy      String?
-  editedAt      DateTime?
+  editedBy       String?
+  editedAt       DateTime?
   /// A system deduction someone removed. Kept (not deleted) so the system doesn't post it again.
-  voidedBy      String?
-  voidedAt      DateTime?
-  createdAt     DateTime      @default(now())
+  voidedBy       String?
+  voidedAt       DateTime?
+  createdAt      DateTime      @default(now())
 
   @@index([employeeId])
   @@index([date])
@@ -678,8 +677,8 @@ model PayrollRecord {
   otherDeductions     Int
   totalDeductions     Int
   netSalary           Int
-  paidDaysCount       Int?          // daily employees only — worked days paid this period
-  dailyRateApplied    Int?          // daily employees only — day rate at calculation time (historical record)
+  paidDaysCount       Int? // daily employees only — worked days paid this period
+  dailyRateApplied    Int? // daily employees only — day rate at calculation time (historical record)
   createdAt           DateTime      @default(now())
 
   @@unique([periodId, employeeId])
@@ -816,12 +815,32 @@ model AttendanceSettings {
 }
 
 model PayrollSettings {
-  id                       String @id @default("singleton")
-  overtimeHourlyMultiplier Float  @default(1.5)
-  workingDaysPerMonth      Int    @default(26)
-  workingHoursPerDay       Int    @default(8)
+  id                          String  @id @default("singleton")
+  overtimeHourlyMultiplier    Float   @default(1.5)
+  workingDaysPerMonth         Int     @default(26)
+  workingHoursPerDay          Int     @default(8)
   /// The pay month runs from this day of the month before up to the day before it in the named month.
-  payPeriodStartDay        Int    @default(26)
+  payPeriodStartDay           Int     @default(26)
+  /// Switch, off by default: a pay month can only be approved once its last day is over (from 00:00 of the next
+  /// pay month's first day: with the 26th start, from the start of the 26th; day 25 still belongs to the old month).
+  approveOnlyAfterPeriodEnd   Boolean @default(false)
+  /// Switch, off by default: the moment the pay month ends, a month still "calculated" approves itself. A month
+  /// with punches still waiting for review is skipped and retried on the next visit; approval stays manual.
+  autoApproveAtPeriodEnd      Boolean @default(false)
+  /// Annual-leave rules (board: 21 days a year, 6 of them casual), editable on Settings. Defaults equal the
+  /// values leave-balance.ts used to hardcode, so nothing changes until an admin edits them.
+  annualDaysPerYear           Int     @default(21)
+  eligibilityMonths           Int     @default(6)
+  annualNoticeHours           Int     @default(48)
+  casualDaysPerYear           Int     @default(6)
+  /// Switch, off by default: when on, casual leave in one calendar year may not exceed casualDaysPerYear.
+  casualCapEnabled            Boolean @default(false)
+  /// Switch, off by default: security staff on a schedule that ignores official holidays (they work them) get each
+  /// holiday day credited to their leave balance.
+  creditWorkedHolidays        Boolean @default(false)
+  /// Switch, off by default: an excuse recorded on the system costs the permitted absence days whenever it was
+  /// recorded (before the month closes), so a retroactive entry never costs the unpermitted days.
+  recordedExcuseCountsAnyTime Boolean @default(false)
 }
 
 /// Connection settings for the ZKTeco biometric device managed from /biometric-device.
@@ -961,6 +980,8 @@ model RecruitmentSettings {
   id            String   @id @default("singleton")
   /// Let an applicant pick "another job" and type the job they want, besides the open jobs HR listed.
   allowOtherJob Boolean  @default(false)
+  /// Show HR a button on the application page that drafts an AI brief of the applicant's text. Off = nothing is sent anywhere.
+  cvAiSummary   Boolean  @default(false)
   updatedAt     DateTime @updatedAt
 }
 
@@ -1014,51 +1035,51 @@ enum CaseProofSeverity {
 }
 
 model CaseProof {
-  id           String          @id @default(cuid())
-  employeeId   String
-  employee     Employee        @relation(fields: [employeeId], references: [id])
+  id                   String             @id @default(cuid())
+  employeeId           String
+  employee             Employee           @relation(fields: [employeeId], references: [id])
   /// The employee's department when the case was made (an employee may move later; the case keeps where it happened).
-  departmentId String
-  department   Department      @relation(fields: [departmentId], references: [id])
-  createdById  String
-  createdByName String
+  departmentId         String
+  department           Department         @relation(fields: [departmentId], references: [id])
+  createdById          String
+  createdByName        String
   /// The photo: a random key relative to the private storage root (storage/uploads/case-proof), never a URL.
-  photoKey     String
-  photoMime    String
-  photoSize    Int
+  photoKey             String
+  photoMime            String
+  photoSize            Int
   /// What the AI wrote from the photo (empty when it was unavailable). Kept as written, even after the text is edited.
-  aiDraft      String?         @db.Text
-  aiGenerated  Boolean         @default(false)
+  aiDraft              String?            @db.Text
+  aiGenerated          Boolean            @default(false)
   /// The description the supervisor wrote or approved: this is the record.
-  finalText    String?         @db.Text
+  finalText            String?            @db.Text
   /// Both optional, written by the supervisor alone (never the AI): how serious the case looks, and the estimated loss
   /// as a whole-number percent (0-100). Null ("not set") on every case until a supervisor sets them.
-  severity              CaseProofSeverity?
-  estimatedLossPercent  Int?
-  status       CaseProofStatus @default(draft)
-  savedAt      DateTime?
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+  severity             CaseProofSeverity?
+  estimatedLossPercent Int?
+  status               CaseProofStatus    @default(draft)
+  savedAt              DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  /// Every employee the case is about (one, or a group). The employeeId / departmentId above stay as the first of them.
+  links  CaseProofEmployee[]
+  /// Every photo of the case, in upload order. photoKey/photoMime/photoSize above stay as the first of them (back-compat).
+  photos CaseProofPhoto[]
 
   @@index([employeeId, createdAt])
   @@index([departmentId, createdAt])
-
-  /// Every employee the case is about (one, or a group). The employeeId / departmentId above stay as the first of them.
-  links CaseProofEmployee[]
-  /// Every photo of the case, in upload order. photoKey/photoMime/photoSize above stay as the first of them (back-compat).
-  photos CaseProofPhoto[]
 }
 
 /// One employee a case is attached to. A case about a group has one row per employee; the case shows under each of them.
 model CaseProofEmployee {
-  id          String    @id @default(cuid())
-  caseProofId String
-  caseProof   CaseProof @relation(fields: [caseProofId], references: [id], onDelete: Cascade)
-  employeeId  String
-  employee    Employee  @relation(fields: [employeeId], references: [id])
+  id           String    @id @default(cuid())
+  caseProofId  String
+  caseProof    CaseProof @relation(fields: [caseProofId], references: [id], onDelete: Cascade)
+  employeeId   String
+  employee     Employee  @relation(fields: [employeeId], references: [id])
   /// The employee's department when the case was made.
   departmentId String
-  createdAt   DateTime  @default(now())
+  createdAt    DateTime  @default(now())
 
   @@unique([caseProofId, employeeId])
   @@index([employeeId])
@@ -1210,4 +1231,37 @@ model SmsMessage {
   createdAt         DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// What the bell and the notifications page show for one account. Rows are written from the live feed (src/lib/notifications.ts)
+/// the first time an item shows up for that account (`key` is the feed item's id), so the history stays after the source changes.
+/// Tapping one stamps `actionedAt`: it turns dark, leaves the bell 24 hours later, and stays on the full page.
+model UserNotification {
+  id             String    @id @default(cuid())
+  userId         String
+  key            String
+  title          String
+  body           String    @db.Text
+  href           String
+  secondaryHref  String?
+  secondaryLabel String?
+  tone           String    @default("info")
+  actionable     Boolean   @default(false)
+  eventAt        DateTime
+  createdAt      DateTime  @default(now())
+  actionedAt     DateTime?
+
+  @@unique([userId, key])
+  @@index([userId, actionedAt])
+  @@index([userId, eventAt])
+}
+
+/// The text of the SMS an employee gets after a decision about their own request. One row per event; each is a switch
+/// (enabled, off by default). The provider is not wired, so a "sent" message is only recorded in the SMS log.
+model ApprovalSmsTemplate {
+  id        String   @id @default(cuid())
+  eventKey  String   @unique
+  body      String   @db.Text
+  enabled   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
 }

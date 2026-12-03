@@ -60,7 +60,7 @@ export function PunchedTodayCard({ count, people }: { count: number | null; peop
           {people.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">{t.biometricDevice.punchedTodayEmpty}</p>
           ) : (
-            <div className="max-h-96 overflow-y-auto rounded-md border border-border">
+            <div className="max-h-[min(24rem,60dvh)] overflow-y-auto rounded-md border border-border">
               <Table>
                 <TableHeader>
                   <TableRow>

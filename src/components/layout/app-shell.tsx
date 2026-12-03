@@ -23,10 +23,10 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen bg-muted/30">
+    <div className="flex min-h-dvh bg-muted/30">
       <LiveRefresh />
       {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-border bg-background lg:flex">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-e border-border bg-background lg:flex">
         <SidebarBrand />
         <SidebarNav allowedPaths={allowedPaths} />
       </aside>
@@ -48,7 +48,7 @@ export function AppShell({
       )}
 
       {/* min-w-0: a wide table scrolls inside its own box instead of widening the page (and the phone screen) */}
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col">
+      <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
         <Topbar user={user} onMenuClick={() => setMobileOpen(true)} />
         <main className="min-w-0 flex-1 p-4 sm:p-6">{children}</main>
       </div>

@@ -2,7 +2,7 @@ import { getDb, getAttendanceLogsForDate } from "@/lib/data";
 import { requireAccess } from "@/lib/auth";
 import { employeesInScope, viewerScope } from "@/lib/scope";
 import { canApprove, hasPermission } from "@/lib/permissions";
-import { today } from "@/lib/today";
+import { today, validDay } from "@/lib/today";
 import { getT } from "@/lib/i18n";
 import { PageHeader } from "@/components/shared/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -29,7 +29,8 @@ export default async function AttendancePage({
   searchParams: Promise<{ date?: string; status?: string }>;
 }) {
   const { date: dateParam, status: statusParam } = await searchParams;
-  const date = dateParam ?? today();
+  // a half-typed or out-of-range date in the address falls back to today instead of hitting the database with it
+  const date = validDay(dateParam) ?? today();
   const initialStatus = statusParam ?? "all";
   const db = await getDb();
   const user = await requireAccess("/attendance");

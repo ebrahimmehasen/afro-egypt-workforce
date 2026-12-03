@@ -34,6 +34,8 @@ export interface PayContext {
   weeklyOffDays: number[];
   holidays: { from: string; to: string }[];
   payPeriodStartDay: number;
+  /** Switch (default off): a recorded excuse counts as excused whenever it was recorded. */
+  recordedExcuseCountsAnyTime?: boolean;
 }
 
 export interface PayEmployee {
@@ -98,6 +100,7 @@ export async function loadPayContext(): Promise<PayContext> {
     weeklyOffDays: parseWeeklyOffDays(attendance?.weeklyOffDays ?? FALLBACK_WEEKLY_OFF_DAYS),
     holidays: holidays.map((h) => ({ from: dayStr(h.from), to: dayStr(h.to) })),
     payPeriodStartDay: payroll?.payPeriodStartDay ?? FALLBACK_PAY_PERIOD_START_DAY,
+    recordedExcuseCountsAnyTime: payroll?.recordedExcuseCountsAnyTime ?? false,
   };
 }
 

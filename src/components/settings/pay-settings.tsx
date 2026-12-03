@@ -2,12 +2,13 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
-import { CalendarClock, Clock, Pencil, Plus, Scale, Settings2, Trash2, Wallet } from "lucide-react";
+import { CalendarClock, CalendarDays, Clock, Pencil, Plus, Scale, Settings2, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import {
   deletePayType,
   deleteWorkSchedule,
   saveGeneralPaySettings,
+  saveLeaveAccrualSettings,
   savePayType,
   saveWorkSchedule,
   updatePayTypeRule,
@@ -125,7 +126,7 @@ function PayTypeDialog({ payType }: { payType?: PayTypeRow }) {
           <Button className="gap-2"><Plus className="h-4 w-4" />{t.paySettings.addPayType}</Button>
         )}
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{payType ? t.paySettings.editPayType : t.paySettings.addPayType}</DialogTitle>
           <DialogDescription>{t.paySettings.recalcNote}</DialogDescription>
@@ -496,7 +497,7 @@ export function PayRulesSection({ payTypes, canManage }: { payTypes: PayTypeRow[
 // ---------------------------------------------------------------------------------------------------------
 // General
 
-export function GeneralPaySection({ weeklyOffDays, payPeriodStartDay, canManage }: { weeklyOffDays: number[]; payPeriodStartDay: number; canManage: boolean }) {
+export function GeneralPaySection({ weeklyOffDays, payPeriodStartDay, approveOnlyAfterPeriodEnd, autoApproveAtPeriodEnd, creditWorkedHolidays, recordedExcuseCountsAnyTime, canManage }: { weeklyOffDays: number[]; payPeriodStartDay: number; approveOnlyAfterPeriodEnd: boolean; autoApproveAtPeriodEnd: boolean; creditWorkedHolidays: boolean; recordedExcuseCountsAnyTime: boolean; canManage: boolean }) {
   const t = useT();
   const [state, formAction] = useActionState(saveGeneralPaySettings, {});
   useActionFeedback(state);
@@ -524,6 +525,98 @@ export function GeneralPaySection({ weeklyOffDays, payPeriodStartDay, canManage 
               <Field label={t.paySettings.payPeriodStartDay} hint={t.paySettings.payPeriodStartDayHint}>
                 <Input name="payPeriodStartDay" type="number" min={1} max={28} defaultValue={payPeriodStartDay} required />
               </Field>
+            </div>
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox name="approveOnlyAfterPeriodEnd" defaultChecked={approveOnlyAfterPeriodEnd} />
+              <span>
+                {t.paySettings.approveAfterPeriodEnd}
+                <span className="block text-xs text-muted-foreground">{t.paySettings.approveAfterPeriodEndHint}</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox name="autoApproveAtPeriodEnd" defaultChecked={autoApproveAtPeriodEnd} />
+              <span>
+                {t.paySettings.autoApproveAtPeriodEnd}
+                <span className="block text-xs text-muted-foreground">{t.paySettings.autoApproveAtPeriodEndHint}</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox name="creditWorkedHolidays" defaultChecked={creditWorkedHolidays} />
+              <span>
+                {t.paySettings.creditWorkedHolidays}
+                <span className="block text-xs text-muted-foreground">{t.paySettings.creditWorkedHolidaysHint}</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox name="recordedExcuseCountsAnyTime" defaultChecked={recordedExcuseCountsAnyTime} />
+              <span>
+                {t.paySettings.recordedExcuseAnyTime}
+                <span className="block text-xs text-muted-foreground">{t.paySettings.recordedExcuseAnyTimeHint}</span>
+              </span>
+            </label>
+          </fieldset>
+          {canManage && <div><SubmitButton /></div>}
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Leave accrual (board: 21 days a year, 6 of them casual)
+
+export function LeaveAccrualSection({
+  annualDaysPerYear,
+  eligibilityMonths,
+  annualNoticeHours,
+  casualDaysPerYear,
+  casualCapEnabled,
+  canManage,
+}: {
+  annualDaysPerYear: number;
+  eligibilityMonths: number;
+  annualNoticeHours: number;
+  casualDaysPerYear: number;
+  casualCapEnabled: boolean;
+  canManage: boolean;
+}) {
+  const t = useT();
+  const p = t.paySettings;
+  const [state, formAction] = useActionState(saveLeaveAccrualSettings, {});
+  useActionFeedback(state);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><CalendarDays className="h-5 w-5 text-primary" />{p.leaveAccrualTitle}</CardTitle>
+        <CardDescription>{p.leaveAccrualDesc}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form action={formAction} className="flex flex-col gap-5">
+          <fieldset disabled={!canManage} className="flex flex-col gap-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <Field label={p.annualDaysPerYear} hint={p.annualDaysPerYearHint}>
+                <Input name="annualDaysPerYear" type="number" min={1} max={365} defaultValue={annualDaysPerYear} required />
+              </Field>
+              <Field label={p.eligibilityMonths} hint={p.eligibilityMonthsHint}>
+                <Input name="eligibilityMonths" type="number" min={0} max={60} defaultValue={eligibilityMonths} required />
+              </Field>
+              <Field label={p.annualNoticeHours} hint={p.annualNoticeHoursHint}>
+                <Input name="annualNoticeHours" type="number" min={0} max={720} defaultValue={annualNoticeHours} required />
+              </Field>
+            </div>
+            <div className="flex flex-col gap-3 border-t border-border pt-4">
+              <div className="max-w-xs">
+                <Field label={p.casualDaysPerYear} hint={p.casualDaysPerYearHint}>
+                  <Input name="casualDaysPerYear" type="number" min={1} max={365} defaultValue={casualDaysPerYear} required />
+                </Field>
+              </div>
+              <label className="flex items-start gap-2 text-sm">
+                <Switch name="casualCapEnabled" defaultChecked={casualCapEnabled} />
+                <span>
+                  {p.casualCapEnabled}
+                  <span className="block text-xs text-muted-foreground">{p.casualCapEnabledHint}</span>
+                </span>
+              </label>
             </div>
           </fieldset>
           {canManage && <div><SubmitButton /></div>}

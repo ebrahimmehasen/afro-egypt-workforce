@@ -136,7 +136,7 @@ export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {
         <div
           role="dialog"
           aria-label={t.assistant.title}
-          className={embedded ? "flex h-[calc(100vh-9rem)] w-full flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-elevated" : "flex h-[min(34rem,calc(100vh-9rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-elevated"}
+          className={embedded ? "flex h-[calc(100dvh-9rem)] w-full flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-elevated" : "flex h-[min(34rem,calc(100dvh-9rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-elevated"}
         >
           <div className="flex items-center justify-between gap-2 border-b border-border bg-primary px-4 py-3 text-primary-foreground">
             <div className="flex min-w-0 items-center gap-2">

@@ -195,12 +195,14 @@ export function systemEntriesFor(
   midDay?: Omit<NonNullable<DayPayInput["midDay"]>, "corrected">,
   /** a timed Mission's window that day: only the minutes inside it are not late/exit-charged */
   missionWindow?: { start: Date; end: Date | null } | null,
+  /** the "recorded excuse counts whenever recorded" switch (default off) */
+  options?: { recordedExcuseCountsAnyTime?: boolean },
 ): { deductions: SystemDeduction[]; additions: SystemAddition[] } {
   const deductions: SystemDeduction[] = [];
   const additions: SystemAddition[] = [];
 
   const chargeable = kind === "workday" || Boolean(charge?.sandwiched);
-  const days = chargeable ? absenceDaysCharged(day.status, leave, day.scheduledStart, rules) : 0;
+  const days = chargeable ? absenceDaysCharged(day.status, leave, day.scheduledStart, rules, options) : 0;
   if (days > 0) {
     // taken from the annual-leave balance: the day off is paid
     if (charge?.coveredByBalance) return { deductions, additions };
@@ -398,6 +400,7 @@ export async function postAttendanceDeductions(now: Date = new Date()): Promise<
         permissions: timedPermissions(onDay),
       },
       missionWindow,
+      { recordedExcuseCountsAnyTime: ctx.recordedExcuseCountsAnyTime },
     );
     desiredDeductions.push(...entries.deductions);
     desiredAdditions.push(...entries.additions);

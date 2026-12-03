@@ -1,5 +1,6 @@
 "use client";
 
+import { EmployeePicker } from "@/components/shared/employee-picker";
 import { useFormStatus } from "react-dom";
 import { useActionState, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
@@ -38,7 +39,8 @@ function SubmitButton() {
 
 // "mission" is no longer offered here — missions are their own thing now (see /missions). Older approved
 // mission leave rows keep working exactly as before (full-day, no deduction); this just stops new ones.
-const LEAVE_TYPES: LeaveType[] = ["annual", "casual", "sick", "unpaid", "permission", "excused_absence"];
+// "غياب بعذر" is no longer offered for new requests (Dec 1); records filed earlier keep showing and counting as before
+const LEAVE_TYPES: LeaveType[] = ["annual", "casual", "sick", "unpaid", "permission"];
 
 /** An employee's working times and Thursday rule, for telling a temporary permission from leaving early. */
 export type PermissionDayRules = { schedule: ScheduleTimes; rules: Pick<PayTypeRules, "thursdayRuleEnabled" | "thursdayWorkEnd"> };
@@ -118,12 +120,7 @@ export function LeaveFormDialog({
         <form action={formAction} ref={keepFilledFields} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label>{t.common.employee}</Label>
-            <Select name="employeeId" value={employeeId} onValueChange={setEmployeeId}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {employees.map((e) => <SelectItem key={e.id} value={e.id}>{e.name} — {e.employeeNumber}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <EmployeePicker employees={employees} value={employeeId} onValueChange={setEmployeeId} />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label>{t.leaves.formType}</Label>

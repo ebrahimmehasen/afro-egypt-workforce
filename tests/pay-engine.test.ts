@@ -332,3 +332,59 @@ describe("posting and hand edits", () => {
     expect(removed[0].net).toBe(0);
   });
 });
+
+describe("absenceDaysCharged: recorded excuse counts whenever it was recorded (switch)", () => {
+  const dayStart = new Date("2026-11-10T07:00:00Z");
+  const lateEntry = { type: "annual", createdAt: new Date("2026-11-20T09:00:00Z") }; // recorded 10 days after the day
+  const rules = { permittedAbsenceDays: 1, unpermittedAbsenceDays: 2, leaveNoticeHours: 24 };
+  it("is off by default: a late entry still costs the unpermitted days", () => {
+    expect(absenceDaysCharged("excused_absence", lateEntry, dayStart, rules)).toBe(2);
+  });
+  it("on: a retroactive recorded excuse costs 1 day, never 2", () => {
+    expect(absenceDaysCharged("excused_absence", lateEntry, dayStart, rules, { recordedExcuseCountsAnyTime: true })).toBe(1);
+    expect(absenceDaysCharged("leave", lateEntry, dayStart, rules, { recordedExcuseCountsAnyTime: true })).toBe(1);
+  });
+  it("on: absent with nothing recorded still costs 2", () => {
+    expect(absenceDaysCharged("absent", null, dayStart, rules, { recordedExcuseCountsAnyTime: true })).toBe(2);
+    expect(absenceDaysCharged("excused_absence", null, dayStart, rules, { recordedExcuseCountsAnyTime: true })).toBe(2);
+  });
+  it("on: missions and short permissions stay free", () => {
+    expect(absenceDaysCharged("leave", { type: "permission", createdAt: lateEntry.createdAt }, dayStart, rules, { recordedExcuseCountsAnyTime: true })).toBe(0);
+  });
+});
+
+describe("recorded excuse before month close recovers to 1 day (via the posting rows)", () => {
+  const dayStart = new Date("2026-11-10T07:00:00Z");
+  const rules = { permittedAbsenceDays: 1, unpermittedAbsenceDays: 2, leaveNoticeHours: 24 };
+  it("same day: 2 while nothing is recorded, 1 once the excuse is recorded later (switch on)", () => {
+    const opt = { recordedExcuseCountsAnyTime: true };
+    expect(absenceDaysCharged("absent", null, dayStart, rules, opt)).toBe(2);
+    expect(absenceDaysCharged("excused_absence", { type: "annual", createdAt: new Date("2026-11-25T00:00:00Z") }, dayStart, rules, opt)).toBe(1);
+  });
+});
+
+describe("the employee page shows what the posting job charges (recorded excuse switch)", () => {
+  const employee = { id: "e1", shiftId: "s1", salaryType: "monthly" as const, basicSalary: 6000 };
+  const day = { employeeId: "e1", date: MON, status: "excused_absence", scheduledStart: at(MON, "08:00:00"), actualIn: null, actualOut: null, kind: "workday" as const };
+  const late = { type: "annual", createdAt: new Date("2026-10-30T09:00:00Z") }; // recorded long after the day
+  const rows = (on: boolean | undefined) =>
+    dayPayRows({
+      employee,
+      rules: { ...monthly, permittedAbsenceDays: 1, unpermittedAbsenceDays: 2, leaveNoticeHours: 24 },
+      schedule: regular,
+      days: [day],
+      leaveFor: () => late,
+      posted: [],
+      recordedExcuseCountsAnyTime: on,
+    });
+  it("off (default): the late entry shows the unpermitted days", () => {
+    const off = rows(undefined)[0].net;
+    expect(off).toBeLessThan(0);
+    expect(rows(false)[0].net).toBe(off);
+  });
+  it("on: shows the same, cheaper amount posting charges (1 day instead of 2)", () => {
+    const off = rows(false)[0].net;
+    const on = rows(true)[0].net;
+    expect(on).toBeCloseTo(off / 2, 0);
+  });
+});

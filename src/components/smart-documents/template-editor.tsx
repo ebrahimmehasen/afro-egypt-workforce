@@ -47,7 +47,7 @@ export function TemplateDialog({ template }: { template?: TemplateView }) {
           <Button size="sm" className="gap-1.5"><Plus className="h-4 w-4" />{tr("نموذج جديد", "New template")}</Button>
         )}
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
         <DialogHeader><DialogTitle>{template ? tr("تعديل النموذج", "Edit template") : tr("نموذج جديد", "New template")}</DialogTitle></DialogHeader>
         <form action={action} className="flex flex-col gap-3">
           {template && <input type="hidden" name="id" value={template.id} />}

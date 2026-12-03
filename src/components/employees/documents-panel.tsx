@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, FileCheck2, FileWarning, Trash2, Upload } from "lucide-react";
 import { EMPLOYEE_DOCUMENT_TYPES, EmployeeDocument, EmployeeDocumentType } from "@/lib/types";
-import { ACCEPTED_DOCUMENT_MIME, canBeRequired } from "@/lib/documents";
+import { ACCEPTED_DOCUMENT_MIME, canBeRequired, optionalSlotTypes } from "@/lib/documents";
 import { setDocumentRequired, setDocumentRotation } from "@/lib/actions/employee-documents";
 import { useT } from "@/components/providers/locale-provider";
 import { FilePreview } from "@/components/employees/file-preview";
@@ -43,9 +43,8 @@ export function DocumentsPanel({
   const missing = requiredTypes.filter((ty) => !byType.has(ty));
   // Optional slots only clutter the list when empty — managers still see them all,
   // since that's where a document is moved into the required list from.
-  const optionalShown = EMPLOYEE_DOCUMENT_TYPES.filter(
-    (ty) => !requiredTypes.includes(ty) && !hiddenTypes.includes(ty) && (byType.has(ty) || canManage),
-  );
+  // A slot that does not apply is hidden only while empty; an existing file is always shown.
+  const optionalShown = optionalSlotTypes(EMPLOYEE_DOCUMENT_TYPES, requiredTypes, hiddenTypes, new Set(byType.keys()), canManage);
 
   async function upload(type: EmployeeDocumentType, file: File) {
     setBusy(type);

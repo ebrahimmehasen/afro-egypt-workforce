@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Building2, CalendarClock, Clock3, Fingerprint, TimerReset, UserCheck, UserMinus, UserPlus, UserX, Users, Wallet, CalendarDays, Hourglass } from "lucide-react";
 import { getDb } from "@/lib/data";
+import { prisma } from "@/lib/prisma";
 import { requireAccess } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { viewerScope } from "@/lib/scope";
@@ -50,6 +51,9 @@ export default async function DepartmentReportPage({
   const r = t.departmentReport;
   const canOpenEmployees = hasPermission(user, "employees");
   const manager = report.department.manager;
+  // the department's supervisors: active supervisor accounts whose assigned departments include this one
+  const accounts = await prisma.user.findMany({ where: { active: true, role: "supervisor" }, select: { name: true, departmentIds: true } });
+  const supervisors = accounts.filter((a) => Array.isArray(a.departmentIds) && (a.departmentIds as string[]).includes(id)).map((a) => a.name);
   const BackIcon = locale === "ar" ? ArrowRight : ArrowLeft;
   const k = report.kpis;
   const today = report.todayAttendance;
@@ -91,6 +95,10 @@ export default async function DepartmentReportPage({
             ) : (
               "—"
             )}
+          </span>
+          <span>
+            {r.supervisors}:{" "}
+            <span className="font-semibold text-foreground">{supervisors.length > 0 ? supervisors.join(locale === "ar" ? "، " : ", ") : "—"}</span>
           </span>
         </p>
         <p className="text-xs text-muted-foreground">{r.movedNote}</p>

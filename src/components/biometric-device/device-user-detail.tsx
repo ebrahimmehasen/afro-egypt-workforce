@@ -271,7 +271,7 @@ function HistorySection({ history }: { history: DevicePunchEntry[] }) {
         {history.length === 0 ? (
           <p className="py-4 text-center text-sm text-muted-foreground">{t.biometricDevice.historyEmpty}</p>
         ) : (
-          <div className="max-h-80 overflow-y-auto rounded-md border border-border">
+          <div className="max-h-[min(20rem,50dvh)] overflow-y-auto rounded-md border border-border">
             <Table>
               <TableHeader>
                 <TableRow>

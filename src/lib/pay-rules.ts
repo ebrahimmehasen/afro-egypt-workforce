@@ -20,6 +20,21 @@ export function payPeriodRange(year: number, month: number, startDay: number): {
   return { from: `${prevYear}-${pad(prevMonth)}-${pad(startDay)}`, to: addDays(`${year}-${pad(month)}-${pad(startDay)}`, -1) };
 }
 
+/** The first calendar day on which a pay month may be approved: the day after its last day (midnight, start of the next pay month). */
+export function approvalOpensOn(year: number, month: number, startDay: number): string {
+  return addDays(payPeriodRange(year, month, startDay).to, 1);
+}
+
+/** True when `today` (a yyyy-mm-dd local day) is on or after the day approval opens. */
+export function canApproveOn(today: string, year: number, month: number, startDay: number): boolean {
+  return today >= approvalOpensOn(year, month, startDay);
+}
+
+/** The calculated periods whose last day is over: these approve themselves when the auto-approve switch is on. */
+export function dueAutoApproval<T extends { year: number; month: number; status: string }>(periods: T[], today: string, startDay: number): T[] {
+  return periods.filter((p) => p.status === "calculated" && canApproveOn(today, p.year, p.month, startDay));
+}
+
 /** The pay month a calendar day belongs to: from the start day on, it is already next month's. */
 export function payPeriodOf(day: string, startDay: number): { year: number; month: number } {
   const [y, m, d] = day.split("-").map(Number);

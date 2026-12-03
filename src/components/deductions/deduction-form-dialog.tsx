@@ -1,5 +1,6 @@
 "use client";
 
+import { EmployeePicker } from "@/components/shared/employee-picker";
 import { deductionTypeLabel } from "@/lib/i18n/labels";
 import { useFormStatus } from "react-dom";
 import { useActionState, useEffect, useState } from "react";
@@ -65,12 +66,7 @@ export function DeductionFormDialog({ employees }: { employees: Employee[] }) {
         <form key={seed ? "draft" : "plain"} action={formAction} ref={keepFilledFields} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label>{t.common.employee}</Label>
-            <Select name="employeeId" defaultValue={pickedEmployee}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {employees.map((e) => <SelectItem key={e.id} value={e.id}>{e.name} — {e.employeeNumber}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <EmployeePicker employees={employees} defaultValue={pickedEmployee} />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label>{t.deductions.formType}</Label>

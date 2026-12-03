@@ -65,6 +65,22 @@ export function inapplicableDocumentTypes(employee: DocEmployee): EmployeeDocume
   return employee.gender === "female" ? ["military_certificate"] : [];
 }
 
+/**
+ * The optional (not required) slots the documents panel lists. A slot that does not apply to this employee is hidden only
+ * while it is empty: a file that already exists is always shown, so it can still be seen, downloaded or deleted.
+ */
+export function optionalSlotTypes(
+  allTypes: readonly EmployeeDocumentType[],
+  requiredTypes: readonly EmployeeDocumentType[],
+  hiddenTypes: readonly EmployeeDocumentType[],
+  typesWithFile: ReadonlySet<EmployeeDocumentType>,
+  canManage: boolean,
+): EmployeeDocumentType[] {
+  return allTypes.filter(
+    (ty) => !requiredTypes.includes(ty) && (typesWithFile.has(ty) || (canManage && !hiddenTypes.includes(ty))),
+  );
+}
+
 /** The document types this employee must have on file — their own list, otherwise their computed default — most important first. */
 export function requiredDocumentTypes(employee: DocEmployee & { requiredDocuments?: EmployeeDocumentType[] }): EmployeeDocumentType[] {
   const hidden = inapplicableDocumentTypes(employee);

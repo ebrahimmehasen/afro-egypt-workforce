@@ -154,7 +154,7 @@ export function EmployeeFormDialog({
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{employee ? t.employees.editEmployee : t.employees.addEmployee}</DialogTitle>
           <DialogDescription>{lenient ? t.employees.adminNoValidation : t.common.allFieldsRequired}</DialogDescription>

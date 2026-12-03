@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { employeesInScope, inScope, rowsInScope, viewerScope } from "@/lib/scope";
+import { employeesInScope, inScope, isCompanyWideScope, rowsInScope, viewerScope } from "@/lib/scope";
 import { canAccess, hasPermission, isSelfService } from "@/lib/permissions";
 import type { Employee, User } from "@/lib/types";
 
@@ -96,5 +96,16 @@ describe("viewerScope", () => {
     const scope = viewerScope(user({ role: "employee" }), roster);
     expect(employeesInScope(scope, roster)).toHaveLength(0);
     expect(inScope(scope, "E1")).toBe(false);
+  });
+});
+
+describe("isCompanyWideScope (write guard for department management)", () => {
+  it("admin and empty-departmentIds accounts are company-wide; scoped and self-service are not", () => {
+    expect(isCompanyWideScope(user({ role: "admin", departmentIds: ["D1"] }))).toBe(true);
+    expect(isCompanyWideScope(user({ role: "hr", departmentIds: [] }))).toBe(true);
+    expect(isCompanyWideScope(user({ role: "staff", departmentIds: null as never }))).toBe(true);
+    expect(isCompanyWideScope(user({ role: "staff", departmentIds: ["D1"] }))).toBe(false);
+    expect(isCompanyWideScope(user({ role: "supervisor", departmentIds: ["D1", "D2"] }))).toBe(false);
+    expect(isCompanyWideScope(user({ role: "employee", departmentIds: [] }))).toBe(false);
   });
 });

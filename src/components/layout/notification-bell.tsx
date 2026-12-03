@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bell } from "lucide-react";
-import type { AppNotification, NotificationFeed } from "@/lib/notifications";
+import type { AppNotification } from "@/lib/notifications";
+import type { StoredNotification } from "@/lib/notification-store";
 import { useLocale, useT } from "@/components/providers/locale-provider";
 import { APP_TIME_ZONE, intlLocale } from "@/lib/i18n/format";
 import { DATA_CHANGED_EVENT } from "@/components/shared/live-refresh";
@@ -12,15 +13,10 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-const SEEN_KEY = "afro_notifications_seen_at";
+type BellFeed = { items: StoredNotification[]; pendingCount: number; badge: number };
 
-function readSeenAt(): number {
-  try {
-    return Number(localStorage.getItem(SEEN_KEY)) || 0;
-  } catch {
-    return 0;
-  }
-}
+/** Largest number the badge prints; beyond it the badge reads "999+" (the real total is on the notifications page). */
+const BADGE_MAX = 999;
 
 const toneDot: Record<AppNotification["tone"], string> = {
   info: "bg-primary",
@@ -36,40 +32,36 @@ const toneDot: Record<AppNotification["tone"], string> = {
 export function NotificationBell() {
   const t = useT();
   const locale = useLocale();
-  const [feed, setFeed] = useState<NotificationFeed>({ items: [], pendingCount: 0 });
-  const [seenAt, setSeenAt] = useState(0);
+  const [feed, setFeed] = useState<BellFeed>({ items: [], pendingCount: 0, badge: 0 });
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/notifications", { cache: "no-store" });
-      if (res.ok) setFeed((await res.json()) as NotificationFeed);
+      if (res.ok) setFeed((await res.json()) as BellFeed);
     } catch {
       // offline / restarting — keep what we have
     }
   }, []);
 
   useEffect(() => {
-    setSeenAt(readSeenAt());
     void load();
     window.addEventListener(DATA_CHANGED_EVENT, load);
     return () => window.removeEventListener(DATA_CHANGED_EVENT, load);
   }, [load, locale]);
 
-  const unseenFyi = feed.items.filter((n) => !n.actionable && new Date(n.at).getTime() > seenAt).length;
-  const badge = feed.pendingCount + unseenFyi;
+  const badge = feed.badge;
 
   const onOpenChange = (next: boolean) => {
     setOpen(next);
-    if (!next) return;
-    const now = Date.now();
-    try {
-      localStorage.setItem(SEEN_KEY, String(now));
-    } catch {
-      // storage unavailable — the badge simply won't clear across reloads
-    }
-    setSeenAt(now);
+  };
+
+  // tapping a notification marks it done (it turns dark, and leaves the bell 24 hours later)
+  const markDone = (n: StoredNotification) => {
+    if (n.actioned) return;
+    setFeed((f) => ({ ...f, items: f.items.map((x) => (x.id === n.id ? { ...x, actioned: true, actionedAt: new Date().toISOString() } : x)) }));
+    void fetch("/api/notifications/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: n.id }) }).catch(() => undefined);
   };
 
   const fmt = (iso: string) =>
@@ -82,23 +74,27 @@ export function NotificationBell() {
           <Bell className="h-5 w-5" />
           {badge > 0 && (
             <span className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground">
-              {badge > 99 ? "99+" : badge}
+              {badge > BADGE_MAX ? `${BADGE_MAX}+` : badge}
             </span>
           )}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-0">
-        <div className="border-b border-border px-4 py-3 text-sm font-semibold">{t.notifications.title}</div>
+        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+          <span className="text-sm font-semibold">{t.notifications.title}</span>
+          <Link href="/notifications" onClick={() => setOpen(false)} className="text-xs font-medium text-primary hover:underline">{t.notifications.viewAll}</Link>
+        </div>
         {feed.items.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-muted-foreground">{t.notifications.empty}</p>
         ) : (
-          <ul className="max-h-96 divide-y divide-border overflow-y-auto">
+          <ul className="max-h-[min(24rem,60dvh)] divide-y divide-border overflow-y-auto">
             {feed.items.map((n) => (
               // the whole card opens the main link; the inner links keep their own target (a click on one never bubbles here)
               <li
                 key={n.id}
-                className="cursor-pointer hover:bg-muted"
+                className={cn("cursor-pointer hover:bg-muted", n.actioned && "bg-muted/60 opacity-60")}
                 onClick={(e) => {
+                  markDone(n);
                   if ((e.target as HTMLElement).closest("a")) return;
                   setOpen(false);
                   router.push(n.href);

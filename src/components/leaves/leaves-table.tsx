@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Check, X, CalendarDays, Printer } from "lucide-react";
 import { Leave, Employee } from "@/lib/types";
@@ -16,9 +16,11 @@ import { DeleteLeaveButton } from "@/components/leaves/delete-leave-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { format } from "@/lib/i18n/format";
+import { Input } from "@/components/ui/input";
+import { filterEmployees } from "@/lib/employee-search";
 
 export function LeavesTable({
-  leaves,
+  leaves: allLeaves,
   employees,
   canApprove,
   canDelete,
@@ -34,8 +36,14 @@ export function LeavesTable({
   const t = useT();
   const empMap = new Map(employees.map((e) => [e.id, e]));
   const [pending, startTransition] = useTransition();
+  const [query, setQuery] = useState("");
+  const shown = useMemo(() => {
+    const ids = new Set(filterEmployees(employees, query).map((e) => e.id));
+    return query.trim() ? allLeaves.filter((l) => ids.has(l.employeeId)) : allLeaves;
+  }, [allLeaves, employees, query]);
+  const leaves = shown;
 
-  if (leaves.length === 0) {
+  if (allLeaves.length === 0) {
     return <EmptyState icon={CalendarDays} title={t.leaves.noRequests} />;
   }
 
@@ -48,6 +56,8 @@ export function LeavesTable({
   }
 
   return (
+    <div className="flex flex-col gap-3">
+    <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.common.searchByName} className="max-w-xs" aria-label={t.common.searchByName} />
     <div className="overflow-hidden rounded-xl border border-border">
       <Table>
         <TableHeader>
@@ -124,6 +134,7 @@ export function LeavesTable({
           })}
         </TableBody>
       </Table>
+    </div>
     </div>
   );
 }

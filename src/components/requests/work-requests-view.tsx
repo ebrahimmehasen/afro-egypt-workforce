@@ -65,7 +65,7 @@ export function WorkRequestDialog({ employees }: { employees: MultiSelectOption[
       <DialogTrigger asChild>
         <Button className="gap-2"><Plus className="h-4 w-4" />{t.workRequests.add}</Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto" aria-describedby={undefined}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{t.workRequests.dialogTitle}</DialogTitle>
         </DialogHeader>

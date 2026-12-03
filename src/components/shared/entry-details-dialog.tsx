@@ -139,7 +139,7 @@ export function DeductionDetailsDialog({
   if (!deduction) return null;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t.entryDetails.deductionTitle}</DialogTitle>
           <DialogDescription>{t.entryDetails.hint}</DialogDescription>
@@ -180,7 +180,7 @@ export function OvertimeDetailsDialog({
   if (!overtime) return null;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t.entryDetails.overtimeTitle}</DialogTitle>
           <DialogDescription>{t.entryDetails.hint}</DialogDescription>

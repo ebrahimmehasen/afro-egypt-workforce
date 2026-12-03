@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { kindOfFor, kindOf } from "@/lib/pay-context";
-import { balanceRule } from "@/lib/leave-days";
 import { annualLeaveBalance, requestDays } from "@/lib/leave-balance";
+import { balanceRule } from "@/lib/leave-days";
 
 const ctx = {
   weeklyOffDays: [5],
@@ -49,5 +49,25 @@ describe("the two leave switches are independent", () => {
   it("rotating only: holiday stays, Friday works", () => {
     expect(K(true, false)("2026-12-02")).toBe("holiday");
     expect(K(true, false)("2026-12-04")).toBe("workday");
+  });
+});
+
+import { holidayCredit } from "@/lib/leave-balance";
+
+
+describe("official-holiday credit for staff who work the holiday", () => {
+  const holidays = new Set(["2026-01-07", "2026-04-25", "2026-04-26", "2026-10-06"]);
+  const isHoliday = (d: string) => holidays.has(d);
+  it("counts each holiday day from the later of 1 Jan / hire date up to asOf", () => {
+    expect(holidayCredit({ hireDate: "2020-01-01", asOf: "2026-05-01", isHoliday })).toBe(3);
+    expect(holidayCredit({ hireDate: "2026-04-26", asOf: "2026-12-31", isHoliday })).toBe(2);
+    expect(holidayCredit({ hireDate: "2020-01-01", asOf: "2026-01-06", isHoliday })).toBe(0);
+  });
+  const base = (d: string) => (holidays.has(d) ? ("holiday" as const) : ("workday" as const));
+  const e = { hireDate: "2020-01-01", asOf: "2026-05-01", leaves: [], attendance: [] };
+  it("balanceRule: only when the switch is on AND the schedule ignores holidays", () => {
+    expect(balanceRule({ rotating: false, ignoreHolidays: true, creditHolidays: true }, base, e).earnedOffDays).toBe(3);
+    expect(balanceRule({ rotating: false, ignoreHolidays: true, creditHolidays: false }, base, e).earnedOffDays).toBe(0);
+    expect(balanceRule({ rotating: false, ignoreHolidays: false, creditHolidays: true }, base, e).earnedOffDays).toBe(0);
   });
 });

@@ -14,7 +14,7 @@ import { ATTENDANCE_STATUS_GROUPS, attendanceSummary, isWorkday } from "@/lib/at
 import { payPeriodOf, payPeriodRange } from "@/lib/pay-rules";
 import { type PayContext, kindOf, loadPayContext, rulesFor } from "@/lib/pay-context";
 import { annualLeaveBalance, requestDays } from "@/lib/leave-balance";
-import { trackedAbsentDays } from "@/lib/leave-days";
+import { loadLeaveAccrualSettings, trackedAbsentDays, type LeaveAccrualSettings } from "@/lib/leave-days";
 import { STATEMENT_KINDS, type StatementKind, buildOvertimeStatement } from "@/lib/overtime-statement";
 import { departmentWorkforceCost } from "@/lib/selectors";
 import { missingDocumentTypes, requiredDocumentTypes } from "@/lib/documents";
@@ -181,6 +181,18 @@ export function canViewDepartment(scope: Scope, user: Pick<User, "departmentIds"
 }
 
 /**
+ * The departments a viewer's list shows: company-wide accounts (admin, or a granted account with an empty
+ * department list) see all; a scoped account — a department manager (staff) or supervisor/HR with departments
+ * assigned on /permissions — sees only its own.
+ */
+export function visibleDepartments<T extends { id: string }>(departments: T[], user: Pick<User, "role" | "departmentIds">): T[] {
+  if (user.role === "admin") return departments;
+  const ids = user.departmentIds ?? [];
+  if (ids.length === 0) return departments;
+  return departments.filter((d) => ids.includes(d.id));
+}
+
+/**
  * The report, from a snapshot already narrowed to the viewer's scope. Pure: everything it reads is passed in.
  * Returns null when the department doesn't exist (or was removed) — the caller answers 404.
  */
@@ -194,6 +206,8 @@ export function buildDepartmentReport(input: {
   sections: ReportSections;
   workRequests: WorkRequestSource[];
   locale: "ar" | "en";
+  /** Settings → leave accrual; defaults to today's hardcoded values when not given. */
+  accrual?: Pick<LeaveAccrualSettings, "annualUnits" | "eligibilityMonths">;
 }): DepartmentReport | null {
   const { db, ctx, range, today, sections } = input;
   const dept = db.departments.find((d) => d.id === input.departmentId);
@@ -316,6 +330,8 @@ export function buildDepartmentReport(input: {
       absentDays: trackedAbsentDays(db.dailyAttendance.filter((a) => a.employeeId === e.id)),
       asOf: today,
       kindOf: kindOfDay,
+      annualUnits: input.accrual?.annualUnits,
+      eligibilityMonths: input.accrual?.eligibilityMonths,
     });
     return { employeeNumber: e.employeeNumber, name: e.name, balanceDays: b.balanceDays, availableDays: b.availableDays };
   });
@@ -534,10 +550,11 @@ export async function departmentReport(
 ): Promise<DepartmentReport | null> {
   if (!canViewDepartment(scope, user, departmentId)) return null;
   const sections = reportSections(user);
-  const [db, ctx, workRequests] = await Promise.all([
+  const [db, ctx, workRequests, accrual] = await Promise.all([
     opts.db ? Promise.resolve(opts.db) : getDb(),
     loadPayContext(),
     sections.requests ? loadWorkRequests() : Promise.resolve([]),
+    loadLeaveAccrualSettings(),
   ]);
   const now = opts.now ?? new Date();
   return buildDepartmentReport({
@@ -550,5 +567,6 @@ export async function departmentReport(
     sections,
     workRequests,
     locale,
+    accrual,
   });
 }

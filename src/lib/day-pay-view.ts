@@ -62,12 +62,14 @@ export function dayPayRows(opts: {
   posted: PostedEntry[];
   /** what the annual-leave balance made of a day of absence (see leaveCharges) — the same answer the posting job uses */
   chargeFor?: (date: string) => DayCharge | undefined;
+  /** the same switch the posting job reads (Settings), so what is shown is what is charged */
+  recordedExcuseCountsAnyTime?: boolean;
 }): DayPayRow[] {
   const byKey = new Map(opts.posted.map((p) => [p.systemKey, p]));
   return opts.days.map((day) => {
     const leave = opts.leaveFor(day.date);
     const midDay = opts.midDayFor?.(day.date);
-    const entries = systemEntriesFor(day, opts.employee, opts.rules, opts.schedule, day.kind, leave, opts.chargeFor?.(day.date), midDay);
+    const entries = systemEntriesFor(day, opts.employee, opts.rules, opts.schedule, day.kind, leave, opts.chargeFor?.(day.date), midDay, undefined, { recordedExcuseCountsAnyTime: opts.recordedExcuseCountsAnyTime });
     const pay = computeDayPay({
       date: day.date,
       kind: day.kind,

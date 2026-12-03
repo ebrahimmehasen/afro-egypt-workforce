@@ -9,6 +9,7 @@ import { hasPermission, isSelfService } from "@/lib/permissions";
 import { canViewEmployee } from "@/lib/scope";
 import { gate } from "@/lib/change-requests";
 import { nextId } from "@/lib/id";
+import { queueApprovalSms } from "@/lib/sms/queue-approval";
 import { ActionState } from "@/hooks/use-action-feedback";
 import { getT } from "@/lib/i18n";
 
@@ -97,6 +98,8 @@ export async function applyDecideOvertime(payload: OvertimeDecisionPayload, acto
     },
     (tx) => tx.overtime.update({ where: { id }, data: { status: decision, approvedBy: actorName } }),
   );
+
+  await queueApprovalSms(decision === "approved" ? "overtime_approved" : "overtime_rejected", overtime.employeeId, { hours: overtime.hours, by: actorName });
 
   revalidatePath("/overtime");
   revalidatePath("/dashboard");

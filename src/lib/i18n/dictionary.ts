@@ -19,6 +19,7 @@ export interface Dictionary {
     add: string;
     actions: string;
     search: string;
+    searchByName: string;
     all: string;
     allDepartments: string;
     allStatuses: string;
@@ -165,6 +166,13 @@ export interface Dictionary {
     absenceCheck: string;
     absenceCheckNote: string;
     absenceCheckProfileLink: string;
+    viewAll: string;
+    pageDescription: string;
+    statusDone: string;
+    statusNew: string;
+    prevPage: string;
+    nextPage: string;
+    totalCount: string;
   };
   dashboard: {
     welcome: string;
@@ -329,6 +337,7 @@ export interface Dictionary {
     openReport: string;
     code: string;
     manager: string;
+    supervisors: string;
     movedNote: string;
     period: string;
     rangeLabel: string;
@@ -570,6 +579,7 @@ export interface Dictionary {
       chargedToPay: string;
       submittedFromBalance: string;
       submittedPartlyFromPay: string;
+      errCasualCap: string;
     };
   };
   missions: {
@@ -996,6 +1006,26 @@ export interface Dictionary {
     weeklyOffDays: string;
     payPeriodStartDay: string;
     payPeriodStartDayHint: string;
+    approveAfterPeriodEnd: string;
+    approveAfterPeriodEndHint: string;
+    autoApproveAtPeriodEnd: string;
+    autoApproveAtPeriodEndHint: string;
+    leaveAccrualTitle: string;
+    leaveAccrualDesc: string;
+    annualDaysPerYear: string;
+    annualDaysPerYearHint: string;
+    eligibilityMonths: string;
+    eligibilityMonthsHint: string;
+    annualNoticeHours: string;
+    annualNoticeHoursHint: string;
+    casualDaysPerYear: string;
+    casualDaysPerYearHint: string;
+    casualCapEnabled: string;
+    casualCapEnabledHint: string;
+    creditWorkedHolidays: string;
+    creditWorkedHolidaysHint: string;
+    recordedExcuseAnyTime: string;
+    recordedExcuseAnyTimeHint: string;
     weekdays: string[];
     saved: string;
     deleted: string;
@@ -1413,6 +1443,7 @@ export interface Dictionary {
     periodNotFound: string;
     periodClosed: string;
     payrollNotCalculatedFirst: string;
+    payrollApprovalNotOpen: string;
     payrollApprovedFirst: string;
     noAttendanceRecordForDay: string;
     periodExists: string;
@@ -1462,7 +1493,8 @@ export interface Dictionary {
     };
     admin: {
       otherJobTag: string;
-      recruitmentCard: { title: string; intro: string; allowOtherLabel: string; allowOtherHint: string; formLink: string; applicantsLink: string; saved: string };
+      recruitmentCard: { title: string; intro: string; allowOtherLabel: string; allowOtherHint: string; cvAiLabel: string; cvAiHint: string; formLink: string; applicantsLink: string; saved: string };
+      cvSummary: { title: string; draftBadge: string; intro: string; generate: string; generating: string; notConfigured: string; failed: string; flagged: string; sourceNote: string };
       applicationsButton: string;
       jobsButton: string;
       formButton: string;
@@ -1485,6 +1517,8 @@ export interface Dictionary {
       documents: string;
       noDocuments: string;
       download: string;
+      view: string;
+      previewNotAvailable: string;
       noteLabel: string;
       statusLabel: string;
       save: string;
@@ -1796,6 +1830,7 @@ export interface Dictionary {
     editWorkSchedule: string;
     deleteWorkSchedule: string;
     editGeneralPaySettings: string;
+    editLeaveAccrualSettings: string;
     editDeduction: string;
     systemDeductions: string;
     deleteHoliday: string;

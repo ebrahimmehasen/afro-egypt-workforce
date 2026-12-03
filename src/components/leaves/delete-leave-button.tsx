@@ -37,7 +37,7 @@ export function DeleteLeaveButton({ id, name }: { id: string; name: string }) {
               });
             }}
           >
-            {t.common.delete}
+            {t.common.confirm}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

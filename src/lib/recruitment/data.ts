@@ -12,12 +12,13 @@ export async function loadFormConfig(): Promise<FieldDef[]> {
 
 export interface RecruitmentSettingsView {
   allowOtherJob: boolean;
+  cvAiSummary: boolean;
 }
 
 /** The form's switches that are not fields. No row yet = every default (nothing changes). */
 export async function loadRecruitmentSettings(): Promise<RecruitmentSettingsView> {
   const row = await prisma.recruitmentSettings.findUnique({ where: { id: "singleton" } });
-  return { allowOtherJob: row?.allowOtherJob ?? false };
+  return { allowOtherJob: row?.allowOtherJob ?? false, cvAiSummary: row?.cvAiSummary ?? false };
 }
 
 export interface PublicJob {

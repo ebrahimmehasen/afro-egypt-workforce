@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { recordChangeAs } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import { gate } from "@/lib/change-requests";
+import { isCompanyWideScope } from "@/lib/scope";
 import { ActionState } from "@/hooks/use-action-feedback";
 import { nextId } from "@/lib/id";
 import { getT } from "@/lib/i18n";
@@ -31,6 +32,8 @@ export async function createDepartment(_prev: ActionState, formData: FormData): 
   if (!parsed.success) return { error: t.validation.invalidData };
   if (!(await activeEmployee(parsed.data.managerId))) return { error: t.validation.managerRequired };
   const actor = await getSession();
+  // a department-scoped manager can look, never change: departments are managed company-wide only (server-side, not just UI)
+  if (!actor || !isCompanyWideScope(actor)) return { error: t.validation.notAllowed };
   const payload = { id: nextId("DEP"), ...parsed.data };
 
   return gate(
@@ -66,6 +69,8 @@ export async function updateDepartment(_prev: ActionState, formData: FormData): 
   });
   if (!before) return { error: t.validation.departmentNotFound };
   const actor = await getSession();
+  // a department-scoped manager can look, never change: departments are managed company-wide only (server-side, not just UI)
+  if (!actor || !isCompanyWideScope(actor)) return { error: t.validation.notAllowed };
   const payload = { id, ...parsed.data };
 
   return gate(
@@ -112,6 +117,8 @@ export async function deleteDepartment(id: string): Promise<ActionState> {
   const dept = await prisma.department.findFirst({ where: { id, deletedAt: null } });
   if (!dept) return { error: t.validation.departmentNotFound };
   const actor = await getSession();
+  // a department-scoped manager can look, never change: departments are managed company-wide only (server-side, not just UI)
+  if (!actor || !isCompanyWideScope(actor)) return { error: t.validation.notAllowed };
 
   return gate(
     {

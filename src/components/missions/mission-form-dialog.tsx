@@ -1,5 +1,6 @@
 "use client";
 
+import { EmployeePicker } from "@/components/shared/employee-picker";
 import { useFormStatus } from "react-dom";
 import { useActionState, useState } from "react";
 import { Plus } from "lucide-react";
@@ -37,12 +38,7 @@ function MissionFields({ mission, employeeId, setEmployeeId, employees }: {
     <>
       <div className="flex flex-col gap-1.5">
         <Label>{t.missions.employee}</Label>
-        <Select name="employeeId" value={employeeId} onValueChange={setEmployeeId}>
-          <SelectTrigger><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {employees.map((e) => <SelectItem key={e.id} value={e.id}>{e.name} — {e.employeeNumber}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <EmployeePicker employees={employees} value={employeeId} onValueChange={setEmployeeId} />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="destination">{t.missions.destination}</Label>

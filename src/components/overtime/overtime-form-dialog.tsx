@@ -1,5 +1,6 @@
 "use client";
 
+import { EmployeePicker } from "@/components/shared/employee-picker";
 import { useFormStatus } from "react-dom";
 import { useActionState, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
@@ -65,12 +66,7 @@ export function OvertimeFormDialog({ employees, defaultRates }: { employees: Emp
         <form action={formAction} ref={keepFilledFields} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label>{t.common.employee}</Label>
-            <Select name="employeeId" value={employeeId} onValueChange={setEmployeeId}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {employees.map((e) => <SelectItem key={e.id} value={e.id}>{e.name} — {e.employeeNumber}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <EmployeePicker employees={employees} value={employeeId} onValueChange={setEmployeeId} />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">

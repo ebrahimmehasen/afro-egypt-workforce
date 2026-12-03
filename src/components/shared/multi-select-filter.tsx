@@ -100,7 +100,7 @@ export function MultiSelectFilter({
             {t.common.clearAll}
           </button>
         </div>
-        <div className="flex max-h-64 flex-col gap-0.5 overflow-y-auto">
+        <div className="flex max-h-[min(16rem,50dvh)] flex-col gap-0.5 overflow-y-auto">
           {filteredOptions.map((o) => (
             <label
               key={o.value}

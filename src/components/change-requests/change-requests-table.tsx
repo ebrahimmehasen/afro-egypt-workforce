@@ -152,7 +152,7 @@ export function ChangeRequestsTable({ requests }: { requests: ChangeRequestRow[]
       </Tabs>
 
       <Dialog open={details != null} onOpenChange={(open) => !open && setDetails(null)}>
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t.changeRequests.detailsTitle}</DialogTitle>
             <DialogDescription>{t.entryDetails.hint}</DialogDescription>
