@@ -7,10 +7,11 @@ import { prisma } from "@/lib/prisma";
 import { smsProviderState } from "@/lib/sms/config";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { SmsComposer } from "@/components/sms/sms-composer";
+import { SmsLogTable } from "@/components/sms/sms-log";
 import { DeleteSmsTemplateButton, SmsTemplateDialog, StarterSmsTemplatesButton } from "@/components/sms/sms-templates";
+import { toLogRows } from "@/lib/sms/log";
 
 export default async function SmsPage() {
   const user = await requireAccess("/employees");
@@ -25,7 +26,6 @@ export default async function SmsPage() {
     prisma.smsTemplate.findMany({ orderBy: { createdAt: "asc" } }),
     prisma.smsMessage.findMany({ orderBy: { createdAt: "desc" }, take: 50 }),
   ]);
-  const statusLabel = (s: string) => (s === "queued" ? tr("في الطابور", "Queued") : s === "sent" ? tr("اتبعتت", "Sent") : tr("مش اتبعتت", "Not sent"));
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -55,24 +55,11 @@ export default async function SmsPage() {
         </div>
       </section>
       <section className="flex flex-col gap-2">
-        <h2 className="font-semibold">{tr("السجل", "Log")}</h2>
-        {log.length === 0 ? (
-          <Card><CardContent className="p-4 text-sm text-muted-foreground">{tr("مفيش رسائل لسه.", "No messages yet.")}</CardContent></Card>
-        ) : (
-          <div className="flex flex-col gap-2" data-testid="sms-log">
-            {log.map((m) => (
-              <Card key={m.id}><CardContent className="flex flex-col gap-1 p-3 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="secondary">{statusLabel(m.status)}</Badge>
-                  <span>{m.createdAt.toISOString().slice(0, 16).replace("T", " ")}</span>
-                  <span className="text-muted-foreground">{m.createdBy}</span>
-                  <span>{tr(`${m.recipientCount} مستلم`, `${m.recipientCount} recipients`)}{m.withoutPhoneCount > 0 ? tr(` (${m.withoutPhoneCount} بدون رقم)`, ` (${m.withoutPhoneCount} without a number)`) : ""}</span>
-                </div>
-                <p className="whitespace-pre-line">{m.body}</p>
-              </CardContent></Card>
-            ))}
-          </div>
-        )}
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-semibold">{tr("السجل", "Log")}</h2>
+          <span className="text-xs text-muted-foreground">{tr("آخر 50 رسالة. اضغط على أي رسالة تشوف المستلمين بالتفصيل.", "Last 50 messages. Tap a message to see its recipients in detail.")}</span>
+        </div>
+        <Card><CardContent className="p-0"><SmsLogTable rows={toLogRows(log)} ar={ar} /></CardContent></Card>
       </section>
       <p className="text-xs text-muted-foreground">{tr("الرسائل ملهاش أي علاقة بالمرتبات أو الحضور.", "Messages have no effect on payroll or attendance.")}</p>
     </div>

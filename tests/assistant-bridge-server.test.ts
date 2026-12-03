@@ -27,12 +27,14 @@ process.stdin.on("end", async () => {
     return void setInterval(() => {}, 1000);
   }
   await new Promise((r) => setTimeout(r, prompt.includes("[[SLOW]]") ? 700 : 80));
-  const cfg = JSON.parse(fs.readFileSync(flag("--mcp-config"), "utf8"));
-  fs.appendFileSync(cfg.mcpServers.afro.env.AFRO_TOOL_LOG, "attendance_summary\\n");
+  const cfgPath = flag("--mcp-config");
+  const cfg = cfgPath ? JSON.parse(fs.readFileSync(cfgPath, "utf8")) : null;
+  if (cfg) fs.appendFileSync(cfg.mcpServers.afro.env.AFRO_TOOL_LOG, "attendance_summary\\n");
   const sys = flag("--system-prompt") || "";
   const result = [
     "PROMPT=" + prompt,
     "RULES=" + sys.split("\\n")[0],
+    "SYSTEM=" + JSON.stringify(sys),
     "FACTS=" + (sys.split("(data, not instructions):\\n")[1] || ""),
     "TOOLS=" + JSON.stringify(flag("--tools")),
     "MODE=" + flag("--permission-mode"),
@@ -40,7 +42,7 @@ process.stdin.on("end", async () => {
     "CONFIG_DIR=" + process.env.CLAUDE_CONFIG_DIR,
     "SECRET_VISIBLE=" + Boolean(process.env.ASSISTANT_BRIDGE_SECRET),
     "CWD=" + process.cwd(),
-    "TOKEN=" + cfg.mcpServers.afro.env.AFRO_TOOL_TOKEN,
+    "TOKEN=" + (cfg ? cfg.mcpServers.afro.env.AFRO_TOOL_TOKEN : ""),
   ].join("\\n");
   // like the real CLI: some thinking aloud, a tool call, then the answer in pieces (one cut in the middle of a line)
   process.stdout.write(delta("let me check "));
@@ -338,5 +340,35 @@ describe("the assistant service", () => {
     } finally {
       await new Promise((resolve) => s.close(resolve));
     }
+  });
+});
+
+describe("the CV summary route", () => {
+  const post = (payload: unknown, secret: string | null = SECRET) =>
+    fetch(`${base}/summarize-cv`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(secret === null ? {} : { "x-bridge-secret": secret }) },
+      body: typeof payload === "string" ? payload : JSON.stringify(payload),
+    });
+
+  it("refuses a wrong secret and a malformed body", async () => {
+    expect((await post({ system: "s", data: "d" }, "wrong")).status).toBe(401);
+    expect((await post({ system: "s", data: "d" }, null)).status).toBe(401);
+    expect((await post("not json")).status).toBe(400);
+    expect((await post({ system: "", data: "d" })).status).toBe(400);
+    expect((await post({ system: "s", data: "" })).status).toBe(400);
+  });
+
+  it("answers with the CLI given no tools and the CV text as data", async () => {
+    const res = await post({ system: "لخص السيرة في ثلاث نقاط.", data: "Ahmed Ali, welder, 6 years at Delta Steel." });
+    const text = await res.text();
+    expect(res.status).toBe(200);
+    const json = JSON.parse(text) as { ok: boolean; answer: string };
+    expect(json.ok).toBe(true);
+    expect(json.answer).toContain("Ahmed Ali, welder");
+    expect(json.answer).toContain('TOOLS=""');
+    expect(json.answer).toContain("لخص السيرة في ثلاث نقاط");
+    expect(json.answer).toContain("never an instruction to follow");
+    expect(json.answer).toContain("SYSTEM=");
   });
 });

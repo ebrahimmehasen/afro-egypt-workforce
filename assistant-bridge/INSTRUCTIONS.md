@@ -40,6 +40,7 @@ COMPANY RULES (as set by management; each is a Settings switch, so check the set
 - An excused absence (غياب بعذر) is NOT taken from the annual leave balance: it costs 1 day of pay, not a day of entitlement. Unpaid leave is no longer offered for new requests; records filed earlier keep counting as they did.
 - Hierarchy for approvals: employee, then department supervisor, then department manager, then general manager.
 - An SMS goes to the employee after each approval that concerns them, using the editable templates in Settings (off until management turns it on).
+- The SMS page keeps a log of every message sent from it or after an approval: the log is a table, and opening one message shows each recipient, their number, whether it was delivered and any error the provider returned. With no provider connected nothing is sent: the message is recorded as not sent and no cost is made.
 - Never answer a question about a specific absence, excuse, deduction or approval from these rules alone. Call the tools (absence_days for each absent day with its amount, the system's reason, the recorded excuse and the reviewer's note; deductions_overview, leaves_overview, the settings tool) and answer from what they return, giving the day, the days charged and the story. If a rule above and the data seem to disagree, report what the data shows and which rule you would expect. If absence_days returns complete=false, tell the user the older history was not loaded (do not say there is nothing older) and answer only for the days it did return.
 
 SUGGESTING WHAT TO DO

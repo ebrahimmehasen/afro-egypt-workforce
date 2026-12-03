@@ -11,6 +11,7 @@ import { ActionState } from "@/hooks/use-action-feedback";
 import { smsProviderState } from "@/lib/sms/config";
 import { APPROVAL_SMS_EVENTS, MAX_APPROVAL_SMS } from "@/lib/sms/approval";
 import { MAX_SMS_BODY, STARTER_SMS_TEMPLATES, isAudienceKind, resolveAudience } from "@/lib/sms/audience";
+import { storedRecipient, type SmsRecipientState } from "@/lib/sms/log";
 
 // SMS / Employee alerts. Admin and HR with the employees grant only (same audience as the employee files). The provider is
 // not wired: sendSms records the attempt in the log as "not sent" and calls nothing external, so nothing can be spent.
@@ -94,7 +95,7 @@ export async function sendSms(_prev: ActionState, formData: FormData): Promise<A
   if (audience.recipients.length === 0) return { error: tr("مفيش مستلمين لديهم رقم موبايل", "No recipient has a phone number") };
 
   const state = smsProviderState();
-  const status = state.configured ? "queued" : "not_sent";
+  const status: SmsRecipientState = state.configured ? "queued" : "not_sent";
   await recordChange({ module: MODULE, action: state.configured ? "Queue message" : "Message not sent (no provider)", newValue: `${kind}: ${audience.recipients.length}` }, (tx) =>
     tx.smsMessage.create({
       data: {
@@ -103,7 +104,7 @@ export async function sendSms(_prev: ActionState, formData: FormData): Promise<A
         body,
         recipientCount: audience.recipients.length,
         withoutPhoneCount: audience.withoutPhone.length,
-        recipientsJson: JSON.stringify(audience.recipients.map((r) => ({ id: r.id, name: r.name }))),
+        recipientsJson: JSON.stringify(audience.recipients.map((r) => storedRecipient(r, status))),
         status,
         createdBy: user.name,
       },

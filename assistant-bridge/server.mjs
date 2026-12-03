@@ -8,6 +8,7 @@
 //   POST /describe-image  a short draft description of one photo (case proof): no tools, no app access
 //   POST /extract-cv  facts (name, national ID, phone, email, city, education) read from one uploaded CV, as JSON: no tools, no app access
 //   POST /describe-images a short combined draft for a SET of photos (case proof, multi-photo): same, no tools, no app access
+//   POST /summarize-cv  a short summary of one applicant's CV text (recruitment): same, no tools, no app access
 //   GET  /health
 
 import crypto from "node:crypto";
@@ -20,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   DESCRIBE_LIMITS, LIMITS, buildCliArgs, buildDescribeArgs, buildDescribeImagesInput, buildDescribeImagesSystemPrompt, buildDescribeInput, buildDescribeSystemPrompt,
   buildMcpConfig, buildPrompt, buildSystemPrompt, parseCliResult, readStreamLine, validateAsk, validateDescribe, validateDescribeImages, validateExtractCv, buildExtractCvSystemPrompt, buildExtractCvInput,
+  buildSummarizeCvInput, validateSummarizeCv, SUMMARIZE_CV_GUARD,
 } from "./bridge-core.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -351,6 +353,21 @@ export function createBridge(config) {
     return runDescribeAndReply(res, args, buildExtractCvInput(checked.value), "extract-cv");
   }
 
+  /** POST /summarize-cv — the recruitment page's CV summary. Same secret, gate, CLI and sign-in; text only, no tools. */
+  async function handleSummarizeCv(req, res) {
+    if (!sameSecret(req.headers["x-bridge-secret"], config.secret)) return reply(res, 401, { ok: false, code: "auth", message: "Wrong secret." });
+    let body;
+    try {
+      body = JSON.parse(await readBody(req, DESCRIBE_LIMITS.body));
+    } catch {
+      return fail(res, "bad_request", "The body is not valid JSON, or is too large.");
+    }
+    const checked = validateSummarizeCv(body);
+    if (!checked.ok) return fail(res, "bad_request", checked.message);
+    const args = buildDescribeArgs({ systemPrompt: `${checked.value.system}\n${SUMMARIZE_CV_GUARD}`, model: config.model, budgetUsd: config.budgetUsd });
+    return runDescribeAndReply(res, args, buildSummarizeCvInput(checked.value), "summarize-cv");
+  }
+
   /**
    * POST /describe-images — ONE combined draft (observation + conclusion) for a SET of photos of the same case (case
    * proof, multi-photo). Same secret, same gate, same CLI and sign-in; a higher body limit (more images) with its own
@@ -377,6 +394,7 @@ export function createBridge(config) {
       if (req.method === "POST" && req.url === "/ask-stream") return await handleAsk(req, res, true);
       if (req.method === "POST" && req.url === "/describe-image") return await handleDescribe(req, res);
       if (req.method === "POST" && req.url === "/extract-cv") return await handleExtractCv(req, res);
+      if (req.method === "POST" && req.url === "/summarize-cv") return await handleSummarizeCv(req, res);
       if (req.method === "POST" && req.url === "/describe-images") return await handleDescribeMany(req, res);
       return reply(res, 404, { ok: false, code: "bad_request", message: "Not found." });
     } catch (e) {
