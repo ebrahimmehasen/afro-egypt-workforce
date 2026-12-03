@@ -421,4 +421,6 @@ export interface PayrollSettings {
   casualCapEnabled: boolean; // switch, off by default: enforces casualDaysPerYear in one calendar year
   creditWorkedHolidays?: boolean; // switch, default off
   recordedExcuseCountsAnyTime?: boolean; // switch, default off
+  sickAlwaysPermitted?: boolean; // switch, default ON: sick leave never takes the late-request rate
+  excusedNotFromBalance?: boolean; // switch, default ON: an excused absence takes no unit from the balance
 }

@@ -36,6 +36,10 @@ export interface PayContext {
   payPeriodStartDay: number;
   /** Switch (default off): a recorded excuse counts as excused whenever it was recorded. */
   recordedExcuseCountsAnyTime?: boolean;
+  /** Switch (default ON): sick leave never takes the late-request rate. */
+  sickAlwaysPermitted?: boolean;
+  /** Switch (default ON): an excused absence takes no unit from the annual balance. */
+  excusedNotFromBalance?: boolean;
 }
 
 export interface PayEmployee {
@@ -101,6 +105,8 @@ export async function loadPayContext(): Promise<PayContext> {
     holidays: holidays.map((h) => ({ from: dayStr(h.from), to: dayStr(h.to) })),
     payPeriodStartDay: payroll?.payPeriodStartDay ?? FALLBACK_PAY_PERIOD_START_DAY,
     recordedExcuseCountsAnyTime: payroll?.recordedExcuseCountsAnyTime ?? false,
+    sickAlwaysPermitted: payroll?.sickAlwaysPermitted ?? true,
+    excusedNotFromBalance: payroll?.excusedNotFromBalance ?? true,
   };
 }
 

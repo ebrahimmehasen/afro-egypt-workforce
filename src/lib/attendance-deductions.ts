@@ -196,7 +196,7 @@ export function systemEntriesFor(
   /** a timed Mission's window that day: only the minutes inside it are not late/exit-charged */
   missionWindow?: { start: Date; end: Date | null } | null,
   /** the "recorded excuse counts whenever recorded" switch (default off) */
-  options?: { recordedExcuseCountsAnyTime?: boolean },
+  options?: { recordedExcuseCountsAnyTime?: boolean; sickAlwaysPermitted?: boolean },
 ): { deductions: SystemDeduction[]; additions: SystemAddition[] } {
   const deductions: SystemDeduction[] = [];
   const additions: SystemAddition[] = [];
@@ -400,7 +400,7 @@ export async function postAttendanceDeductions(now: Date = new Date()): Promise<
         permissions: timedPermissions(onDay),
       },
       missionWindow,
-      { recordedExcuseCountsAnyTime: ctx.recordedExcuseCountsAnyTime },
+      { recordedExcuseCountsAnyTime: ctx.recordedExcuseCountsAnyTime, sickAlwaysPermitted: ctx.sickAlwaysPermitted },
     );
     desiredDeductions.push(...entries.deductions);
     desiredAdditions.push(...entries.additions);

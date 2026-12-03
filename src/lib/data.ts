@@ -46,6 +46,8 @@ const DEFAULT_PAYROLL_SETTINGS = {
   annualNoticeHours: NOTICE_HOURS,
   casualDaysPerYear: DEFAULT_CASUAL_DAYS_PER_YEAR,
   casualCapEnabled: false,
+  sickAlwaysPermitted: true,
+  excusedNotFromBalance: true,
 };
 
 /**
@@ -145,6 +147,8 @@ export async function getDb(): Promise<Store> {
           casualCapEnabled: payrollSettings.casualCapEnabled,
           creditWorkedHolidays: payrollSettings.creditWorkedHolidays,
           recordedExcuseCountsAnyTime: payrollSettings.recordedExcuseCountsAnyTime,
+          sickAlwaysPermitted: payrollSettings.sickAlwaysPermitted,
+          excusedNotFromBalance: payrollSettings.excusedNotFromBalance,
         }
       : DEFAULT_PAYROLL_SETTINGS,
   };

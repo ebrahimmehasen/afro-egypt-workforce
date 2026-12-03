@@ -841,6 +841,11 @@ model PayrollSettings {
   /// Switch, off by default: an excuse recorded on the system costs the permitted absence days whenever it was
   /// recorded (before the month closes), so a retroactive entry never costs the unpermitted days.
   recordedExcuseCountsAnyTime Boolean @default(false)
+  /// Switch, ON by default (board rule, Dec 3): sick leave never takes the late-request rate, whenever it was filed.
+  /// Turning it off restores the notice rule for sick days too.
+  sickAlwaysPermitted         Boolean @default(true)
+  /// Switch, ON by default: an excused absence takes no unit from the annual balance (it is charged on its own).
+  excusedNotFromBalance       Boolean @default(true)
 }
 
 /// Connection settings for the ZKTeco biometric device managed from /biometric-device.

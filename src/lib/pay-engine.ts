@@ -300,7 +300,7 @@ export function absenceDaysCharged(
    * counts as excused whenever it was recorded, so a retroactive entry on an old date costs the permitted
    * days (1), never the unpermitted ones (2). The notice-hours rule is then not applied.
    */
-  options?: { recordedExcuseCountsAnyTime?: boolean },
+  options?: { recordedExcuseCountsAnyTime?: boolean; sickAlwaysPermitted?: boolean },
 ): number {
   if (status === "mission") return 0;
   if (status === "absent") return rules.unpermittedAbsenceDays;
@@ -308,8 +308,9 @@ export function absenceDaysCharged(
   if (!leave) return rules.unpermittedAbsenceDays;
   if (leave.type === "mission" || leave.type === "permission") return 0;
   // Sick leave needs no advance notice (board rule, Dec 3): filed the same day or the day after, it is always the
-  // permitted rate — the late-request 2-day rate never applies to it.
-  if (leave.type === "sick") return rules.permittedAbsenceDays;
+  // permitted rate — the late-request 2-day rate never applies to it. Switch, ON by default (Settings); turning it off
+  // sends sick days back through the notice rule below.
+  if (leave.type === "sick" && (options?.sickAlwaysPermitted ?? true)) return rules.permittedAbsenceDays;
   if (options?.recordedExcuseCountsAnyTime) return rules.permittedAbsenceDays;
   const inTime = leave.createdAt.getTime() <= dayStart.getTime() - rules.leaveNoticeHours * 3_600_000;
   return inTime ? rules.permittedAbsenceDays : rules.unpermittedAbsenceDays;

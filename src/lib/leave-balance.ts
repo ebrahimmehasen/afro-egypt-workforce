@@ -172,13 +172,15 @@ export function leaveCharges(input: {
   /** Settings → leave accrual; default to today's hardcoded values. */
   annualUnits?: number;
   eligibilityMonths?: number;
+  /** Switch (default ON): an excused absence takes no unit from the balance. Off = it is drawn from the balance too. */
+  excusedNotFromBalance?: boolean;
 }): Map<string, DayCharge> {
   const kindOf = input.kindOf ?? everyDayWorks;
   const inYear = (day: string) => day.startsWith(`${input.year}-`) && day <= input.upTo;
   const charged = new Map<string, { sandwiched: boolean; fromBalance: boolean }>();
   for (const l of input.leaves) {
     if (l.status !== "approved" || !ABSENCE_LEAVE_TYPES.includes(l.type)) continue;
-    const fromBalance = !LEAVE_TYPES_NOT_FROM_BALANCE.includes(l.type);
+    const fromBalance = input.excusedNotFromBalance === false || !LEAVE_TYPES_NOT_FROM_BALANCE.includes(l.type);
     for (const { day, kind } of chargedLeaveDays(l.from, l.to, kindOf)) {
       if (inYear(day)) charged.set(day, { sandwiched: kind === "weekly_off", fromBalance });
     }
@@ -301,6 +303,8 @@ export function annualLeaveBalance(input: {
   /** Settings → leave accrual; default to today's hardcoded values. */
   annualUnits?: number;
   eligibilityMonths?: number;
+  /** Switch (default ON): an excused absence takes no unit from the balance. */
+  excusedNotFromBalance?: boolean;
 }): LeaveBalance {
   const { hireDate, leaves, asOf } = input;
   const kindOf = input.kindOf ?? everyDayWorks;
@@ -317,6 +321,7 @@ export function annualLeaveBalance(input: {
     earnedOffDays: input.earnedOffDays,
     annualUnits: input.annualUnits,
     eligibilityMonths: input.eligibilityMonths,
+    excusedNotFromBalance: input.excusedNotFromBalance,
   });
   let covered = 0;
   let toPay = 0;
@@ -328,7 +333,7 @@ export function annualLeaveBalance(input: {
   const ahead = new Set<string>();
   for (const l of leaves) {
     if (l.status === "rejected" || !ABSENCE_LEAVE_TYPES.includes(l.type)) continue;
-    if (LEAVE_TYPES_NOT_FROM_BALANCE.includes(l.type)) continue;
+    if (LEAVE_TYPES_NOT_FROM_BALANCE.includes(l.type) && input.excusedNotFromBalance !== false) continue;
     for (const { day } of chargedLeaveDays(l.from, l.to, kindOf)) {
       if (day > asOf && day.startsWith(`${year}-`)) ahead.add(day);
     }

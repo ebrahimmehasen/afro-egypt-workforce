@@ -42,6 +42,7 @@ export default async function LeavesPage() {
       earnedOffDays: rule.earnedOffDays,
       annualUnits: accrual.annualUnits,
       eligibilityMonths: accrual.eligibilityMonths,
+      excusedNotFromBalance: accrual.excusedNotFromBalance,
     });
   }
 

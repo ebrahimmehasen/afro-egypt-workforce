@@ -52,6 +52,8 @@ export interface LeaveAccrualSettings {
   annualNoticeHours: number;
   casualDaysPerYear: number;
   casualCapEnabled: boolean;
+  /** Switch (default ON): an excused absence takes no unit from the balance. */
+  excusedNotFromBalance: boolean;
   /** The whole year's entitlement in quarter-day units, derived from annualDaysPerYear (exact — see annualAccrualUnitsFor).
    * accruedUnits() spends this cumulatively month by month, so December always lands on exactly this total. */
   annualUnits: number;
@@ -67,6 +69,7 @@ export async function loadLeaveAccrualSettings(): Promise<LeaveAccrualSettings> 
     annualNoticeHours: payroll?.annualNoticeHours ?? NOTICE_HOURS,
     casualDaysPerYear: payroll?.casualDaysPerYear ?? DEFAULT_CASUAL_DAYS_PER_YEAR,
     casualCapEnabled: payroll?.casualCapEnabled ?? false,
+    excusedNotFromBalance: payroll?.excusedNotFromBalance ?? true,
     annualUnits: annualAccrualUnitsFor(annualDaysPerYear),
   };
 }

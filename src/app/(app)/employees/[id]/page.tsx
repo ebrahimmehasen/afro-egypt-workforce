@@ -102,6 +102,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
     earnedOffDays: rule.earnedOffDays,
     annualUnits: accrual.annualUnits,
     eligibilityMonths: accrual.eligibilityMonths,
+    excusedNotFromBalance: accrual.excusedNotFromBalance,
   });
   // The Actions tab holds only the archive / unarchive switch, and only a terminated employee has one.
   const showActions = canEdit && employee.status === "terminated";

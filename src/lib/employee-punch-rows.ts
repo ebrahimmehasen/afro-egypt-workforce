@@ -51,6 +51,7 @@ export async function leaveContext(db: Store, employee: Emp) {
           earnedOffDays: rule.earnedOffDays,
           annualUnits: accrual.annualUnits,
           eligibilityMonths: accrual.eligibilityMonths,
+          excusedNotFromBalance: accrual.excusedNotFromBalance,
         }),
       );
     }
@@ -92,6 +93,7 @@ export async function punchRows(employee: Emp, slice: Att[], chargeFor: (date: s
     midDayFor: (date) => midDayInputs(employee.id, date),
     chargeFor,
     recordedExcuseCountsAnyTime: ctx.recordedExcuseCountsAnyTime,
+    sickAlwaysPermitted: ctx.sickAlwaysPermitted,
     posted: [...ded, ...ot].map((p) => ({
       systemKey: p.systemKey!,
       amount: p.amount,

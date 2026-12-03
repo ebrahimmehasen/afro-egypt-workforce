@@ -361,6 +361,8 @@ const leaveAccrualSchema = z.object({
   annualNoticeHours: z.coerce.number().int().min(0).max(720),
   casualDaysPerYear: z.coerce.number().int().min(1).max(365),
   casualCapEnabled: bool,
+  sickAlwaysPermitted: bool,
+  excusedNotFromBalance: bool,
 });
 
 export async function saveLeaveAccrualSettings(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -372,9 +374,11 @@ export async function saveLeaveAccrualSettings(_prev: ActionState, formData: For
     annualNoticeHours: formData.get("annualNoticeHours"),
     casualDaysPerYear: formData.get("casualDaysPerYear"),
     casualCapEnabled: formData.get("casualCapEnabled"),
+    sickAlwaysPermitted: formData.get("sickAlwaysPermitted"),
+    excusedNotFromBalance: formData.get("excusedNotFromBalance"),
   });
   if (!parsed.success) return { error: t.validation.invalidData };
-  const { annualDaysPerYear, eligibilityMonths, annualNoticeHours, casualDaysPerYear, casualCapEnabled } = parsed.data;
+  const { annualDaysPerYear, eligibilityMonths, annualNoticeHours, casualDaysPerYear, casualCapEnabled, sickAlwaysPermitted, excusedNotFromBalance } = parsed.data;
 
   const before = await prisma.payrollSettings.findUnique({ where: { id: "singleton" } });
   await recordChangeAs(
@@ -382,14 +386,14 @@ export async function saveLeaveAccrualSettings(_prev: ActionState, formData: For
     {
       module: t.nav.settings,
       action: t.auditActions.editLeaveAccrualSettings,
-      oldValue: `annual: ${before?.annualDaysPerYear ?? "-"}, eligibility: ${before?.eligibilityMonths ?? "-"}, notice: ${before?.annualNoticeHours ?? "-"}, casual: ${before?.casualDaysPerYear ?? "-"} (cap ${before?.casualCapEnabled ? "on" : "off"})`,
-      newValue: `annual: ${annualDaysPerYear}, eligibility: ${eligibilityMonths}, notice: ${annualNoticeHours}, casual: ${casualDaysPerYear} (cap ${casualCapEnabled ? "on" : "off"})`,
+      oldValue: `annual: ${before?.annualDaysPerYear ?? "-"}, eligibility: ${before?.eligibilityMonths ?? "-"}, notice: ${before?.annualNoticeHours ?? "-"}, casual: ${before?.casualDaysPerYear ?? "-"} (cap ${before?.casualCapEnabled ? "on" : "off"}, sick always permitted ${before?.sickAlwaysPermitted ? "on" : "off"}, excused not from balance ${before?.excusedNotFromBalance ? "on" : "off"})`,
+      newValue: `annual: ${annualDaysPerYear}, eligibility: ${eligibilityMonths}, notice: ${annualNoticeHours}, casual: ${casualDaysPerYear} (cap ${casualCapEnabled ? "on" : "off"}, sick always permitted ${sickAlwaysPermitted ? "on" : "off"}, excused not from balance ${excusedNotFromBalance ? "on" : "off"})`,
     },
     (tx) =>
       tx.payrollSettings.upsert({
         where: { id: "singleton" },
-        update: { annualDaysPerYear, eligibilityMonths, annualNoticeHours, casualDaysPerYear, casualCapEnabled },
-        create: { id: "singleton", annualDaysPerYear, eligibilityMonths, annualNoticeHours, casualDaysPerYear, casualCapEnabled },
+        update: { annualDaysPerYear, eligibilityMonths, annualNoticeHours, casualDaysPerYear, casualCapEnabled, sickAlwaysPermitted, excusedNotFromBalance },
+        create: { id: "singleton", annualDaysPerYear, eligibilityMonths, annualNoticeHours, casualDaysPerYear, casualCapEnabled, sickAlwaysPermitted, excusedNotFromBalance },
       }),
   );
   for (const path of ["/settings", "/leaves", "/employees"]) revalidatePath(path);

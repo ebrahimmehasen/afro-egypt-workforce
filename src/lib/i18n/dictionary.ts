@@ -1022,6 +1022,10 @@ export interface Dictionary {
     casualDaysPerYearHint: string;
     casualCapEnabled: string;
     casualCapEnabledHint: string;
+    sickAlwaysPermitted: string;
+    sickAlwaysPermittedHint: string;
+    excusedNotFromBalance: string;
+    excusedNotFromBalanceHint: string;
     creditWorkedHolidays: string;
     creditWorkedHolidaysHint: string;
     recordedExcuseAnyTime: string;

@@ -104,6 +104,8 @@ export default async function SettingsPage() {
         annualNoticeHours={db.payrollSettings.annualNoticeHours}
         casualDaysPerYear={db.payrollSettings.casualDaysPerYear}
         casualCapEnabled={db.payrollSettings.casualCapEnabled}
+        sickAlwaysPermitted={db.payrollSettings.sickAlwaysPermitted ?? true}
+        excusedNotFromBalance={db.payrollSettings.excusedNotFromBalance ?? true}
       />
       <ApprovalSmsSection
         canManage={canManageEmployeeFiles(user)}

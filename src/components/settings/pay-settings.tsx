@@ -571,6 +571,8 @@ export function LeaveAccrualSection({
   annualNoticeHours,
   casualDaysPerYear,
   casualCapEnabled,
+  sickAlwaysPermitted,
+  excusedNotFromBalance,
   canManage,
 }: {
   annualDaysPerYear: number;
@@ -578,6 +580,8 @@ export function LeaveAccrualSection({
   annualNoticeHours: number;
   casualDaysPerYear: number;
   casualCapEnabled: boolean;
+  sickAlwaysPermitted: boolean;
+  excusedNotFromBalance: boolean;
   canManage: boolean;
 }) {
   const t = useT();
@@ -615,6 +619,20 @@ export function LeaveAccrualSection({
                 <span>
                   {p.casualCapEnabled}
                   <span className="block text-xs text-muted-foreground">{p.casualCapEnabledHint}</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm">
+                <Switch name="sickAlwaysPermitted" defaultChecked={sickAlwaysPermitted} />
+                <span>
+                  {p.sickAlwaysPermitted}
+                  <span className="block text-xs text-muted-foreground">{p.sickAlwaysPermittedHint}</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm">
+                <Switch name="excusedNotFromBalance" defaultChecked={excusedNotFromBalance} />
+                <span>
+                  {p.excusedNotFromBalance}
+                  <span className="block text-xs text-muted-foreground">{p.excusedNotFromBalanceHint}</span>
                 </span>
               </label>
             </div>
