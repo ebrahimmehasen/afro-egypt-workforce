@@ -15,7 +15,9 @@ const nextConfig = {
   // plain runtime require() instead of letting webpack try to bundle it, or
   // the build fails wherever it's reachable from an edge-candidate entry
   // point like instrumentation.ts ("Module not found: Can't resolve 'net'").
-  serverExternalPackages: ["node-zklib"],
+  serverExternalPackages: ["node-zklib", "pdfkit"],
+  // the answer-export route reads the Cairo font files at run time; tracing does not see a path built with process.cwd()
+  outputFileTracingIncludes: { "/api/assistant/export": ["./assets/fonts/**"] },
 };
 
 export default nextConfig;

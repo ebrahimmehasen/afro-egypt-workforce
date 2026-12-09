@@ -8,6 +8,7 @@ import { readEventStream } from "@/lib/assistant/stream-client";
 import { useT } from "@/components/providers/locale-provider";
 import { Button } from "@/components/ui/button";
 import { AssistantMessage } from "@/components/assistant/assistant-message";
+import { ExportButtons } from "@/components/assistant/export-buttons";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -199,6 +200,7 @@ export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {
               ) : (
                 <div key={m.id} data-msg-id={m.id} dir="auto" className="max-w-[92%] self-start rounded-2xl rounded-es-sm bg-muted px-3 py-2">
                   <AssistantMessage text={m.content} />
+                  {!m.id.startsWith("pending-") && <ExportButtons messageId={m.id} />}
                 </div>
               ),
             )}

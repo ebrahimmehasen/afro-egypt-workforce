@@ -1352,6 +1352,12 @@ export interface Dictionary {
     slots: Record<StandardAcknowledgmentKey, string>;
   };
   assistant: {
+    exportUnsupported: string;
+    exportNotFound: string;
+    exportFailed: string;
+    exportWord: string;
+    exportPdf: string;
+    exportExcel: string;
     title: string;
     hoverLabel: string;
     subtitle: string;
