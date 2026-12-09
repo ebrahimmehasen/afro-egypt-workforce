@@ -10,6 +10,10 @@ import { PageHeader } from "@/components/shared/page-header";
 import { LeaveFormDialog } from "@/components/leaves/leave-form-dialog";
 import { LeavesTable } from "@/components/leaves/leaves-table";
 import { PermissionDayRules } from "@/components/leaves/leave-form-dialog";
+import { LeaveDaysView } from "@/components/leaves/leave-days-view";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { leaveDayRows } from "@/lib/leave-day-rows";
+import type { DayKindOf } from "@/lib/leave-balance";
 import { loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
 import { at, dayTimes } from "@/lib/pay-engine";
 import { permissionKind, type PermissionKind } from "@/lib/mid-day-exits";
@@ -29,10 +33,12 @@ export default async function LeavesPage() {
   const switches = await loadScheduleSwitches();
   const accrual = await loadLeaveAccrualSettings();
   const balances: Record<string, LeaveBalance> = {};
+  const kindOfEmployee: Record<string, DayKindOf> = {};
   for (const e of employees) {
     const own = leaves.filter((l) => l.employeeId === e.id);
     const att = db.dailyAttendance.filter((a) => a.employeeId === e.id);
     const rule = balanceRule({ rotating: switches.rotating.has(e.id), ignoreHolidays: switches.ignoreHolidays.has(e.id), creditHolidays: switches.creditHolidays }, dayKindOf, { hireDate: e.hireDate, asOf: day, leaves: own, attendance: att });
+    kindOfEmployee[e.id] = rule.kindOf;
     balances[e.id] = annualLeaveBalance({
       hireDate: e.hireDate,
       leaves: own,
@@ -64,6 +70,9 @@ export default async function LeavesPage() {
     permissionKinds[l.id] = permissionKind(at(l.from, l.startTime, schedule.start), l.durationMinutes, dayTimes(l.from, schedule, rulesFor(ctx, e)).end);
   }
 
+  // the day-by-day view: each leave split into its days, with each employee's own day kinds (weekly off, holidays)
+  const dayRows = leaves.flatMap((l) => leaveDayRows(l, kindOfEmployee[l.employeeId] ?? dayKindOf));
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -71,7 +80,18 @@ export default async function LeavesPage() {
         description={t.leaves.description}
         actions={<LeaveFormDialog employees={employees} balances={balances} dayRules={dayRules} />}
       />
-      <LeavesTable leaves={sorted} employees={db.employees} canApprove={canApprove(user, "leaves")} canDelete={user.role === "admin"} permissionKinds={permissionKinds} />
+      <Tabs defaultValue="list" className="flex flex-col gap-4">
+        <TabsList className="w-fit">
+          <TabsTrigger value="list">{t.leaves.dayView.tabList}</TabsTrigger>
+          <TabsTrigger value="days">{t.leaves.dayView.tabDays}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="list">
+          <LeavesTable leaves={sorted} employees={db.employees} canApprove={canApprove(user, "leaves")} canDelete={user.role === "admin"} permissionKinds={permissionKinds} />
+        </TabsContent>
+        <TabsContent value="days">
+          <LeaveDaysView rows={dayRows} employees={employees.map((e) => ({ id: e.id, name: e.name, employeeNumber: e.employeeNumber }))} defaultMonth={day.slice(0, 7)} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

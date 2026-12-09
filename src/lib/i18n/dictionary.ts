@@ -572,6 +572,21 @@ export interface Dictionary {
     untilResult: string;
     errUntilNotLater: string;
     errUntilInvalid: string;
+    dayView: {
+      tabList: string;
+      tabDays: string;
+      month: string;
+      colDate: string;
+      colDay: string;
+      colKind: string;
+      colCounted: string;
+      kinds: { workday: string; weekly_off: string; holiday: string };
+      counted: string;
+      notCounted: string;
+      empty: string;
+      total: string;
+      weekdays: string[];
+    };
     colPaper: string;
     printPaper: string;
     errOutsideHours: string;
@@ -1439,6 +1454,7 @@ export interface Dictionary {
   };
   validation: {
     invalidData: string;
+    leaveTypeRetired: string;
     saveFailed: string;
     invalidFields: string;
     sessionExpired: string;

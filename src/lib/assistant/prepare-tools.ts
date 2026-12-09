@@ -9,7 +9,8 @@ import type { DeductionType, Employee, LeaveType } from "@/lib/types";
 // keeps the filled-in form for a short while and returns a link; the admin opens it, sees the form already
 // filled in on its page, and presses save himself.
 
-const LEAVE_TYPES: LeaveType[] = ["annual", "casual", "sick", "mission", "permission"];
+// «الإذن» is no longer filed (board, 9 Dec); the leave form and the server refuse it as well
+const LEAVE_TYPES: LeaveType[] = ["annual", "casual", "sick", "mission"];
 const DEDUCTION_TYPES: DeductionType[] = ["late", "absence", "early_leave", "permission", "unauthorized_exit", "penalty", "advance", "admin_deduction", "other"];
 const FORMS: DraftKind[] = ["leave", "overtime", "deduction", "work_request"];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;

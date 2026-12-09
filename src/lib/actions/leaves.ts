@@ -23,6 +23,7 @@ import { lockedDayCheck } from "@/lib/attendance-deductions";
 import { checkTimedPermission } from "@/lib/permission-request";
 import { durationFromUntil } from "@/lib/permission-duration";
 import { Dictionary } from "@/lib/i18n/dictionary";
+import { isRetiredLeaveType } from "@/lib/leave-types";
 
 const leaveSchema = z.object({
   employeeId: z.string().min(1),
@@ -105,6 +106,8 @@ export async function createLeave(_prev: ActionState, formData: FormData): Promi
   const t = await getT();
   const parsed = leaveSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: t.validation.invalidData };
+  // «الإذن» can no longer be filed (board, 9 Dec). Refused here, before anything else is looked at; old rows are untouched.
+  if (isRetiredLeaveType(parsed.data.type)) return { error: t.validation.leaveTypeRetired, fields: ["type"] };
 
   // A self-service account may only file for itself; anyone else only within
   // the employees they can see. (Server actions are callable directly, so the
