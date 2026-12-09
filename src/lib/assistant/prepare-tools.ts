@@ -4,13 +4,14 @@ import { DRAFT_PAGES, type DraftKind, type DraftValues } from "@/lib/assistant/d
 import { clip, isDay, str } from "@/lib/assistant/system-tools";
 import { deductionTypeLabel, leaveTypeLabel } from "@/lib/i18n/labels";
 import type { DeductionType, Employee, LeaveType } from "@/lib/types";
+import { NEW_DEDUCTION_TYPES } from "@/lib/deduction-types";
 
 // The one tool that gets something done: it fills in a form for the admin. It saves nothing in the system. It
 // keeps the filled-in form for a short while and returns a link; the admin opens it, sees the form already
 // filled in on its page, and presses save himself.
 
 const LEAVE_TYPES: LeaveType[] = ["annual", "casual", "sick", "mission", "permission"];
-const DEDUCTION_TYPES: DeductionType[] = ["late", "absence", "early_leave", "permission", "unauthorized_exit", "penalty", "advance", "admin_deduction", "other"];
+const DEDUCTION_TYPES: DeductionType[] = NEW_DEDUCTION_TYPES;
 const FORMS: DraftKind[] = ["leave", "overtime", "deduction", "work_request"];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 

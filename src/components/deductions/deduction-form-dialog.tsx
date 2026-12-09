@@ -18,7 +18,8 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { DeductionType, Employee } from "@/lib/types";
+import { Employee } from "@/lib/types";
+import { NEW_DEDUCTION_TYPES } from "@/lib/deduction-types";
 import { today } from "@/lib/today";
 import { useAssistantDraft } from "@/components/assistant/draft-provider";
 import { AssistantDraftNotice } from "@/components/assistant/draft-notice";
@@ -31,7 +32,6 @@ function SubmitButton() {
   return <Button type="submit" disabled={pending}>{pending ? t.common.saving : t.deductions.submitDeduction}</Button>;
 }
 
-const DEDUCTION_TYPES: DeductionType[] = ["late", "absence", "early_leave", "permission", "unauthorized_exit", "penalty", "advance", "admin_deduction", "other"];
 
 export function DeductionFormDialog({ employees }: { employees: Employee[] }) {
   const t = useT();
@@ -73,7 +73,7 @@ export function DeductionFormDialog({ employees }: { employees: Employee[] }) {
             <Select name="type" defaultValue={typeof seed?.type === "string" ? seed.type : "penalty"}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {DEDUCTION_TYPES.map((value) => (
+                {NEW_DEDUCTION_TYPES.map((value) => (
                   <SelectItem key={value} value={value}>{deductionTypeLabel(value, t)}</SelectItem>
                 ))}
               </SelectContent>

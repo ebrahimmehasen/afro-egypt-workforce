@@ -1486,6 +1486,7 @@ export const ar: Dictionary = {
       role: "الدور",
     },
     notAllowed: "غير مسموح لك بتنفيذ هذا الإجراء — حسابك للعرض فقط",
+    deductionTypeRetired: "نوع الخصم ده لم يعد متاحًا للإدخال الجديد — اختر تأخير أو غياب أو انصراف مبكر أو نوعًا آخر",
     notFound: "غير موجود",
     selectEmployee: "اختر الموظف",
     positiveAmount: "القيمة يجب أن تكون رقمًا موجبًا",

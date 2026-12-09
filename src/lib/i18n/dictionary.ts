@@ -1444,6 +1444,7 @@ export interface Dictionary {
     sessionExpired: string;
     fieldProblems: Record<string, string>;
     notAllowed: string;
+    deductionTypeRetired: string;
     notFound: string;
     selectEmployee: string;
     positiveAmount: string;

@@ -11,6 +11,7 @@ import { ActionState } from "@/hooks/use-action-feedback";
 import { getT } from "@/lib/i18n";
 import { deductionTypeLabel } from "@/lib/i18n/labels";
 import { hasPermission } from "@/lib/permissions";
+import { retiredTypeRefused } from "@/lib/deduction-types";
 import { canViewEmployee } from "@/lib/scope";
 import { dayStr } from "@/lib/serialize";
 import { scheduleAttendanceEffects } from "@/lib/attendance-effects";
@@ -30,6 +31,7 @@ export async function createDeduction(_prev: ActionState, formData: FormData): P
   const t = await getT();
   const parsed = deductionSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: t.validation.invalidData };
+  if (retiredTypeRefused(parsed.data.type)) return { error: t.validation.deductionTypeRetired };
   const actor = await getSession();
   // only for an employee the account can see (a department supervisor: their department)
   if (!actor || !(await canViewEmployee(actor, parsed.data.employeeId))) return { error: t.validation.notAllowed };
@@ -50,6 +52,8 @@ export async function createDeduction(_prev: ActionState, formData: FormData): P
 
 export async function applyCreateDeduction(payload: DeductionPayload, actorName: string): Promise<ActionState> {
   const t = await getT();
+  // also here: an older request still waiting in the queue can no longer be approved onto a retired type
+  if (retiredTypeRefused(payload.type)) return { error: t.validation.deductionTypeRetired };
   try {
     await recordChangeAs(
       actorName,
@@ -150,6 +154,8 @@ export async function updateDeduction(_prev: ActionState, formData: FormData): P
   const existing = await prisma.deduction.findUnique({ where: { id: parsed.data.id } });
   if (!existing) return { error: t.validation.notFound };
   if (!(await canViewEmployee(user, existing.employeeId))) return { error: t.validation.notAllowed };
+  // a record may keep the retired type it already has (edit its amount or reason), never be moved onto one
+  if (retiredTypeRefused(parsed.data.type, existing.type)) return { error: t.validation.deductionTypeRetired };
 
   return gate(
     {
@@ -168,6 +174,7 @@ export async function applyUpdateDeduction(payload: UpdateDeductionPayload, acto
   const t = await getT();
   const existing = await prisma.deduction.findUnique({ where: { id: payload.id } });
   if (!existing) return { error: t.validation.notFound };
+  if (retiredTypeRefused(payload.type, existing.type)) return { error: t.validation.deductionTypeRetired };
   try {
     await recordChangeAs(
       actorName,

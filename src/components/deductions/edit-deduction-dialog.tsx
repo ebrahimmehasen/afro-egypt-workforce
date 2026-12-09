@@ -13,9 +13,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Deduction, DeductionType } from "@/lib/types";
+import { Deduction } from "@/lib/types";
+import { editDeductionTypes } from "@/lib/deduction-types";
 
-const DEDUCTION_TYPES: DeductionType[] = ["late", "permission_overrun", "absence", "early_leave", "permission", "unauthorized_exit", "penalty", "advance", "admin_deduction", "other"];
 
 function SaveButton() {
   const { pending } = useFormStatus();
@@ -49,7 +49,7 @@ export function EditDeductionDialog({ deduction, employeeName }: { deduction: De
             <Select name="type" defaultValue={deduction.type}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {DEDUCTION_TYPES.map((value) => (
+                {editDeductionTypes(deduction.type).map((value) => (
                   <SelectItem key={value} value={value}>{deductionTypeLabel(value, t)}</SelectItem>
                 ))}
               </SelectContent>
