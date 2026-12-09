@@ -42,6 +42,15 @@ export interface PlainBlock {
   rows?: string[][];
 }
 
+/** A list marker is not part of a name or a figure: «• أحمد علي» and «أحمد•علي» are both «أحمد علي» in a table cell. */
+export function cellText(text: string): string {
+  return text
+    .replace(/^\s*(?:[•▪◦‣●·]|[-*–]\s)\s*/, "")
+    .replace(/\s*[•▪◦‣●]\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function plainBlocks(markdown: string): PlainBlock[] {
   return parseBlocks(markdown).map((b): PlainBlock => {
     switch (b.type) {
@@ -49,7 +58,7 @@ export function plainBlocks(markdown: string): PlainBlock[] {
       case "paragraph": return { type: "paragraph", text: plain(b.text) };
       case "ul":
       case "ol": return { type: b.type, items: b.items.map(plain) };
-      case "table": return { type: "table", header: b.header.map(plain), rows: b.rows.map((r) => r.map(plain)) };
+      case "table": return { type: "table", header: b.header.map((c) => cellText(plain(c))), rows: b.rows.map((r) => r.map((c) => cellText(plain(c)))) };
     }
   });
 }
@@ -101,7 +110,20 @@ export function buildXlsx(blocks: PlainBlock[]): Buffer {
 export async function buildDocx(blocks: PlainBlock[]): Promise<Buffer> {
   const rtlDoc = blocks.some((b) => isRtlText(JSON.stringify(b)));
   const FONT = "Cairo";
-  const run = (text: string, bold = false, size?: number) => new TextRun({ text, bold, font: FONT, rightToLeft: isRtlText(text) || rtlDoc, size });
+  // Cairo travels inside the file, but only Word reads an embedded font. The title, the text and the lists fall back to
+  // Arial (on every Windows, Mac and Office machine, and metric-matched elsewhere) for every script slot, so they
+  // never depend on a font that may not be installed; the table keeps the embedded Cairo.
+  const FALLBACK = "Arial";
+  const run = (text: string, bold = false, size?: number, family: string = FALLBACK) =>
+    new TextRun({
+      text,
+      bold,
+      boldComplexScript: bold,
+      font: { ascii: family, hAnsi: family, cs: family, eastAsia: family },
+      rightToLeft: isRtlText(text) || rtlDoc,
+      size,
+      sizeComplexScript: size,
+    });
   const para = (text: string, extra: ConstructorParameters<typeof Paragraph>[0] = {}) =>
     new Paragraph({ bidirectional: rtlDoc, alignment: rtlDoc ? AlignmentType.RIGHT : AlignmentType.LEFT, spacing: { after: 120 }, children: [run(text)], ...(extra as object) });
 
@@ -115,7 +137,7 @@ export async function buildDocx(blocks: PlainBlock[]): Promise<Buffer> {
     else if (b.type === "ol") (b.items ?? []).forEach((i, n) => children.push(para(`${n + 1}. ${i}`)));
     else if (b.type === "table") {
       const cell = (t: string, bold: boolean) =>
-        new TableCell({ children: [new Paragraph({ bidirectional: rtlDoc, alignment: rtlDoc ? AlignmentType.RIGHT : AlignmentType.LEFT, children: [run(t, bold, 20)] })] });
+        new TableCell({ children: [new Paragraph({ bidirectional: rtlDoc, alignment: rtlDoc ? AlignmentType.RIGHT : AlignmentType.LEFT, children: [run(t, bold, 20, FONT)] })] });
       const cols = b.header?.length ?? 0;
       children.push(
         new Table({
@@ -147,14 +169,30 @@ export async function buildDocx(blocks: PlainBlock[]): Promise<Buffer> {
 
 const bidi = bidiFactory();
 
-/** A line in the order it is drawn left to right: runs of one direction, each drawn with its own shaping. */
-function visualRuns(line: string, baseRtl: boolean): { text: string; rtl: boolean }[] {
+/** One piece of a line, placed left to right: a word (never a space) at x, in a run of one direction. */
+export interface PlacedWord {
+  text: string;
+  x: number;
+  width: number;
+  rtl: boolean;
+}
+
+/**
+ * One line, laid out left to right by the Unicode bidirectional algorithm: the line is cut into runs of one
+ * embedding level (Arabic, Latin, numbers), the runs are put in visual order, the brackets inside right-to-left
+ * runs are mirrored, and each run is split into words. Words are the only thing drawn — the space between two
+ * words is a gap worked out from the font's space width, so no run can ever be jammed against the next one
+ * (a font's shaping drops a space at the edge of a run). `measure` is the width of a string in the font in use.
+ */
+export function layoutLine(line: string, baseRtl: boolean, measure: (s: string) => number): { words: PlacedWord[]; width: number } {
   const { levels } = bidi.getEmbeddingLevels(line, baseRtl ? "rtl" : "ltr");
+  const mirrored = bidi.getMirroredCharactersMap(line, levels);
   const runs: { text: string; level: number }[] = [];
   for (let i = 0; i < line.length; i++) {
+    const ch = levels[i] % 2 === 1 ? (mirrored.get(i) ?? line[i]) : line[i];
     const last = runs[runs.length - 1];
-    if (last && last.level === levels[i]) last.text += line[i];
-    else runs.push({ text: line[i], level: levels[i] });
+    if (last && last.level === levels[i]) last.text += ch;
+    else runs.push({ text: ch, level: levels[i] });
   }
   // UAX #9 rule L2: from the highest level down to the lowest odd one, reverse every sequence at that level or above
   const max = Math.max(0, ...runs.map((r) => r.level));
@@ -164,12 +202,29 @@ function visualRuns(line: string, baseRtl: boolean): { text: string; rtl: boolea
       if (runs[i].level < lvl) { i++; continue; }
       let j = i;
       while (j < runs.length && runs[j].level >= lvl) j++;
-      const seg = runs.slice(i, j).reverse();
-      runs.splice(i, j - i, ...seg);
+      runs.splice(i, j - i, ...runs.slice(i, j).reverse());
       i = j;
     }
   }
-  return runs.map((r) => ({ text: r.text, rtl: r.level % 2 === 1 }));
+
+  const space = measure("a a") - measure("aa");
+  const words: PlacedWord[] = [];
+  let x = 0;
+  for (const run of runs) {
+    const rtl = run.level % 2 === 1;
+    const tokens = run.text.split(/(\s+)/).filter(Boolean);
+    // inside a right-to-left run the first word is the rightmost one
+    for (const token of rtl ? tokens.reverse() : tokens) {
+      if (/^\s+$/.test(token)) { x += space * token.length; continue; }
+      // the font reverses a right-to-left word only when it has Arabic letters in it; a word of brackets and marks
+      // ("(.") is reversed here, so that it reads from the right like the rest of the run
+      const text = rtl && !ARABIC.test(token) ? Array.from(token).reverse().join("") : token;
+      const width = measure(text);
+      words.push({ text, x, width, rtl });
+      x += width;
+    }
+  }
+  return { words, width: x };
 }
 
 export function buildPdf(blocks: PlainBlock[]): Promise<Buffer> {
@@ -203,13 +258,9 @@ export function buildPdf(blocks: PlainBlock[]): Promise<Buffer> {
   /** Draws one line inside [x, x+width], right-aligned for an Arabic line. */
   const drawLine = (line: string, x: number, y: number, width: number) => {
     const rtl = isRtlText(line) || (rtlDoc && !/[A-Za-z]/.test(line));
-    const runs = visualRuns(line, rtl);
-    const total = runs.reduce((s, r) => s + doc.widthOfString(r.text), 0);
-    let cx = rtl ? x + width - total : x;
-    for (const r of runs) {
-      doc.text(r.text, cx, y, { lineBreak: false });
-      cx += doc.widthOfString(r.text);
-    }
+    const { words, width: total } = layoutLine(line, rtl, (t) => doc.widthOfString(t));
+    const left = rtl ? x + width - total : x;
+    for (const w of words) doc.text(w.text, left + w.x, y, { lineBreak: false });
   };
 
   const textBlock = (text: string, font: "body" | "bold", size: number, gap: number) => {
