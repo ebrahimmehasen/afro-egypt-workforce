@@ -342,6 +342,7 @@ export const ar: Dictionary = {
     archivedViewTitle: "الموظفون المؤرشفون",
     backToActiveList: "القائمة العادية",
     savedEmployee: "تم حفظ الموظف",
+    driverLicenseReminder: "السواق لازم ترفع له رخصة القيادة من صفحته، وهتظهر ناقصة لحد ما تترفع",
     savedEdits: "تم حفظ التعديلات",
     numberTaken: "ما قدرناش ندّي الموظف رقم جديد في القسم ده لأن الرقم متاخد — ما اتحفظش حاجة، جرّب تاني.",
     backToList: "الرجوع لقائمة الموظفين",
