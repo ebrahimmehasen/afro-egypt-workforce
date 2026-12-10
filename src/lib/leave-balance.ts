@@ -42,7 +42,7 @@ export type DayKindOf = (day: string) => DayKind;
 const everyDayWorks: DayKindOf = () => "workday";
 
 /** Leave types that are a day of absence. A mission or a short permission is not: it costs nothing and takes nothing. */
-export const ABSENCE_LEAVE_TYPES = ["annual", "casual", "sick", "unpaid", "excused_absence"];
+export const ABSENCE_LEAVE_TYPES = ["annual", "casual", "sick", "unpaid", "excused_absence", "day_by_day"];
 
 /**
  * Absence leave types that are NOT taken from the annual balance (board rule, Dec 2): an excused absence is a day
@@ -50,6 +50,12 @@ export const ABSENCE_LEAVE_TYPES = ["annual", "casual", "sick", "unpaid", "excus
  * the same day is never charged to the balance twice.
  */
 export const LEAVE_TYPES_NOT_FROM_BALANCE = ["excused_absence"];
+
+/**
+ * «يوم بيوم» (board, 10 Dec): a day of absence that costs pay like an excused absence or a sick day, but — unlike the
+ * excused absence — no Settings switch can make it draw on the balance: it never does.
+ */
+export const LEAVE_TYPES_NEVER_FROM_BALANCE = ["day_by_day"];
 
 export type LeaveRequestStatus = "pending" | "approved" | "rejected";
 
@@ -180,7 +186,7 @@ export function leaveCharges(input: {
   const charged = new Map<string, { sandwiched: boolean; fromBalance: boolean }>();
   for (const l of input.leaves) {
     if (l.status !== "approved" || !ABSENCE_LEAVE_TYPES.includes(l.type)) continue;
-    const fromBalance = input.excusedNotFromBalance === false || !LEAVE_TYPES_NOT_FROM_BALANCE.includes(l.type);
+    const fromBalance = !LEAVE_TYPES_NEVER_FROM_BALANCE.includes(l.type) && (input.excusedNotFromBalance === false || !LEAVE_TYPES_NOT_FROM_BALANCE.includes(l.type));
     for (const { day, kind } of chargedLeaveDays(l.from, l.to, kindOf)) {
       if (inYear(day)) charged.set(day, { sandwiched: kind === "weekly_off", fromBalance });
     }
@@ -333,6 +339,7 @@ export function annualLeaveBalance(input: {
   const ahead = new Set<string>();
   for (const l of leaves) {
     if (l.status === "rejected" || !ABSENCE_LEAVE_TYPES.includes(l.type)) continue;
+    if (LEAVE_TYPES_NEVER_FROM_BALANCE.includes(l.type)) continue;
     if (LEAVE_TYPES_NOT_FROM_BALANCE.includes(l.type) && input.excusedNotFromBalance !== false) continue;
     for (const { day } of chargedLeaveDays(l.from, l.to, kindOf)) {
       if (day > asOf && day.startsWith(`${year}-`)) ahead.add(day);

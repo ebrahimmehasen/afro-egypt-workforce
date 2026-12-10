@@ -306,8 +306,10 @@ export function absenceDaysCharged(
   if (status === "absent") return rules.unpermittedAbsenceDays;
   if (status !== "leave" && status !== "excused_absence") return 0;
   if (!leave) return rules.unpermittedAbsenceDays;
-  // «يوم بيوم» is a paid leave that takes nothing from the balance and costs no pay (board, 10 Dec): like a mission, it is no absence
-  if (leave.type === "mission" || leave.type === "permission" || leave.type === "day_by_day") return 0;
+  if (leave.type === "mission" || leave.type === "permission") return 0;
+  // «يوم بيوم» (board, 10 Dec) is charged the same way as a sick day or an excused absence: the permitted rate, with no
+  // advance-notice rule, however late it was recorded. It takes nothing from the leave balance (leave-balance.ts).
+  if (leave.type === "day_by_day") return rules.permittedAbsenceDays;
   // Sick leave needs no advance notice (board rule, Dec 3): filed the same day or the day after, it is always the
   // permitted rate — the late-request 2-day rate never applies to it. Switch, ON by default (Settings); turning it off
   // sends sick days back through the notice rule below.
