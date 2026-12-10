@@ -52,6 +52,7 @@ export function leaveTypeLabel(type: LeaveType, t: Dictionary): string {
     mission: t.leaveTypes.mission,
     permission: t.leaveTypes.permission,
     excused_absence: t.leaveTypes.excusedAbsence,
+    day_by_day: t.leaveTypes.dayByDay,
   };
   return map[type];
 }

@@ -54,7 +54,7 @@ describe("«الإذن» is refused for a new request", () => {
     expect(created[0]).toMatchObject({ employeeId: "E1", type: "sick", status: "pending", startTime: null });
   });
   it("the form offers annual, casual and sick, and not the removed type", () => {
-    expect(NEW_LEAVE_TYPES).toEqual(["annual", "casual", "sick"]);
+    expect(NEW_LEAVE_TYPES).toEqual(["annual", "casual", "sick", "day_by_day"]);
     expect(isRetiredLeaveType("permission")).toBe(true);
     for (const t of NEW_LEAVE_TYPES) expect(isRetiredLeaveType(t)).toBe(false);
   });

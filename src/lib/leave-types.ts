@@ -9,6 +9,6 @@ import type { LeaveType } from "@/lib/types";
 export const RETIRED_LEAVE_TYPES: LeaveType[] = ["permission"];
 
 /** The types a new request may carry, in the order the form lists them. */
-export const NEW_LEAVE_TYPES: LeaveType[] = ["annual", "casual", "sick"];
+export const NEW_LEAVE_TYPES: LeaveType[] = ["annual", "casual", "sick", "day_by_day"];
 
 export const isRetiredLeaveType = (type: string): boolean => (RETIRED_LEAVE_TYPES as string[]).includes(type);

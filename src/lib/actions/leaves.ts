@@ -27,7 +27,7 @@ import { isRetiredLeaveType } from "@/lib/leave-types";
 
 const leaveSchema = z.object({
   employeeId: z.string().min(1),
-  type: z.enum(["annual", "casual", "sick", "unpaid", "mission", "permission", "excused_absence"]),
+  type: z.enum(["annual", "casual", "sick", "unpaid", "mission", "permission", "excused_absence", "day_by_day"]),
   from: z.string().min(1),
   to: z.string().min(1),
   // optional: a leave or excuse can be filed without one (saved as "")

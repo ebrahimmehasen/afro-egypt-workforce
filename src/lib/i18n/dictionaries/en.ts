@@ -574,7 +574,7 @@ export const en: Dictionary = {
     printPaper: "Print leave paper",
     dayView: {
       tabList: "Requests",
-      tabDays: "Day by day",
+      tabDays: "Daily breakdown",
       month: "Month",
       colDate: "Date",
       colDay: "Day",
@@ -1448,6 +1448,7 @@ export const en: Dictionary = {
     mission: "Mission",
     permission: "Permission",
     excusedAbsence: "Excused Absence",
+    dayByDay: "Day by day",
   },
   deductionTypes: {
     late: "Lateness",

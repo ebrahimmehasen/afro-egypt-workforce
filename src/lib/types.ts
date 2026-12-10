@@ -149,7 +149,8 @@ export type LeaveType =
   | "unpaid"
   | "mission"
   | "permission"
-  | "excused_absence";
+  | "excused_absence"
+  | "day_by_day";
 
 export type RequestStatus = "pending" | "approved" | "rejected";
 

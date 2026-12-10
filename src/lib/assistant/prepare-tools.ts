@@ -11,7 +11,7 @@ import { NEW_DEDUCTION_TYPES } from "@/lib/deduction-types";
 // filled in on its page, and presses save himself.
 
 // «الإذن» is no longer filed (board, 9 Dec); the leave form and the server refuse it as well
-const LEAVE_TYPES: LeaveType[] = ["annual", "casual", "sick", "mission"];
+const LEAVE_TYPES: LeaveType[] = ["annual", "casual", "sick", "mission", "day_by_day"];
 const DEDUCTION_TYPES: DeductionType[] = NEW_DEDUCTION_TYPES;
 const FORMS: DraftKind[] = ["leave", "overtime", "deduction", "work_request"];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;

@@ -1426,6 +1426,7 @@ export interface Dictionary {
     mission: string;
     permission: string;
     excusedAbsence: string;
+    dayByDay: string;
   };
   deductionTypes: {
     late: string;

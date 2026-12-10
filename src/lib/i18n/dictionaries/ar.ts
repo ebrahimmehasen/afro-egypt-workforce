@@ -574,7 +574,7 @@ export const ar: Dictionary = {
     printPaper: "طباعة ورقة الإجازة",
     dayView: {
       tabList: "الطلبات",
-      tabDays: "يوم بيوم",
+      tabDays: "تفصيل الأيام",
       month: "الشهر",
       colDate: "التاريخ",
       colDay: "اليوم",
@@ -1448,6 +1448,7 @@ export const ar: Dictionary = {
     mission: "مأمورية",
     permission: "إذن",
     excusedAbsence: "غياب بعذر",
+    dayByDay: "يوم بيوم",
   },
   deductionTypes: {
     late: "تأخير",

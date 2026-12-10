@@ -86,6 +86,7 @@ enum LeaveType {
   mission
   permission
   excused_absence
+  day_by_day
 }
 
 enum RequestStatus {
