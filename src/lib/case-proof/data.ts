@@ -30,15 +30,19 @@ function audienceFor(user: User): Audience | null {
   return null;
 }
 
+/** Who reads what the AI made of the photos: the system admin only. */
+export const seesCaseAi = (user: Pick<User, "role">) => user.role === "admin";
+
 /** The linked employees this user may see (all for the admin, only their own departments' otherwise). The photo rows are
  * never scoped per employee (a case's photos are not employee-specific), only never leaking the photoKey itself. */
-function shape(row: Row, departments: string[] | null): VisibleCase {
+function shape(row: Row, departments: string[] | null, seesAi: boolean): VisibleCase {
   const { links, photos, ...rest } = row;
   const employees = links
     .map((l) => ({ id: l.employee.id, name: l.employee.name, employeeNumber: l.employee.employeeNumber, departmentId: l.employee.departmentId, departmentName: l.employee.department.name }))
     .filter((e) => departments === null || departments.includes(e.departmentId))
     .sort((a, b) => a.name.localeCompare(b.name));
-  return { ...rest, employees, photos };
+  // the AI analysis is for the system admin only (board, 10 Dec): nobody else's page, tab or audit entry carries it
+  return { ...rest, ...(seesAi ? {} : { aiDraft: null, aiGenerated: false }), employees, photos };
 }
 
 const visibleWhere = (departments: string[] | null) =>
@@ -63,7 +67,7 @@ export async function loadCaseProofs(user: User, opts: { employeeId?: string; st
     orderBy: { createdAt: "desc" },
     take: 300,
   });
-  return rows.map((r) => shape(r, departments));
+  return rows.map((r) => shape(r, departments, seesCaseAi(user)));
 }
 
 /** One case, only if this user may see it (otherwise null, the same as a case that does not exist). */
@@ -72,7 +76,7 @@ export async function loadCaseProof(user: User, id: string): Promise<VisibleCase
   if (!audience) return null;
   const { departments, onlyStatus } = audience;
   const row = await prisma.caseProof.findFirst({ where: { id, ...visibleWhere(departments), ...(onlyStatus ? { status: onlyStatus } : {}) }, include });
-  return row ? shape(row, departments) : null;
+  return row ? shape(row, departments, seesCaseAi(user)) : null;
 }
 
 /**

@@ -161,8 +161,9 @@ describe.skipIf(!hasDb)("adding and removing photos re-reads the FULL current se
     const result = await addCaseProofPhotos(id, addForm([{ bytes: png(2), type: "image/png" }, { bytes: png(3), type: "image/png" }]));
     expect(result.success).toBe(true);
     expect(result.photos).toHaveLength(3);
-    expect(result.draft).toBe("AI: now three photos, a cracked carton and a spill.");
-    expect(result.aiAvailable).toBe(true);
+    // stored for the admin, never handed back to the head who raised it
+    expect(result.draft).toBeNull();
+    expect(result.aiAvailable).toBe(false);
 
     expect(aiCalls).toHaveLength(1);
     expect(aiCalls[0].images).toHaveLength(3); // the full set, not just the two just added
@@ -235,7 +236,7 @@ describe.skipIf(!hasDb)("a refreshed AI draft never overwrites the supervisor's 
     aiImpl = async () => ({ ok: true, text: "AI: a fresh re-suggestion after the new photo." });
     const result = await addCaseProofPhotos(id, addForm([{ bytes: png(2), type: "image/png" }]));
     expect(result.success).toBe(true);
-    expect(result.draft).toBe("AI: a fresh re-suggestion after the new photo.");
+    expect(result.draft).toBeNull();
 
     const row = await prisma.caseProof.findUnique({ where: { id } });
     expect(row!.finalText).toBe("Written by the supervisor, not the AI."); // untouched

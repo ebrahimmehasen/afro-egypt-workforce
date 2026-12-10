@@ -188,7 +188,8 @@ describe.skipIf(!hasDb)("the AI draft and its fallback", () => {
     aiImpl = async () => ({ ok: true, text: "A cracked carton on the packing line." });
     const who = supA();
     const body = (await (await post(who, empA)).json()) as { id: string; draft: string | null; aiAvailable: boolean };
-    expect(body).toMatchObject({ draft: "A cracked carton on the packing line.", aiAvailable: true });
+    // the head who raises gets none of it back; it is stored for the admin
+    expect(body).toMatchObject({ draft: null, aiAvailable: false });
     expect(await prisma.caseProof.findUnique({ where: { id: body.id } })).toMatchObject({ aiDraft: "A cracked carton on the packing line.", aiGenerated: true, finalText: null, status: "draft" });
     expect(aiCalls).toHaveLength(1);
     // the department and the uploader only: the employee name is never handed to the AI
@@ -204,7 +205,8 @@ describe.skipIf(!hasDb)("the AI draft and its fallback", () => {
     const res = await post(who, empA);
     expect(res.status).toBe(200);
     const body = (await res.json()) as { id: string; draft: string | null; aiAvailable: boolean; reason?: string };
-    expect(body).toMatchObject({ draft: null, aiAvailable: false, reason: "unavailable" });
+    expect(body).toMatchObject({ draft: null, aiAvailable: false });
+    expect(body.reason).toBeUndefined();
     expect(await prisma.caseProof.findUnique({ where: { id: body.id } })).toMatchObject({ aiDraft: null, aiGenerated: false });
 
     session = who;
@@ -228,6 +230,20 @@ describe.skipIf(!hasDb)("the AI draft and its fallback", () => {
   });
 });
 
+describe.skipIf(!hasDb)("the AI analysis is for the system admin only", () => {
+  it("the admin gets it on upload and reads it on a case a head raised; the head never does", async () => {
+    aiImpl = async () => ({ ok: true, text: "AI: analysis for the admin." });
+    expect(await (await post(admin(), empA)).json()).toMatchObject({ draft: "AI: analysis for the admin.", aiAvailable: true });
+
+    const who = supA();
+    const { id } = (await (await post(who, empA)).json()) as { id: string };
+    session = who;
+    await saveCaseProof({}, form({ id, text: "The head's own words." }));
+    expect(await loadCaseProof(who, id)).toMatchObject({ aiDraft: null, aiGenerated: false, finalText: "The head's own words." });
+    expect(await loadCaseProof(admin(), id)).toMatchObject({ aiDraft: "AI: analysis for the admin.", aiGenerated: true, finalText: "The head's own words." });
+  });
+});
+
 describe.skipIf(!hasDb)("saving, editing and the audit trail", () => {
   it("the first save records the AI draft as the old text and the edited text as the new; an edit records the previous text", async () => {
     aiImpl = async () => ({ ok: true, text: "AI: a broken pallet." });
@@ -243,7 +259,8 @@ describe.skipIf(!hasDb)("saving, editing and the audit trail", () => {
 
     const saves = await prisma.auditLogEntry.findMany({ where: { userName: ACTOR, action: ar.auditActions.saveCaseProof, newValue: { contains: "10:00" } } });
     expect(saves).toHaveLength(1);
-    expect(saves[0]).toMatchObject({ oldValue: "AI: a broken pallet.", module: ar.caseProof.title });
+    // the head never saw the analysis, so the audit entry (a grantable page) does not carry it either
+    expect(saves[0]).toMatchObject({ oldValue: "-", module: ar.caseProof.title });
     expect(saves[0].reason).toContain(`${TAG}-A`);
     const edits = await prisma.auditLogEntry.findMany({ where: { userName: ACTOR, action: ar.auditActions.editCaseProof, newValue: { contains: "10:05" } } });
     expect(edits).toHaveLength(1);
@@ -388,7 +405,7 @@ describe.skipIf(!hasDb)("severity and estimated loss %: optional, supervisor-onl
     const who = supA();
     const res = await post(who, empA);
     const body = (await res.json()) as { id: string; draft: string | null; aiAvailable: boolean };
-    expect(body).toMatchObject({ draft: "AI: oil on the floor.", aiAvailable: true });
+    expect(body).toMatchObject({ draft: null, aiAvailable: false });
     expect(aiCalls.at(-1)).toMatchObject({ context: { department: `${TAG} A`, uploader: ACTOR, locale: "ar" } });
     expect(JSON.stringify(aiCalls.at(-1))).not.toMatch(/severity|estimatedLoss/i);
     expect(await prisma.caseProof.findUnique({ where: { id: body.id } })).toMatchObject({ aiDraft: "AI: oil on the floor.", aiGenerated: true, severity: null, estimatedLossPercent: null });

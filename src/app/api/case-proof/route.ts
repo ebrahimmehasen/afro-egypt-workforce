@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { takeSlot } from "@/lib/assistant/rate-limit";
 import { CASE_PROOF_LIMITS as L } from "@/lib/case-proof/config";
 import { canUseCaseProof, canUseEmployees } from "@/lib/case-proof/access";
+import { seesCaseAi } from "@/lib/case-proof/data";
 import { CASE_PROOF_STORAGE_ROOT, checkCasePhoto } from "@/lib/case-proof/files";
 import { requestCaseSetDraft } from "@/lib/case-proof/ai-draft";
 
@@ -20,7 +21,7 @@ import { requestCaseSetDraft } from "@/lib/case-proof/ai-draft";
  * Every photo is checked (type, magic bytes, size) BEFORE any of them is written: one bad photo refuses the whole request, with
  * nothing stored. Stores the photos (random names, private folder, in the order picked), creates the case as a DRAFT with one
  * link per employee and one CaseProofPhoto per photo (the first also mirrored onto the case's own legacy columns, for
- * back-compat), asks the AI for ONE combined draft for the whole set (given the department(s) and the uploader, never an
+ * back-compat), asks the AI for ONE combined draft for the whole set (returned to the system admin only) (given the department(s) and the uploader, never an
  * employee name), and answers { id, draft, aiAvailable, photos }. When the AI is not available the draft is null and the
  * supervisor writes the description himself: a description is never invented. Nothing here touches attendance, payroll or any
  * pay rule.
@@ -109,5 +110,7 @@ export async function POST(req: NextRequest) {
   }).catch(() => ({ ok: false as const, reason: "unavailable" as const }));
   if (draft.ok) await prisma.caseProof.update({ where: { id }, data: { aiDraft: draft.text, aiGenerated: true } });
 
-  return json({ id, draft: draft.ok ? draft.text : null, aiAvailable: draft.ok, reason: draft.ok ? undefined : draft.reason, employees: target.employees.length, photos: createdPhotos });
+  // the analysis is stored for the admin; anyone else who raises a case gets none of it back
+  const ai = seesCaseAi(user) ? { draft: draft.ok ? draft.text : null, aiAvailable: draft.ok, reason: draft.ok ? undefined : draft.reason } : { draft: null, aiAvailable: false };
+  return json({ id, ...ai, employees: target.employees.length, photos: createdPhotos });
 }

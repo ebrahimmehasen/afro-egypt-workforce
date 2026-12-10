@@ -33,7 +33,7 @@ export default async function CaseProofDetailPage({ params }: { params: Promise<
         actions={<Button asChild variant="outline"><Link href="/case-proof">{c.back}</Link></Button>}
       />
       <div className="grid gap-4 rounded-xl border bg-card p-4 md:grid-cols-2">
-        <CasePhotos caseId={row.id} photos={row.photos} canEdit={canEditCaseProof(user, row.createdById)} initialDraft={row.aiDraft} />
+        <CasePhotos caseId={row.id} photos={row.photos} canEdit={canEditCaseProof(user, row.createdById)} initialDraft={row.aiDraft} showAi={user.role === "admin"} />
         <div className="flex flex-col gap-3">
           <p className="text-sm" data-testid="case-employees">
             <span className="text-muted-foreground">{c.forEmployees} </span>

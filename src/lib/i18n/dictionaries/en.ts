@@ -1739,6 +1739,8 @@ export const en: Dictionary = {
     photoLabel: "Photos of the problem",
     photoHint: "JPG, PNG or WebP — up to {size} MB each, up to {max} photos. Choose more than one at once if you like.",
     aiPrivacy: "The photos are sent to the AI assistant connected to the system so it can write one combined draft description of the set, together with the department name and your name only, never the employees' names. It is only a draft: you review, edit and save it.",
+    aiPrivacyAdminOnly: "The photos are sent to the system's smart assistant with only the department and your name, no employee names. Its analysis is shown to the system admin only.",
+    step2Write: "Write the description and save it",
     upload: "Upload the photos",
     uploading: "Uploading...",
     step2: "Review the description and save",
@@ -1790,7 +1792,7 @@ export const en: Dictionary = {
     back: "Back to cases",
     photoAlt: "Case photo",
     noText: "No description",
-    aiBadgeSaved: "Started from an AI draft that the supervisor reviewed",
+    aiBadgeSaved: "Has an AI analysis",
     profileTitle: "Case proof",
     profileEmpty: "No cases recorded for this employee.",
     errors: {

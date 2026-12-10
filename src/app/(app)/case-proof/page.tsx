@@ -28,7 +28,7 @@ export default async function CaseProofPage() {
     <div className="flex flex-col gap-4">
       <PageHeader title={c.title} description={c.subtitle} />
       <p className="rounded-lg border-2 border-warning/60 bg-warning/10 px-3 py-2 text-sm font-medium" data-testid="case-proof-no-effect">{c.noEffect}</p>
-      {canRaise && <CaseProofFlow employees={employees.map((e) => ({ id: e.id, name: e.name, employeeNumber: e.employeeNumber }))} />}
+      {canRaise && <CaseProofFlow showAi={user.role === "admin"} employees={employees.map((e) => ({ id: e.id, name: e.name, employeeNumber: e.employeeNumber }))} />}
       {!canRaise && <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground" data-testid="case-proof-readonly">{c.readOnlyHint}</p>}
 
       <h2 className="mt-2 font-semibold">{c.list}</h2>

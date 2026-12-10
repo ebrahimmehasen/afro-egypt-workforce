@@ -1677,6 +1677,8 @@ export interface Dictionary {
     photoLabel: string;
     photoHint: string;
     aiPrivacy: string;
+    aiPrivacyAdminOnly: string;
+    step2Write: string;
     upload: string;
     uploading: string;
     step2: string;

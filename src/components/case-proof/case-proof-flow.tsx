@@ -33,7 +33,7 @@ export interface CasePhoto {
  * (it never touches the saved finalText — see ai-draft.ts and the server actions). Read only (no remove control, no
  * "add more", no AI status line) when `canEdit` is false; a lone photo has no remove control either way.
  */
-export function CasePhotos({ caseId, photos, canEdit, initialDraft = null }: { caseId: string; photos: CasePhoto[]; canEdit: boolean; initialDraft?: string | null }) {
+export function CasePhotos({ caseId, photos, canEdit, initialDraft = null, showAi = false }: { caseId: string; photos: CasePhoto[]; canEdit: boolean; initialDraft?: string | null; /** the system admin only */ showAi?: boolean }) {
   const t = useT();
   const c = t.caseProof;
   const [list, setList] = useState(photos);
@@ -110,7 +110,7 @@ export function CasePhotos({ caseId, photos, canEdit, initialDraft = null }: { c
         )}
       </div>
       {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
-      {canEdit &&
+      {canEdit && showAi &&
         (draft ? (
           <p className="rounded-md bg-muted px-3 py-2 text-sm" data-testid="ai-suggestion"><span className="font-medium">{c.aiSuggestionLabel}:</span> {draft}</p>
         ) : (
@@ -198,7 +198,7 @@ export function CaseTextForm({
 }
 
 /** Choose the employee, upload the photo, see the AI draft (or an empty field), edit it, save. */
-export function CaseProofFlow({ employees }: { employees: PickEmployee[] }) {
+export function CaseProofFlow({ employees, showAi = false }: { employees: PickEmployee[]; showAi?: boolean }) {
   const t = useT();
   const c = t.caseProof;
   const router = useRouter();
@@ -253,10 +253,10 @@ export function CaseProofFlow({ employees }: { employees: PickEmployee[] }) {
     return (
       <div className="grid gap-4 rounded-xl border bg-card p-4 md:grid-cols-2" data-testid="case-review">
         <div className="flex flex-col gap-2">
-          <CasePhotos caseId={created.id} photos={created.photos} canEdit initialDraft={created.draft} />
+          <CasePhotos caseId={created.id} photos={created.photos} canEdit initialDraft={created.draft} showAi={showAi} />
         </div>
         <div className="flex flex-col gap-3">
-          <h2 className="font-semibold">{c.step2}</h2>
+          <h2 className="font-semibold">{showAi ? c.step2 : c.step2Write}</h2>
           <CaseTextForm
             id={created.id}
             initial={created.draft ?? ""}
@@ -303,7 +303,7 @@ export function CaseProofFlow({ employees }: { employees: PickEmployee[] }) {
         <Input id="cp-photo" name="photo" type="file" accept={CASE_PHOTO_ACCEPT_ATTR} multiple required />
         <p className="text-xs text-muted-foreground">{format(c.photoHint, { size: Math.round(L.maxPhotoBytes / (1024 * 1024)), max: L.maxPhotosPerCase })}</p>
       </div>
-      <p className="text-xs text-muted-foreground">{c.aiPrivacy}</p>
+      <p className="text-xs text-muted-foreground">{showAi ? c.aiPrivacy : c.aiPrivacyAdminOnly}</p>
       {error && <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{error}</p>}
       <Button type="submit" disabled={uploading || employees.length === 0} className="w-full sm:w-fit">{uploading ? c.uploading : c.upload}</Button>
     </form>

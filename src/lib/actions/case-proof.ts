@@ -13,7 +13,7 @@ import { getT } from "@/lib/i18n";
 import { getLocale } from "@/lib/i18n/locale";
 import { CASE_PROOF_LIMITS as L, parseCaseProofLossPercent, parseCaseProofSeverity } from "@/lib/case-proof/config";
 import { canUseCaseProof } from "@/lib/case-proof/access";
-import { canEditCaseProof, loadCaseProof } from "@/lib/case-proof/data";
+import { canEditCaseProof, loadCaseProof, seesCaseAi } from "@/lib/case-proof/data";
 import { CASE_PROOF_STORAGE_ROOT, checkCasePhoto } from "@/lib/case-proof/files";
 import { requestCaseSetDraft } from "@/lib/case-proof/ai-draft";
 
@@ -162,7 +162,7 @@ export async function addCaseProofPhotos(id: string, formData: FormData): Promis
   const { draft, aiAvailable } = await refreshSetDraft(id, user, departmentNames, await getLocale());
   const photos = await prisma.caseProofPhoto.findMany({ where: { caseProofId: id }, select: { id: true, position: true }, orderBy: { position: "asc" } });
   refresh(row.employees.map((e) => e.employeeNumber));
-  return { success: true, photos, draft, aiAvailable };
+  return { success: true, photos, ...(seesCaseAi(user) ? { draft, aiAvailable } : { draft: null, aiAvailable: false }) };
 }
 
 /** Remove one photo of a case. A case must keep at least one photo: removing the last one is refused. */
@@ -183,5 +183,5 @@ export async function removeCaseProofPhoto(id: string, photoId: string): Promise
   const { draft, aiAvailable } = await refreshSetDraft(id, user, departmentNames, await getLocale());
   const photos = await prisma.caseProofPhoto.findMany({ where: { caseProofId: id }, select: { id: true, position: true }, orderBy: { position: "asc" } });
   refresh(row.employees.map((e) => e.employeeNumber));
-  return { success: true, photos, draft, aiAvailable };
+  return { success: true, photos, ...(seesCaseAi(user) ? { draft, aiAvailable } : { draft: null, aiAvailable: false }) };
 }
