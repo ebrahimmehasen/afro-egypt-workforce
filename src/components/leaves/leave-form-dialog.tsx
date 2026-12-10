@@ -18,6 +18,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Employee, LeaveType } from "@/lib/types";
+import { NEW_LEAVE_TYPES } from "@/lib/leave-types";
 import type { LeaveBalance } from "@/lib/leave-balance";
 import { LeaveBalanceCard } from "@/components/leaves/leave-balance-card";
 import { PermissionDurationPicker } from "@/components/leaves/permission-duration-picker";
@@ -41,7 +42,8 @@ function SubmitButton() {
 // mission leave rows keep working exactly as before (full-day, no deduction); this just stops new ones.
 // "غياب بعذر" is no longer offered for new requests (Dec 1); records filed earlier keep showing and counting as before
 // "بدون أجر" is no longer offered for new requests (Dec 2); records filed earlier keep showing and counting as before
-const LEAVE_TYPES: LeaveType[] = ["annual", "casual", "sick", "permission"];
+// «الإذن» is no longer offered (board, 9 Dec); see leave-types.ts. The server refuses it too.
+const LEAVE_TYPES: LeaveType[] = NEW_LEAVE_TYPES;
 
 /** An employee's working times and Thursday rule, for telling a temporary permission from leaving early. */
 export type PermissionDayRules = { schedule: ScheduleTimes; rules: Pick<PayTypeRules, "thursdayRuleEnabled" | "thursdayWorkEnd"> };

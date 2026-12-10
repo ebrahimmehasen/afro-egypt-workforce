@@ -147,33 +147,13 @@ describe.skipIf(!sampleDb)("the exit classification, on real rows", () => {
   });
 
   // ------------------------------------------------------------------------------- Feature 1: the form's durations
-  describe("filing a permission: preset, minutes, or until a time", () => {
-    const leaveAt = () => hhmm(minutes(start) + 120);
-    const clear = () => prisma.leave.deleteMany({ where: { employeeId: EMP, from: dayDate(FORM_DAY) } });
-
-    it("a quick choice and a custom number of minutes are stored as minutes", async () => {
-      await clear();
-      expect(await filePermission({ startTime: leaveAt(), durationMinutes: "60" })).toMatchObject({ success: true });
-      await clear();
-      expect(await filePermission({ startTime: leaveAt(), durationMinutes: "45" })).toMatchObject({ success: true });
-      const [row] = await savedForm();
-      expect(row).toMatchObject({ type: "permission", startTime: leaveAt(), durationMinutes: 45, status: "pending" });
-    });
-
-    it("until a time becomes the minutes from the start, and stores no time of its own", async () => {
-      await clear();
-      const until = hhmm(minutes(start) + 120 + 90);
-      expect(await filePermission({ startTime: leaveAt(), untilTime: until })).toMatchObject({ success: true });
-      const [row] = await savedForm();
-      expect(row.durationMinutes).toBe(90);
-      expect(row.startTime).toBe(leaveAt());
-    });
-
-    it("an until time that is not later than the start is refused with its own message, and nothing is saved", async () => {
-      await clear();
-      expect(await filePermission({ startTime: leaveAt(), untilTime: leaveAt() })).toEqual({ error: ar.leaves.errUntilNotLater, fields: ["untilTime"] });
-      expect(await filePermission({ startTime: leaveAt(), untilTime: hhmm(minutes(start) + 60) })).toEqual({ error: ar.leaves.errUntilNotLater, fields: ["untilTime"] });
-      expect(await filePermission({ startTime: leaveAt() })).toHaveProperty("error"); // neither minutes nor a time
+  describe("filing a permission through the leave form (retired, board 9 Dec)", () => {
+    it("is refused with the Arabic message for every way of giving the time, and nothing is saved", async () => {
+      await prisma.leave.deleteMany({ where: { employeeId: EMP, from: dayDate(FORM_DAY) } });
+      const leaveAt = hhmm(minutes(start) + 120);
+      for (const extra of [{ startTime: leaveAt, durationMinutes: "60" }, { startTime: leaveAt, untilTime: hhmm(minutes(start) + 210) }, { startTime: leaveAt }]) {
+        expect(await filePermission(extra)).toEqual({ error: ar.validation.leaveTypeRetired, fields: ["type"] });
+      }
       expect(await savedForm()).toEqual([]);
     });
   });
@@ -318,7 +298,8 @@ describe.skipIf(!sampleDb)("the exit classification, on real rows", () => {
       expect(await annotateExit({}, formFile({ employeeId: EMP, date, type: "mission", out: out.toISOString(), back: back.toISOString(), reason: "مأمورية" }))).toEqual({ error: ar.leaves.errLockedPeriod });
       // 3. filing a permission through the leave form (a correction entry point this work changed)
       const filed = await createLeave({}, formFile({ employeeId: EMP, type: "permission", from: date, to: date, startTime: w.startTime, untilTime: hhmm(minutes(w.startTime) + w.minutes) }));
-      expect(filed).toEqual({ error: ar.leaves.errLockedPeriod });
+      // the form no longer accepts a permission at all, so it is refused before the closed-month check; the closed month is still protected through classifyExit above
+      expect(filed).toEqual({ error: ar.validation.leaveTypeRetired, fields: ["type"] });
 
       // nothing was written, and the effects pipeline those flows trigger leaves the month untouched too
       expect(await prisma.leave.count({ where: { employeeId: EMP } })).toBe(leavesBefore);

@@ -73,7 +73,7 @@ const DAY_MS = 86_400_000;
 export const unitsToDays = (units: number) => units / UNITS_PER_DAY;
 
 /** Every calendar day of [from, to] inclusive, yyyy-MM-dd; empty when the range is invalid. */
-function calendarDays(from: string, to: string): string[] {
+export function calendarDays(from: string, to: string): string[] {
   const start = Date.parse(`${from}T00:00:00Z`);
   const end = Date.parse(`${to}T00:00:00Z`);
   if (Number.isNaN(start) || Number.isNaN(end) || end < start) return [];

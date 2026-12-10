@@ -1,0 +1,14 @@
+import type { LeaveType } from "@/lib/types";
+
+/**
+ * «الإذن» (permission) is no longer a type anyone can file (board, 9 Dec): the leave form, the assistant and the server all
+ * refuse it for a NEW request. Nothing is removed from the system: the enum value stays, the rows already saved keep it,
+ * still render, and still count exactly as before. (A mid-day exit classified on the attendance page still records its
+ * approved timed permission — a separate door, see actions/leaves.ts classifyExit.)
+ */
+export const RETIRED_LEAVE_TYPES: LeaveType[] = ["permission"];
+
+/** The types a new request may carry, in the order the form lists them. */
+export const NEW_LEAVE_TYPES: LeaveType[] = ["annual", "casual", "sick"];
+
+export const isRetiredLeaveType = (type: string): boolean => (RETIRED_LEAVE_TYPES as string[]).includes(type);
