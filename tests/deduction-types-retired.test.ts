@@ -53,8 +53,8 @@ beforeEach(() => {
 });
 
 describe("the retired types", () => {
-  it("are exactly the administrative deduction and the permission", () => {
-    expect([...RETIRED_DEDUCTION_TYPES].sort()).toEqual(["admin_deduction", "permission"]);
+  it("are exactly the administrative deduction, the permission, and the advance (a request now)", () => {
+    expect([...RETIRED_DEDUCTION_TYPES].sort()).toEqual(["admin_deduction", "advance", "permission"]);
     expect(isRetiredDeductionType("admin_deduction")).toBe(true);
     expect(isRetiredDeductionType("late")).toBe(false);
   });

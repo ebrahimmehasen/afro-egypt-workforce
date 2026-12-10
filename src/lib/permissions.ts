@@ -35,7 +35,8 @@ const ADMIN_NAV = [
   "/dashboard", ...PERMISSION_DEFS.map((p) => p.path),
   "/users", "/permissions", "/change-requests", "/evaluation",
 ];
-const EMPLOYEE_NAV = ["/dashboard", "/attendance", "/leaves", "/payroll"];
+// "/requests": an employee files and follows his own advance («سلفة») there
+const EMPLOYEE_NAV = ["/dashboard", "/attendance", "/leaves", "/payroll", "/requests"];
 
 type SessionLike = Pick<User, "role" | "permissions"> & Partial<Pick<User, "departmentIds" | "headAccess">>;
 

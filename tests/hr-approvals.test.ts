@@ -123,8 +123,8 @@ describe.skipIf(!sampleDb)("deductions, penalties and advances wait for the admi
   it("a supervisor with deductions — even with direct edit — only files a request; nothing is posted", async () => {
     await prisma.user.create({ data: { id: DIRECT_USER, name: ACTOR, email: "hr-approvals-direct@x.test", passwordHash: "-", role: "supervisor", permissions: ["deductions"], directEdit: true } });
     session = user({ id: DIRECT_USER, name: ACTOR, role: "supervisor", permissions: ["deductions"] });
-    for (const type of ["penalty", "advance", "other"]) expect(await createDeduction({}, deductionForm(empA.id, type))).toMatchObject({ success: true });
-    expect(await pendingRequests("deductions.create")).toBe(3);
+    for (const type of ["penalty", "other"]) expect(await createDeduction({}, deductionForm(empA.id, type))).toMatchObject({ success: true });
+    expect(await pendingRequests("deductions.create")).toBe(2);
     expect(await deductionsOf(empA.id)).toBe(0);
   });
 
@@ -155,7 +155,7 @@ describe.skipIf(!sampleDb)("deductions, penalties and advances wait for the admi
     session = user({ id: "U-hr", name: ACTOR, role: "hr", permissions: ["deductions"] });
     expect(await createDeduction({}, deductionForm(empA.id))).toMatchObject({ success: true });
     session = user({ id: "U-admin", name: ACTOR, role: "admin" });
-    expect(await createDeduction({}, deductionForm(empA.id, "advance"))).toMatchObject({ success: true });
+    expect(await createDeduction({}, deductionForm(empA.id, "other"))).toMatchObject({ success: true });
     expect(await deductionsOf(empA.id)).toBe(2);
     expect(await pendingRequests("deductions.create")).toBe(0);
   });

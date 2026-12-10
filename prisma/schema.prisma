@@ -1283,3 +1283,29 @@ model ApprovalSmsTemplate {
   enabled   Boolean  @default(false)
   updatedAt DateTime @updatedAt
 }
+
+/// «سلفة»: an advance asked for on /requests. Nothing is taken from pay while it is pending; approving it (the admin or HR,
+/// who may change the amount) posts one `advance` deduction of the approved amount.
+model AdvanceRequest {
+  id              String        @id @default(cuid())
+  employeeId      String
+  requestedAmount Int
+  approvedAmount  Int?
+  reason          String        @db.Text
+  status          RequestStatus @default(pending)
+  requestedById   String
+  /// display name at request time
+  requestedBy     String
+  decidedBy       String?
+  decidedAt       DateTime?
+  decisionNote    String?       @db.Text
+  /// the day the deduction is dated (set on approval); it decides the pay month
+  deductionDate   DateTime?     @db.Date
+  /// the deduction posted on approval
+  deductionId     String?       @unique
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([employeeId])
+  @@index([status])
+}

@@ -27,11 +27,21 @@ const deductionSchema = z.object({
 
 type DeductionPayload = z.infer<typeof deductionSchema> & { id: string };
 
+/** Why a retired type is refused: an advance has its own door, the request. */
+const retiredMessage = (t: Awaited<ReturnType<typeof getT>>, type: string) =>
+  type === "advance" ? t.validation.advanceByRequest : t.validation.deductionTypeRetired;
+
+/** A deduction posted by an approved advance request carries the approved amount: only the system admin changes it. */
+async function lockedAdvance(existing: { id: string; type: string }, role: string): Promise<boolean> {
+  if (role === "admin" || existing.type !== "advance") return false;
+  return Boolean(await prisma.advanceRequest.findUnique({ where: { deductionId: existing.id }, select: { id: true } }));
+}
+
 export async function createDeduction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const t = await getT();
   const parsed = deductionSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: t.validation.invalidData };
-  if (retiredTypeRefused(parsed.data.type)) return { error: t.validation.deductionTypeRetired };
+  if (retiredTypeRefused(parsed.data.type)) return { error: retiredMessage(t, parsed.data.type) };
   const actor = await getSession();
   // only for an employee the account can see (a department supervisor: their department)
   if (!actor || !(await canViewEmployee(actor, parsed.data.employeeId))) return { error: t.validation.notAllowed };
@@ -53,7 +63,7 @@ export async function createDeduction(_prev: ActionState, formData: FormData): P
 export async function applyCreateDeduction(payload: DeductionPayload, actorName: string): Promise<ActionState> {
   const t = await getT();
   // also here: an older request still waiting in the queue can no longer be approved onto a retired type
-  if (retiredTypeRefused(payload.type)) return { error: t.validation.deductionTypeRetired };
+  if (retiredTypeRefused(payload.type)) return { error: retiredMessage(t, payload.type) };
   try {
     await recordChangeAs(
       actorName,
@@ -97,6 +107,7 @@ export async function deleteDeduction(id: string): Promise<ActionState> {
   const actor = await getSession();
   // only for an employee the account can see (a department supervisor: their department)
   if (!actor || !(await canViewEmployee(actor, existing.employeeId))) return { error: t.validation.notAllowed };
+  if (await lockedAdvance(existing, actor.role)) return { error: t.validation.advanceLocked };
 
   return gate(
     {
@@ -155,7 +166,8 @@ export async function updateDeduction(_prev: ActionState, formData: FormData): P
   if (!existing) return { error: t.validation.notFound };
   if (!(await canViewEmployee(user, existing.employeeId))) return { error: t.validation.notAllowed };
   // a record may keep the retired type it already has (edit its amount or reason), never be moved onto one
-  if (retiredTypeRefused(parsed.data.type, existing.type)) return { error: t.validation.deductionTypeRetired };
+  if (retiredTypeRefused(parsed.data.type, existing.type)) return { error: retiredMessage(t, parsed.data.type) };
+  if (await lockedAdvance(existing, user.role)) return { error: t.validation.advanceLocked };
 
   return gate(
     {
@@ -174,7 +186,7 @@ export async function applyUpdateDeduction(payload: UpdateDeductionPayload, acto
   const t = await getT();
   const existing = await prisma.deduction.findUnique({ where: { id: payload.id } });
   if (!existing) return { error: t.validation.notFound };
-  if (retiredTypeRefused(payload.type, existing.type)) return { error: t.validation.deductionTypeRetired };
+  if (retiredTypeRefused(payload.type, existing.type)) return { error: retiredMessage(t, payload.type) };
   try {
     await recordChangeAs(
       actorName,

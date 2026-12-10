@@ -142,6 +142,37 @@ export interface Dictionary {
     errTime: string;
     errNotPending: string;
   };
+  advanceRequests: {
+    tabWork: string;
+    tabAdvances: string;
+    add: string;
+    amount: string;
+    reason: string;
+    pendingHint: string;
+    submit: string;
+    submitted: string;
+    approve: string;
+    approveTitle: string;
+    reject: string;
+    rejectTitle: string;
+    asked: string;
+    approvedFor: string;
+    approvedAmount: string;
+    deductionDate: string;
+    note: string;
+    requestedBy: string;
+    decidedBy: string;
+    pending: string;
+    approved: string;
+    rejected: string;
+    noRecords: string;
+    approvedMessage: string;
+    rejectedMessage: string;
+    errNotPending: string;
+    errOwn: string;
+    deductionReason: string;
+    ownDescription: string;
+  };
   notifications: {
     title: string;
     cleanupTitle: string;
@@ -1462,6 +1493,8 @@ export interface Dictionary {
     fieldProblems: Record<string, string>;
     notAllowed: string;
     deductionTypeRetired: string;
+    advanceByRequest: string;
+    advanceLocked: string;
     notFound: string;
     selectEmployee: string;
     positiveAmount: string;
@@ -1821,6 +1854,9 @@ export interface Dictionary {
     addWorkRequest: string;
     approveWorkRequest: string;
     rejectWorkRequest: string;
+    addAdvanceRequest: string;
+    approveAdvanceRequest: string;
+    rejectAdvanceRequest: string;
     addEmployee: string;
     editEmployee: string;
     archiveEmployee: string;
