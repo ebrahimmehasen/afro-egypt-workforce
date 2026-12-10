@@ -1,5 +1,5 @@
 import { AttendanceDay, systemEntriesFor, systemKey } from "@/lib/attendance-deductions";
-import { DayKind, DayPayInput, LeaveForAbsence, PayTypeRules, ScheduleTimes, computeDayPay } from "@/lib/pay-engine";
+import { DayKind, DayPayInput, LeaveForAbsence, PayTypeRules, ScheduleTimes, computeDayPay, rulesForVersion } from "@/lib/pay-engine";
 import type { MidDayAnalysis } from "@/lib/mid-day-exits";
 import { PayEmployee } from "@/lib/pay-context";
 import type { DayCharge } from "@/lib/leave-balance";
@@ -54,6 +54,8 @@ export interface DayPayRow {
 export function dayPayRows(opts: {
   employee: PayEmployee;
   rules: PayTypeRules;
+  /** the rules version of the pay month a day falls in (see rules-version.ts); left out = legacy */
+  rulesVersionFor?: (date: string) => number;
   schedule: ScheduleTimes;
   days: (AttendanceDay & { kind: DayKind })[];
   leaveFor: (date: string) => (LeaveForAbsence & { type: string; startTime?: string | null }) | null;
@@ -68,14 +70,16 @@ export function dayPayRows(opts: {
 }): DayPayRow[] {
   const byKey = new Map(opts.posted.map((p) => [p.systemKey, p]));
   return opts.days.map((day) => {
+    // the pay month's rules version decides which rules this day was (and is) calculated with
+    const rules = rulesForVersion(opts.rules, opts.rulesVersionFor?.(day.date) ?? 1);
     const leave = opts.leaveFor(day.date);
     const midDay = opts.midDayFor?.(day.date);
-    const entries = systemEntriesFor(day, opts.employee, opts.rules, opts.schedule, day.kind, leave, opts.chargeFor?.(day.date), midDay, undefined, { recordedExcuseCountsAnyTime: opts.recordedExcuseCountsAnyTime, sickAlwaysPermitted: opts.sickAlwaysPermitted });
+    const entries = systemEntriesFor(day, opts.employee, rules, opts.schedule, day.kind, leave, opts.chargeFor?.(day.date), midDay, undefined, { recordedExcuseCountsAnyTime: opts.recordedExcuseCountsAnyTime, sickAlwaysPermitted: opts.sickAlwaysPermitted });
     const pay = computeDayPay({
       date: day.date,
       kind: day.kind,
       schedule: opts.schedule,
-      rules: opts.rules,
+      rules: rules,
       pay: opts.employee,
       actualIn: day.actualIn,
       actualOut: day.actualOut,
@@ -117,14 +121,14 @@ export function dayPayRows(opts: {
     return {
       date: day.date,
       kind: day.kind,
-      thursday: pay.times.thursdayExtra !== null || (opts.rules.thursdayRuleEnabled && new Date(`${day.date}T00:00:00Z`).getUTCDay() === 4),
+      thursday: pay.times.thursdayExtra !== null || (rules.thursdayRuleEnabled && new Date(`${day.date}T00:00:00Z`).getUTCDay() === 4),
       actualIn: day.actualIn,
       actualOut: day.actualOut,
       status: day.status,
       workedMinutes: pay.workedMinutes,
       lateMinutes: pay.lateMinutes,
       overtimeMinutes: pay.overtimeCountedMinutes,
-      overtimeMultiplier: opts.rules.overtimeMultiplier,
+      overtimeMultiplier: rules.overtimeMultiplier,
       overtimePayHours: overtime?.payHours ?? 0,
       lines,
       net,

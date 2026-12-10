@@ -21,6 +21,7 @@ const BASE: Omit<PayTypeRules, "id" | "code" | "name" | "basis" | "dayDivisor" |
   fridayMultiplier: 2,
   holidayMultiplier: 2,
   thursdayExtraMultiplier: 1,
+  thursdayOvertimeStart: null,
   permittedAbsenceDays: 1,
   unpermittedAbsenceDays: 2,
   leaveNoticeHours: 48,

@@ -1,5 +1,6 @@
 "use server";
 
+import { CURRENT_RULES_VERSION } from "@/lib/rules-version";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -61,7 +62,7 @@ export async function applyOpenPayrollPeriod(payload: OpenPeriodPayload, actorNa
   await recordChangeAs(
     actorName,
     { module: t.nav.payroll, action: t.auditActions.openPayrollPeriod, newValue: label },
-    (tx) => tx.payrollPeriod.create({ data: { label, year, month, status: "draft" } }),
+    (tx) => tx.payrollPeriod.create({ data: { label, year, month, status: "draft", rulesVersion: CURRENT_RULES_VERSION } }),
   );
 
   revalidatePath("/payroll");
