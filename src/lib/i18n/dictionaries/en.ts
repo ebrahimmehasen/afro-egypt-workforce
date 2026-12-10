@@ -1276,6 +1276,9 @@ export const en: Dictionary = {
     pagesLabel: "Allowed pages",
     departmentsLabel: "Department scope",
     allDepartmentsHint: "No department selected = sees every department.",
+    caseProofLabel: "Case proof",
+    caseProofHint: "Case proof: raise and edit their own cases in the departments below; no approval rights.",
+    caseProofNeedsDepartment: "Pick at least one department to grant case proof.",
     keys: {
       employees: "Employees",
       departments: "Departments",

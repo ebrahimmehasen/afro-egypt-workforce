@@ -4,9 +4,13 @@ import { hrViewCaseProofs, resolveHeadAccess } from "@/lib/department-head/acces
 // Pure on purpose (no database): the navigation rule in permissions.ts, which the middleware also loads, uses it.
 
 /**
- * Who may RAISE/edit case proofs: the system admin (the manager), and a department supervisor with that switch on, nobody
- * else. HR, a regular employee, a staff account: no access at all, not even a menu entry (the page, the routes and every
- * action check this on the server). HR's own read-only view of RAISED cases is `canViewCaseProofNav`, not this.
+ * Who may RAISE/edit case proofs: the system admin (the manager), a department supervisor with that switch on, and any
+ * other account the admin has granted «إثبات الحالة» to (headAccess.caseProofGrant — kept apart from the page
+ * permissions, so granting it never takes an account out of self-service). Nobody else: no menu entry, and the page, the
+ * routes and every action check this on the server. HR's read-only view of RAISED cases is `canViewCaseProofNav`, not this.
+ *
+ * A granted HR or staff account with no department listed reaches every department (what /users shows for it); a granted
+ * employee account, like a supervisor, reaches only the departments listed, and none means no access.
  *
  * A supervisor's reach is the departments listed on his account (`departmentIds`, the field that already exists), and only
  * those. Unlike the general `viewerScope`, an EMPTY list does not mean "the whole company" here, and a supervisor with no page
@@ -16,8 +20,10 @@ import { hrViewCaseProofs, resolveHeadAccess } from "@/lib/department-head/acces
  */
 export function canUseCaseProof(user: Pick<User, "role" | "departmentIds" | "headAccess">): boolean {
   if (user.role === "admin") return true;
-  if (user.role !== "supervisor" || (user.departmentIds?.length ?? 0) === 0) return false;
-  return resolveHeadAccess(user).canRaiseCaseProof;
+  const listed = (user.departmentIds?.length ?? 0) > 0;
+  if (user.role === "supervisor") return listed && resolveHeadAccess(user).canRaiseCaseProof;
+  if (user.headAccess?.caseProofGrant !== true) return false;
+  return listed || user.role === "hr" || user.role === "staff";
 }
 
 /**
@@ -41,7 +47,10 @@ export function hrCaseProofDepartments(user: Pick<User, "role" | "departmentIds"
 /** The departments this user may create and see cases for: `null` is every department (the admin). */
 export function caseProofDepartments(user: Pick<User, "role" | "departmentIds" | "headAccess">): string[] | null {
   if (user.role === "admin") return null;
-  return canUseCaseProof(user) ? [...(user.departmentIds ?? [])] : [];
+  if (!canUseCaseProof(user)) return [];
+  const ids = user.departmentIds ?? [];
+  // only a granted HR or staff account can get here with none listed: every department
+  return ids.length === 0 ? null : [...ids];
 }
 
 /** May this user touch a case about someone in this department? (Pure, for rows already loaded.) */

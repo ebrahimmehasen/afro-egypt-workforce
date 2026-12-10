@@ -1283,6 +1283,9 @@ export interface Dictionary {
     pagesLabel: string;
     departmentsLabel: string;
     allDepartmentsHint: string;
+    caseProofLabel: string;
+    caseProofHint: string;
+    caseProofNeedsDepartment: string;
     keys: {
       employees: string;
       departments: string;

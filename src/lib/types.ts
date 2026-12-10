@@ -14,6 +14,8 @@ export interface HeadAccessSettings {
   employeeDataLevel?: "full" | "basic";
   basicFields?: string[];
   hrViewCaseProofs?: boolean;
+  /** «إثبات الحالة» granted by the admin to an account that is not a department head (any role). Default false. */
+  caseProofGrant?: boolean;
 }
 
 export interface User {

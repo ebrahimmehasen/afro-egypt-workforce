@@ -26,6 +26,7 @@ interface StaffUser {
   permissions: string[];
   departmentIds: string[];
   headAccess: HeadAccess;
+  caseProofGrant: boolean;
 }
 
 function SubmitButton({ label }: { label: string }) {
@@ -60,6 +61,7 @@ export function PermissionsEditor({
   const [dataLevel, setDataLevel] = useState<"full" | "basic">(user.headAccess.employeeDataLevel);
   const [basicFields, setBasicFields] = useState<Set<string>>(new Set(user.headAccess.basicFields));
   const [hrViewCases, setHrViewCases] = useState(hrViewCaseProofs);
+  const [caseProof, setCaseProof] = useState(user.caseProofGrant);
 
   const toggle = (set: React.Dispatch<React.SetStateAction<Set<string>>>) => (key: string) =>
     set((prev) => {
@@ -112,7 +114,15 @@ export function PermissionsEditor({
                   <span>{t.permissions.keys[key]}</span>
                 </label>
               ))}
+              {/* a department head has this switch in his own section below */}
+              {user.role !== "supervisor" && (
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox name="caseProofGrant" checked={caseProof} onCheckedChange={(v) => setCaseProof(v === true)} />
+                  <span>{t.permissions.caseProofLabel}</span>
+                </label>
+              )}
             </div>
+            {user.role !== "supervisor" && <p className="text-xs text-muted-foreground">{t.permissions.caseProofHint}</p>}
             {keys.includes("biometric_device") && (
               <p className="text-xs text-muted-foreground">{t.permissions.biometricDeviceHint}</p>
             )}

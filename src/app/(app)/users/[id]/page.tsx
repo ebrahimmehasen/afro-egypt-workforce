@@ -18,6 +18,7 @@ import { UserFormDialog } from "@/components/users/user-form-dialog";
 import { ResetPasswordDialog } from "@/components/users/reset-password-dialog";
 import { DeleteUserButton } from "@/components/users/delete-user-button";
 import { PermissionsEditor } from "@/components/permissions/permissions-editor";
+import { CaseProofGrantEditor } from "@/components/permissions/case-proof-grant-editor";
 
 const stamp = (d: Date | null) => (d ? d.toISOString().slice(0, 16).replace("T", " ") : "—");
 
@@ -129,10 +130,19 @@ export default async function UserDetailsPage({ params }: { params: Promise<{ id
               permissions,
               departmentIds,
               headAccess,
+              caseProofGrant: headAccessJson?.caseProofGrant === true,
             }}
             keys={PERMISSION_KEYS}
             departments={departmentOpts}
             hrViewCaseProofs={hrViewCases}
+          />
+        ) : user.role === "employee" ? (
+          <CaseProofGrantEditor
+            key={`${user.id}:${departmentIds.join(",")}:${JSON.stringify(headAccessJson)}`}
+            userId={user.id}
+            granted={headAccessJson?.caseProofGrant === true}
+            departmentIds={departmentIds}
+            departments={departmentOpts}
           />
         ) : (
           <Card>

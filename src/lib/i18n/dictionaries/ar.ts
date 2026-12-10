@@ -1276,6 +1276,9 @@ export const ar: Dictionary = {
     pagesLabel: "الصفحات المسموحة",
     departmentsLabel: "نطاق الأقسام",
     allDepartmentsHint: "من غير تحديد أي قسم = يشوف كل الأقسام.",
+    caseProofLabel: "إثبات الحالة",
+    caseProofHint: "«إثبات الحالة»: يرفع ويعدّل حالاته في الأقسام المحددة تحت، من غير أي صلاحية موافقة.",
+    caseProofNeedsDepartment: "اختار قسم واحد على الأقل علشان تدي صلاحية إثبات الحالة.",
     keys: {
       employees: "الموظفين",
       departments: "الأقسام",
