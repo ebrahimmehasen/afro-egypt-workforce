@@ -1635,6 +1635,8 @@ export interface Dictionary {
         none: string;
         invalid: string;
         salaryOrder: string;
+        titleRequired: string;
+        duplicateTitle: string;
       };
       form: {
         title: string;

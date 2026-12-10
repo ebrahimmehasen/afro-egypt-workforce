@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { APPLICATION_STATUSES } from "@/lib/recruitment/config";
+import { JobDialog } from "@/components/recruitment/job-dialog";
 
 const selectCls = "h-9 rounded-md border border-input bg-background px-3 text-sm";
 const statusVariant = { new: "gold", reviewed: "secondary", shortlisted: "default", rejected: "destructive", hired: "success" } as const;
@@ -46,6 +47,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
         description={`${r.subtitle}${newCount > 0 ? ` — ${r.newCount.replace("{count}", String(newCount))}` : ""}`}
         actions={
           <>
+            <JobDialog />
             <Button asChild variant="outline"><Link href="/employees/jobs">{r.jobsButton}</Link></Button>
             <Button asChild variant="outline"><Link href="/employees/applications/form">{r.formButton}</Link></Button>
             <Button asChild variant="ghost"><Link href="/employees">{t.nav.employees}</Link></Button>
