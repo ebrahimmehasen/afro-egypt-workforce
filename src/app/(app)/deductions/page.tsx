@@ -83,6 +83,7 @@ export default async function DeductionsPage({
             deductions={deductions}
             employees={employees}
             canManage={canManage}
+            canDelete={user.role !== "supervisor"}
             initialMonth={initialMonth}
             monthLabel={monthLabel}
             context={entryContext}

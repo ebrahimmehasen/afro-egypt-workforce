@@ -77,10 +77,10 @@ describe.skipIf(!sampleDb)("deductions and allowances stay inside the account's 
     expect(await prisma.changeRequest.count({ where: { requestedBy: "deductions-scope-test" } })).toBe(0);
   });
 
-  it("their own department's deduction can be asked to be deleted (it waits for approval)", async () => {
+  it("a supervisor cannot delete even their own department's deduction, nor ask to", async () => {
     const d = await prisma.deduction.create({ data: { id: "DED-ZZSCOPE-2", employeeId: inDept.id, type: "penalty", amount: 100, date: new Date("2030-05-04"), reason: MARK } });
     session = supervisor();
-    expect(await deleteDeduction(d.id)).toMatchObject({ success: true });
-    expect(await prisma.changeRequest.count({ where: { requestedBy: "deductions-scope-test", actionKey: "deductions.delete", status: "pending" } })).toBe(1);
+    expect(await deleteDeduction(d.id)).toHaveProperty("error");
+    expect(await prisma.changeRequest.count({ where: { requestedBy: "deductions-scope-test", actionKey: "deductions.delete", status: "pending" } })).toBe(0);
   });
 });

@@ -1540,6 +1540,7 @@ export const en: Dictionary = {
     deductionTypeRetired: "This deduction type can no longer be entered — choose penalty, unauthorized exit or other",
     advanceByRequest: "An advance is a request now: file it on the Requests page",
     advanceLocked: "This deduction comes from an approved advance — only the system admin can change it",
+    deleteNotSupervisor: "A supervisor cannot delete this",
     notFound: "Not found",
     selectEmployee: "Select an employee",
     positiveAmount: "Amount must be a positive number",

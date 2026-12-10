@@ -23,6 +23,7 @@ export function DeductionsTable({
   deductions,
   employees,
   canManage,
+  canDelete,
   initialMonth = null,
   monthLabel,
   context = {},
@@ -30,6 +31,8 @@ export function DeductionsTable({
   deductions: Deduction[];
   employees: Employee[];
   canManage: boolean;
+  /** false for a supervisor, who never deletes one; the server refuses them */
+  canDelete: boolean;
   /** "YYYY-MM" to pre-filter by, e.g. from a dashboard KPI link (`?month=2026-08`). */
   initialMonth?: string | null;
   monthLabel?: string | null;
@@ -123,21 +126,23 @@ export function DeductionsTable({
                 {canManage && (
                   <TableCell className="text-end" onClick={(e) => e.stopPropagation()}>
                     <EditDeductionDialog deduction={d} employeeName={employee?.name ?? "-"} />
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="text-destructive"
-                      disabled={pending}
-                      onClick={() =>
-                        startTransition(async () => {
-                          const res = await deleteDeduction(d.id);
-                          if (res?.error) toast.error(res.error);
-                          else toast.success(res?.message ?? t.deductions.deletedDeduction);
-                        })
-                      }
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    {canDelete && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="text-destructive"
+                        disabled={pending}
+                        onClick={() =>
+                          startTransition(async () => {
+                            const res = await deleteDeduction(d.id);
+                            if (res?.error) toast.error(res.error);
+                            else toast.success(res?.message ?? t.deductions.deletedDeduction);
+                          })
+                        }
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
                   </TableCell>
                 )}
               </TableRow>

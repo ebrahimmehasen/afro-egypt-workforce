@@ -1540,6 +1540,7 @@ export const ar: Dictionary = {
     deductionTypeRetired: "نوع الخصم ده لم يعد متاحًا للإدخال الجديد — اختر جزاء أو خروج بدون إذن أو أخرى",
     advanceByRequest: "السلفة بقت طلب: قدّمها من صفحة «الطلبات»",
     advanceLocked: "الخصم ده من سلفة معتمدة — مدير النظام بس اللي يقدر يغيّره",
+    deleteNotSupervisor: "المشرف غير مسموح له بالحذف",
     notFound: "غير موجود",
     selectEmployee: "اختر الموظف",
     positiveAmount: "القيمة يجب أن تكون رقمًا موجبًا",
