@@ -505,3 +505,72 @@ describe.skipIf(!hasDb)("CV required per job", () => {
     expect(r).toMatchObject({ ok: false, error: "invalid", fields: { nationalId: "required", birthDate: "required", city: "required" } });
   });
 });
+
+describe.skipIf(!hasDb)("a new job from the applications page", () => {
+  const form = (title: string, over: Record<string, string> = {}) => {
+    const f = new FormData();
+    f.set("title", title);
+    for (const [k, v] of Object.entries({ open: "on", ...over })) f.set(k, v);
+    return f;
+  };
+  const jobs = ar.recruitment.admin.jobs;
+
+  it("a valid job is created, listed in the admin list and, while open, on the public apply form", async () => {
+    session = hrWithGrant();
+    expect(await saveJob({}, form(`${TAG} new open`, { description: "وصف", salaryMin: "5000", salaryMax: "7000" }))).toMatchObject({ success: true });
+    const row = await prisma.jobOpening.findFirstOrThrow({ where: { title: `${TAG} new open` } });
+    expect(row.open).toBe(true);
+    expect(row.cvRequired).toBe(false); // the checkbox was not posted
+    expect((await loadOpenJobs()).map((j) => j.title)).toContain(`${TAG} new open`);
+    expect((await prisma.jobOpening.findMany()).map((j) => j.title)).toContain(`${TAG} new open`);
+  });
+
+  it("a closed job is saved but is not on the public form, and cannot receive an application", async () => {
+    session = admin();
+    const f = new FormData();
+    f.set("title", `${TAG} new closed`);
+    expect(await saveJob({}, f)).toMatchObject({ success: true });
+    const row = await prisma.jobOpening.findFirstOrThrow({ where: { title: `${TAG} new closed` } });
+    expect(row.open).toBe(false);
+    expect((await loadOpenJobs()).map((j) => j.title)).not.toContain(`${TAG} new closed`);
+  });
+
+  it("an empty or one-letter title is refused with the Arabic message, and nothing is written", async () => {
+    session = admin();
+    const before = await prisma.jobOpening.count();
+    for (const title of ["", "   ", "x"]) {
+      expect(await saveJob({}, form(title))).toEqual({ error: jobs.titleRequired, fields: ["title"] });
+    }
+    expect(await prisma.jobOpening.count()).toBe(before);
+  });
+
+  it("a duplicate title is refused whatever the case or spacing, a different title is fine, and editing a job to its own title is fine", async () => {
+    session = admin();
+    await saveJob({}, form(`${TAG} Dup Job`));
+    const before = await prisma.jobOpening.count();
+    expect(await saveJob({}, form(`  ${TAG}   dup JOB `))).toEqual({ error: jobs.duplicateTitle, fields: ["title"] });
+    expect(await prisma.jobOpening.count()).toBe(before);
+    expect(await saveJob({}, form(`${TAG} Dup Job 2`))).toMatchObject({ success: true });
+    const row = await prisma.jobOpening.findFirstOrThrow({ where: { title: `${TAG} Dup Job` } });
+    const edit = form(`${TAG} Dup Job`, { description: "changed" });
+    edit.set("id", row.id);
+    expect(await saveJob({}, edit)).toMatchObject({ success: true });
+    const clash = form(`${TAG} dup job 2`);
+    clash.set("id", row.id);
+    expect(await saveJob({}, clash)).toEqual({ error: jobs.duplicateTitle, fields: ["title"] });
+  });
+
+  it("users without the recruitment permission are refused with the usual message", async () => {
+    for (const who of [null, user({ role: "employee" }), user({ role: "supervisor", permissions: ["employees"] }), user({ role: "hr", permissions: [] })]) {
+      session = who;
+      expect(await saveJob({}, form(`${TAG} nope`))).toEqual({ error: ar.validation.notAllowed });
+    }
+    expect(await prisma.jobOpening.count({ where: { title: `${TAG} nope` } })).toBe(0);
+  });
+
+  it("the applications page offers the new-job dialog", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("src/app/(app)/employees/applications/page.tsx", "utf8")).toMatch(/<JobDialog \/>/);
+    expect(ar.recruitment.admin.jobs.add).toBe("وظيفة جديدة");
+  });
+});

@@ -75,10 +75,14 @@ export async function saveJob(_prev: ActionState, formData: FormData): Promise<A
     sortOrder: formData.get("sortOrder") || 0,
   });
   if (!parsed.success) {
+    if (parsed.error.issues.some((i) => i.path[0] === "title")) return { error: t.recruitment.admin.jobs.titleRequired, fields: ["title"] };
     const salaryOrder = parsed.error.issues.some((i) => i.path[0] === "salaryMax" && i.code === "custom");
     return { error: salaryOrder ? t.recruitment.admin.jobs.salaryOrder : t.recruitment.admin.jobs.invalid, fields: parsed.error.issues.map((i) => String(i.path[0])) };
   }
   const id = String(formData.get("id") ?? "");
+  const sameTitle = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+  const others = await prisma.jobOpening.findMany({ where: id ? { id: { not: id } } : {}, select: { title: true } });
+  if (others.some((o) => sameTitle(o.title) === sameTitle(parsed.data.title))) return { error: t.recruitment.admin.jobs.duplicateTitle, fields: ["title"] };
   const data = { ...parsed.data, description: parsed.data.description ?? null, salaryMin: parsed.data.salaryMin ?? null, salaryMax: parsed.data.salaryMax ?? null };
   const summary = `${data.title} — ${data.open ? t.recruitment.admin.jobs.openBadge : t.recruitment.admin.jobs.closedBadge}`;
 

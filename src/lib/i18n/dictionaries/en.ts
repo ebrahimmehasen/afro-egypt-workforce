@@ -1616,7 +1616,7 @@ export const en: Dictionary = {
       jobs: {
         title: "Jobs open for applications",
         intro: "Only open jobs appear on the application page. Salary is optional and is shown to applicants only when you switch it on.",
-        add: "Add a job",
+        add: "New job",
         edit: "Edit",
         titleLabel: "Job title",
         descriptionLabel: "Description (optional)",
@@ -1635,6 +1635,8 @@ export const en: Dictionary = {
         none: "No jobs yet.",
         invalid: "Please check the entered data",
         salaryOrder: "The minimum salary must not be above the maximum",
+        titleRequired: "Enter the job title (at least 2 characters)",
+        duplicateTitle: "A job with this title already exists",
       },
       form: {
         title: "Application form",
