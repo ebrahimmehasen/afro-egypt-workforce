@@ -107,6 +107,8 @@ export async function deleteDeduction(id: string): Promise<ActionState> {
   const actor = await getSession();
   // only for an employee the account can see (a department supervisor: their department)
   if (!actor || !(await canViewEmployee(actor, existing.employeeId))) return { error: t.validation.notAllowed };
+  // a supervisor never deletes a deduction or penalty, not even by filing a request for approval
+  if (actor.role === "supervisor") return { error: t.validation.deleteNotSupervisor };
   if (await lockedAdvance(existing, actor.role)) return { error: t.validation.advanceLocked };
 
   return gate(

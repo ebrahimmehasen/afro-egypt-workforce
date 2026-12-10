@@ -1498,6 +1498,7 @@ export interface Dictionary {
     deductionTypeRetired: string;
     advanceByRequest: string;
     advanceLocked: string;
+    deleteNotSupervisor: string;
     notFound: string;
     selectEmployee: string;
     positiveAmount: string;
