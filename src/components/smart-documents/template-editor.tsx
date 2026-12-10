@@ -53,7 +53,7 @@ export function TemplateDialog({ template }: { template?: TemplateView }) {
           {template && <input type="hidden" name="id" value={template.id} />}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="tpl-title">{tr("عنوان الورقة", "Paper title")}</Label>
-            <Input id="tpl-title" name="title" defaultValue={template?.title ?? ""} required maxLength={120} />
+            <Input id="tpl-title" name="title" defaultValue={template?.title ?? ""} required maxLength={191} />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="tpl-body">{tr("نص الورقة", "Text of the paper")}</Label>
@@ -65,7 +65,7 @@ export function TemplateDialog({ template }: { template?: TemplateView }) {
                 </Button>
               ))}
             </div>
-            <Textarea id="tpl-body" name="body" ref={bodyRef} defaultValue={template?.body ?? ""} required rows={14} maxLength={20000} />
+            <Textarea id="tpl-body" name="body" ref={bodyRef} defaultValue={template?.body ?? ""} required rows={14} maxLength={200000} />
           </div>
           <label className="flex items-center gap-2 text-sm">
             <Switch name="active" defaultChecked={template?.active ?? true} />

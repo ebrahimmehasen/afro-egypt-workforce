@@ -40,7 +40,9 @@ export async function saveTemplate(_prev: ActionState, formData: FormData): Prom
   const title = String(formData.get("title") ?? "").trim();
   const body = String(formData.get("body") ?? "").replace(/\r\n/g, "\n").trim();
   const active = formData.get("active") === "on";
-  if (title.length < 2 || title.length > MAX_TITLE || body.length < 1 || body.length > MAX_BODY) {
+  if (title.length > MAX_TITLE) return { error: tr(`العنوان طويل جدًا (الحد ${MAX_TITLE} حرف)`, `The title is too long (max ${MAX_TITLE} characters)`), fields: ["title"] };
+  if (body.length > MAX_BODY) return { error: tr(`نص النموذج طويل جدًا (الحد ${MAX_BODY} حرف)`, `The template text is too long (max ${MAX_BODY} characters)`), fields: ["body"] };
+  if (title.length < 2 || body.length < 1) {
     return { error: tr("اكتب عنوانًا ونصًا للنموذج", "Enter a title and the text of the template"), fields: ["title", "body"] };
   }
   const unknown = unknownPlaceholders(body);

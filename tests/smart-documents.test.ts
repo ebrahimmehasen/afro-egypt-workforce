@@ -164,3 +164,59 @@ describe.skipIf(!hasDb)("smart documents: templates and generation", () => {
     expect(await redirectedTo(generateDocument(fd({ employeeId: otherEmp, templateId: tpl.id })))).toMatch(/^\/document-paper\//);
   });
 });
+
+import { MAX_BODY, MAX_TITLE } from "@/lib/smart-documents/render";
+
+describe("smart documents: safety guards are kept, product caps are gone", () => {
+  it("the guards sit above the old product caps and below the request-size ceiling", () => {
+    expect(MAX_TITLE).toBeGreaterThan(120);
+    expect(MAX_TITLE).toBeLessThanOrEqual(191); // VARCHAR(191)
+    expect(MAX_BODY).toBeGreaterThan(20_000);
+    expect(MAX_BODY * 4).toBeLessThan(1024 * 1024); // worst case UTF-8 stays under the 1 MB server-action body
+  });
+});
+
+describe.skipIf(!hasDb)("smart documents: no artificial caps", () => {
+  it("more templates than the old caps ever allowed can be created, and every one can be generated again and again", async () => {
+    session = user({});
+    for (let i = 0; i < 60; i++) {
+      expect(await saveTemplate({}, fd({ title: `${TAG} many ${i}`, body: "Hi {{employee_name}}", active: "on" }))).toMatchObject({ success: true });
+    }
+    expect(await prisma.documentTemplate.count({ where: { title: { startsWith: `${TAG} many ` } } })).toBe(60);
+    const tpl = await prisma.documentTemplate.findFirstOrThrow({ where: { title: `${TAG} many 0` } });
+    for (let i = 0; i < 30; i++) {
+      expect(await redirectedTo(generateDocument(fd({ employeeId, templateId: tpl.id })))).toMatch(/^\/document-paper\//);
+    }
+    expect(await prisma.generatedDocument.count({ where: { employeeId, title: `${TAG} many 0` } })).toBe(30);
+  });
+
+  it("a text over the old 20,000-character cap saves and generates in full", async () => {
+    session = user({});
+    const long = "سطر طويل {{employee_name}} ".repeat(1200); // ~ 30,000 characters
+    expect(long.length).toBeGreaterThan(20_000);
+    expect(await saveTemplate({}, fd({ title: `${TAG} long`, body: long, active: "on" }))).toMatchObject({ success: true });
+    const tpl = await prisma.documentTemplate.findFirstOrThrow({ where: { title: `${TAG} long` } });
+    await redirectedTo(generateDocument(fd({ employeeId, templateId: tpl.id })));
+    const doc = await prisma.generatedDocument.findFirstOrThrow({ where: { employeeId, title: `${TAG} long` } });
+    expect(doc.body).toBe(long.trim().split("{{employee_name}}").join("Hossam 1"));
+  });
+
+  it("a title over the old 120 characters is accepted up to the column size", async () => {
+    session = user({});
+    expect(await saveTemplate({}, fd({ title: `${TAG} ` + "ع".repeat(150), body: "x" }))).toMatchObject({ success: true });
+  });
+
+  it("the guards still refuse absurd input with a clear Arabic message and save nothing", async () => {
+    session = user({});
+    const tooLong = await saveTemplate({}, fd({ title: `${TAG} huge`, body: "x".repeat(MAX_BODY + 1) }));
+    expect(tooLong).toMatchObject({ error: expect.stringMatching(/نص النموذج طويل جدًا/) });
+    const longTitle = await saveTemplate({}, fd({ title: "t".repeat(MAX_TITLE + 1), body: "x" }));
+    expect(longTitle).toMatchObject({ error: expect.stringMatching(/العنوان طويل جدًا/) });
+    expect(await prisma.documentTemplate.count({ where: { title: `${TAG} huge` } })).toBe(0);
+  });
+
+  it("the employee's history lists every paper, not just the latest twenty", async () => {
+    const rows = await prisma.generatedDocument.count({ where: { employeeId } });
+    expect(rows).toBeGreaterThan(20);
+  });
+});

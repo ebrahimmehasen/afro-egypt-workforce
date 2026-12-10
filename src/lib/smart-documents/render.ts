@@ -36,8 +36,11 @@ export const PLACEHOLDERS: { key: PlaceholderKey; ar: string; en: string }[] = [
 ];
 const KEYS = new Set<string>(PLACEHOLDERS.map((p) => p.key));
 
-export const MAX_TITLE = 120;
-export const MAX_BODY = 20_000;
+// Safety guards, not product limits. The title is a VARCHAR(191) column; the text is LONGTEXT, and the cap keeps one save
+// well under the 1 MB server-action request body (200,000 characters is at most ~800 KB even if every one takes 4 bytes).
+// Nothing limits how many templates exist or how many papers are generated.
+export const MAX_TITLE = 191;
+export const MAX_BODY = 200_000;
 const TOKEN = /\{\{\s*([a-z_]+)\s*\}\}/g;
 
 /** The placeholder names a body uses, in order, without repeats (known or not). */

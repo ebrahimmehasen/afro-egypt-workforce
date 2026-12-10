@@ -1,0 +1,2 @@
+ALTER TABLE `DocumentTemplate` MODIFY `body` LONGTEXT NOT NULL;
+ALTER TABLE `GeneratedDocument` MODIFY `body` LONGTEXT NOT NULL;

@@ -110,7 +110,7 @@ async function readModules(): Promise<ModulesData> {
     prisma.evaluationScaleItem.findMany({ where: { deletedAt: null }, orderBy: { sortOrder: "asc" } }),
     prisma.evaluationReview.findMany({ orderBy: { createdAt: "desc" }, take: 300, include: { scaleItem: true } }),
     prisma.documentTemplate.findMany({ orderBy: { sortOrder: "asc" } }),
-    prisma.generatedDocument.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),
+    prisma.generatedDocument.findMany({ orderBy: { createdAt: "desc" } }),
     prisma.smsTemplate.findMany({ orderBy: { createdAt: "asc" } }),
     prisma.smsMessage.findMany({ orderBy: { createdAt: "desc" }, take: 100, select: { audience: true, audienceRef: true, body: true, recipientCount: true, withoutPhoneCount: true, status: true, createdBy: true, createdAt: true } }),
     prisma.caseProof.findMany({ orderBy: { createdAt: "desc" }, take: 200, include: { department: true } }),
