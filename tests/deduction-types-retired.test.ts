@@ -6,7 +6,7 @@ import { NEW_DEDUCTION_TYPES, RETIRED_DEDUCTION_TYPES, editDeductionTypes, isRet
 import type { Deduction, DeductionType, Employee, User } from "@/lib/types";
 
 /**
- * «الخصم الإداري» and «الإذن (المؤقت أو لباقي اليوم)» are closed for NEW entries — refused on the server, not just hidden
+ * Late, absence, early leave, permission, the administrative deduction and the advance are closed for NEW entries — refused on the server, not just hidden
  * from the dropdowns — while every record already filed under them still shows and still counts in its period.
  */
 let session: User | null = { id: "U-admin", name: "test-admin", email: "a@x", role: "admin", permissions: [] };
@@ -53,15 +53,15 @@ beforeEach(() => {
 });
 
 describe("the retired types", () => {
-  it("are exactly the administrative deduction, the permission, and the advance (a request now)", () => {
-    expect([...RETIRED_DEDUCTION_TYPES].sort()).toEqual(["admin_deduction", "advance", "permission"]);
+  it("are exactly late, absence, early leave, permission, the administrative deduction and the advance", () => {
+    expect([...RETIRED_DEDUCTION_TYPES].sort()).toEqual(["absence", "admin_deduction", "advance", "early_leave", "late", "permission"]);
     expect(isRetiredDeductionType("admin_deduction")).toBe(true);
-    expect(isRetiredDeductionType("late")).toBe(false);
+    expect(isRetiredDeductionType("penalty")).toBe(false);
   });
 
-  it("are gone from the new-entry list, which still offers late, absence and early leave", () => {
+  it("are gone from the new-entry list, which offers penalty, unauthorized exit and other", () => {
     for (const t of RETIRED_DEDUCTION_TYPES) expect(NEW_DEDUCTION_TYPES).not.toContain(t);
-    expect(NEW_DEDUCTION_TYPES.slice(0, 3)).toEqual(["late", "absence", "early_leave"]);
+    expect(NEW_DEDUCTION_TYPES).toEqual(["penalty", "unauthorized_exit", "other"]);
   });
 
   it("stay selectable only on a record that already has one (so saving it never changes its type)", () => {
@@ -74,7 +74,7 @@ describe("the retired types", () => {
 
 describe("creating an entry", () => {
   it("is refused on the server for a retired type, with the Arabic message, and nothing is saved", async () => {
-    for (const type of ["admin_deduction", "permission"]) {
+    for (const type of ["late", "absence", "early_leave", "permission", "admin_deduction"]) {
       expect(await createDeduction({}, createForm(type))).toEqual({ error: ar.validation.deductionTypeRetired });
     }
     expect(writes.created).toEqual([]);
@@ -86,11 +86,11 @@ describe("creating an entry", () => {
     expect(writes.created).toEqual([]);
   });
 
-  it("still saves late, absence and early leave", async () => {
-    for (const type of ["late", "absence", "early_leave"]) {
+  it("still saves a penalty, an unauthorized exit and another deduction", async () => {
+    for (const type of ["penalty", "unauthorized_exit", "other"]) {
       expect(await createDeduction({}, createForm(type))).toMatchObject({ success: true });
     }
-    expect(writes.created).toEqual(["late", "absence", "early_leave"]);
+    expect(writes.created).toEqual(["penalty", "unauthorized_exit", "other"]);
   });
 });
 
@@ -113,8 +113,8 @@ describe("editing an entry", () => {
 
   it("can move a record from a retired type to an allowed one", async () => {
     stored = { id: "D1", employeeId: "E1", type: "permission", amount: 100 };
-    expect(await updateDeduction({}, updateForm("early_leave"))).toMatchObject({ success: true });
-    expect(writes.updated).toEqual(["early_leave"]);
+    expect(await updateDeduction({}, updateForm("other"))).toMatchObject({ success: true });
+    expect(writes.updated).toEqual(["other"]);
   });
 });
 
