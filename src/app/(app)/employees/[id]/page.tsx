@@ -81,7 +81,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
   const canManageDocs = canManageEmployeeFiles(user);
   const smartTemplates = canManageDocs ? await prisma.documentTemplate.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, title: true } }) : [];
   const smartHistory = canManageDocs
-    ? (await prisma.generatedDocument.findMany({ where: { employeeId: employee.id }, orderBy: { createdAt: "desc" }, take: 20 })).map((d) => ({ id: d.id, title: d.title, createdBy: d.createdBy, createdAt: dayStr(d.createdAt) }))
+    ? (await prisma.generatedDocument.findMany({ where: { employeeId: employee.id }, orderBy: { createdAt: "desc" } })).map((d) => ({ id: d.id, title: d.title, createdBy: d.createdBy, createdAt: dayStr(d.createdAt) }))
     : [];
   // case proofs: the admin and the supervisors of this employee's department only (nobody else sees the tab or the data)
   // (this page is keyed by the employee NUMBER in the URL; the tab reads by the employee's database id, employee.id)

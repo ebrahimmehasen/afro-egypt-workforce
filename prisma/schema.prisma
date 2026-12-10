@@ -1187,7 +1187,7 @@ model EvaluationReview {
 model DocumentTemplate {
   id        String   @id @default(cuid())
   title     String
-  body      String   @db.Text
+  body      String   @db.LongText
   active    Boolean  @default(true)
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
@@ -1207,7 +1207,7 @@ model GeneratedDocument {
   templateId String?
   template   DocumentTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
   title      String
-  body       String            @db.Text
+  body       String            @db.LongText
   createdBy  String
   createdAt  DateTime          @default(now())
 
