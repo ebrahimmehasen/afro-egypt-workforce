@@ -23,8 +23,8 @@ import {
   toShift,
 } from "@/lib/serialize";
 
-const DEFAULT_COMPANY_SETTINGS = {
-  companyName: "Afro Egypt",
+export const DEFAULT_COMPANY_SETTINGS = {
+  companyName: "أفرو إيجبت للصناعات الهندسية",
   logoUrl: "/brand/afro-egypt-logo.jpg",
   address: "المنطقة الصناعية، القاهرة، مصر",
   phone: "+20 2 0000 0000",

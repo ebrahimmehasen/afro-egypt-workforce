@@ -4,6 +4,7 @@ import { getLocale } from "@/lib/i18n/locale";
 import { isLandingHost } from "@/lib/landing-host";
 import { prisma } from "@/lib/prisma";
 import { LandingPage } from "@/components/landing/landing-page";
+import { logoOrNull } from "@/lib/brand-logo";
 
 /** "/" goes to the dashboard everywhere, except on the landing hostname (LANDING_HOSTS), where it is the public landing page. */
 export default async function RootPage() {
@@ -12,7 +13,7 @@ export default async function RootPage() {
   return (
     <LandingPage
       ar={(await getLocale()) !== "en"}
-      company={{ name: company?.companyName ?? "", logoUrl: company?.logoUrl ?? "" }}
+      company={{ name: company?.companyName ?? "", logoUrl: logoOrNull(company?.logoUrl) ?? "" }}
     />
   );
 }

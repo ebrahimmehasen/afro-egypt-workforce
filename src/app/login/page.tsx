@@ -36,7 +36,7 @@ export default async function LoginPage() {
 
         <div className="relative z-10 flex flex-col items-start gap-6">
           <div className="rounded-2xl bg-white p-6 shadow-elevated">
-            <Image src={COMPANY.logo} alt="Afro Egypt" width={220} height={110} priority />
+            <Image src={COMPANY.logo} alt={COMPANY.name} width={220} height={122} priority />
           </div>
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight">{t.app.productName}</h1>
@@ -55,7 +55,7 @@ export default async function LoginPage() {
         <div className="flex w-full max-w-sm flex-col gap-8">
           <div className="flex items-center justify-between">
             <div className="flex flex-col items-center gap-4 text-center lg:hidden">
-              <Image src={COMPANY.logo} alt="Afro Egypt" width={160} height={80} priority />
+              <Image src={COMPANY.logo} alt={COMPANY.name} width={160} height={88} priority />
             </div>
             <div className="ms-auto">
               <LanguageSwitcher variant="outline" />

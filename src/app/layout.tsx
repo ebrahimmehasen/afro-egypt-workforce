@@ -15,9 +15,9 @@ const cairo = Cairo({
 });
 
 export const metadata: Metadata = {
-  title: "Afro Egypt | Factory Workforce",
-  description: "نظام إدارة العمالة والحضور والرواتب — Afro Egypt Factory Workforce",
-  icons: { icon: "/brand/afro-egypt-logo.jpg" },
+  title: "أفرو إيجبت للصناعات الهندسية",
+  description: "نظام إدارة العمالة والحضور والرواتب — أفرو إيجبت للصناعات الهندسية",
+  icons: { icon: "/brand/afro-egypt-logo-square.jpg" },
 };
 
 export default async function RootLayout({

@@ -398,7 +398,7 @@ async function main() {
 
   // ---- write ----------------------------------------------------------
   await prisma.companySettings.create({
-    data: { companyName: "Afro Egypt", logoUrl: "/brand/afro-egypt-logo.jpg", address: "المنطقة الصناعية، القاهرة، مصر", phone: "+20 2 0000 0000" },
+    data: { companyName: "أفرو إيجبت للصناعات الهندسية", logoUrl: "/brand/afro-egypt-logo.jpg", address: "المنطقة الصناعية، القاهرة، مصر", phone: "+20 2 0000 0000" },
   });
   await prisma.attendanceSettings.create({ data: {} });
   await prisma.payrollSettings.create({ data: {} });

@@ -14,7 +14,7 @@ import { visibleFields } from "@/lib/recruitment/form-config";
 // src/lib/recruitment/data.ts: nothing from the HR system reaches it. Read at request time, so a change HR makes shows at once.
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Afro Egypt | Apply", robots: { index: false } };
+export const metadata: Metadata = { title: "أفرو إيجبت للصناعات الهندسية | التقديم", robots: { index: false } };
 
 const money = (n: number, locale: string) => n.toLocaleString(locale === "ar" ? "ar-EG" : "en-US");
 
@@ -45,7 +45,7 @@ export default async function ApplyPage() {
       <header className="border-b bg-background">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
-            <Image src={COMPANY.logo} alt="Afro Egypt" width={88} height={44} priority />
+            <Image src={COMPANY.logo} alt={COMPANY.name} width={88} height={49} priority />
           </div>
           <LanguageSwitcher variant="outline" />
         </div>

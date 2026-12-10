@@ -56,16 +56,12 @@ export function AppShell({
   );
 }
 
-function SidebarBrand() {
+export function SidebarBrand() {
   return (
     <Link href="/dashboard" className="flex items-center gap-3 px-4 py-4">
-      <div className={cn("relative h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-white p-1 ring-1 ring-border")}>
-        {/* sizes = the box it fills (h-10 w-10): without it the browser asks for a 1920px-wide copy */}
-        <Image src={COMPANY.logo} alt={COMPANY.name} fill sizes="40px" className="object-contain" />
-      </div>
-      <div className="flex flex-col leading-tight">
-        <span className="text-sm font-extrabold text-foreground">{COMPANY.name}</span>
-        <span className="text-[11px] text-muted-foreground">{COMPANY.productName}</span>
+      <div className={cn("relative h-12 w-[5.5rem] shrink-0 overflow-hidden rounded-lg bg-white p-1 ring-1 ring-border")}>
+        {/* sizes = the box it fills (about 88px wide): without it the browser asks for a 1920px-wide copy. The logo carries the name, so no text sits beside it. */}
+        <Image src={COMPANY.logo} alt={COMPANY.name} fill sizes="88px" className="object-contain" />
       </div>
     </Link>
   );

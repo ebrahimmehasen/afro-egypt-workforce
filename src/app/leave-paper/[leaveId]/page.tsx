@@ -7,6 +7,7 @@ import { getT } from "@/lib/i18n";
 import { canViewLeavePaper, leavePaperDays } from "@/lib/leave-paper";
 import { loadDayKindRule } from "@/lib/leave-days";
 import { LeavePaper } from "@/components/leaves/leave-paper";
+import { logoOrNull } from "@/lib/brand-logo";
 
 /** The browser prints the page title at the top of the sheet, so the paper carries a neutral one of its own
  * instead of the app's (which names the company). */
@@ -36,5 +37,5 @@ export default async function LeavePaperPage({ params }: { params: Promise<{ lea
   if (!employee) notFound();
 
   const days = leavePaperDays(leave, await loadDayKindRule());
-  return <LeavePaper t={t} leave={leave} employee={{ name: employee.name, employeeNumber: employee.employeeNumber }} days={days} company={{ name: db.companySettings.companyName, logoUrl: db.companySettings.logoUrl }} />;
+  return <LeavePaper t={t} leave={leave} employee={{ name: employee.name, employeeNumber: employee.employeeNumber }} days={days} company={{ name: db.companySettings.companyName, logoUrl: logoOrNull(db.companySettings.logoUrl) ?? "" }} />;
 }
