@@ -1,7 +1,7 @@
 import { Locale } from "@/lib/i18n/locale";
 
 export const COMPANY = {
-  name: "Afro Egypt",
+  name: "أفرو إيجبت للصناعات الهندسية",
   productName: "Factory Workforce",
   developer: "404 Legends",
   slogan: "Where 404 Becomes Legend.",

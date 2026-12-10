@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { getDb } from "@/lib/data";
 import { requireAccess } from "@/lib/auth";
 import { getT } from "@/lib/i18n";
@@ -28,6 +27,8 @@ import { canManageEmployeeFiles } from "@/lib/permissions";
 import { today } from "@/lib/today";
 import { toPayTypeRules } from "@/lib/pay-context";
 import { parseWeeklyOffDays } from "@/lib/pay-engine";
+import { CompanyLogo } from "@/components/brand/company-logo";
+import { logoOrNull } from "@/lib/brand-logo";
 
 export default async function SettingsPage() {
   const user = await requireAccess("/settings");
@@ -69,7 +70,7 @@ export default async function SettingsPage() {
       <Card>
         <CardContent className="flex items-center gap-4 p-5">
           <div className="relative h-16 w-16 overflow-hidden rounded-lg bg-white p-1 ring-1 ring-border">
-            <Image src={db.companySettings.logoUrl} alt={db.companySettings.companyName} fill sizes="64px" className="object-contain" />
+            <CompanyLogo src={logoOrNull(db.companySettings.logoUrl)} name={db.companySettings.companyName} width={56} height={56} className="h-full w-full text-[10px]" />
           </div>
           <div>
             <p className="font-semibold text-foreground">{db.companySettings.companyName}</p>

@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { CompanyLogo } from "@/components/brand/company-logo";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import type { Leave } from "@/lib/types";
@@ -49,7 +49,7 @@ export function LeavePaper({
         <div className="rounded-lg border border-border bg-white p-8 print:border-none print:p-0">
           <div className="flex items-center gap-4 border-b border-border pb-6">
             <div className="relative h-16 w-16 shrink-0">
-              <Image src={company.logoUrl} alt={company.name} fill sizes="64px" className="object-contain" />
+              <CompanyLogo src={company.logoUrl || null} name={company.name} width={64} height={64} className="h-full w-full text-[10px]" />
             </div>
             <div className="flex flex-col gap-1">
               <p data-testid="leave-paper-company" className="text-xl font-extrabold text-foreground">{company.name}</p>

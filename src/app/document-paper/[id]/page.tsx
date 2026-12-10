@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowRight } from "lucide-react";
@@ -9,6 +8,8 @@ import { canViewEmployee } from "@/lib/scope";
 import { getLocale } from "@/lib/i18n/locale";
 import { prisma } from "@/lib/prisma";
 import { PrintButton } from "@/components/payroll/print-button";
+import { CompanyLogo } from "@/components/brand/company-logo";
+import { logoOrNull } from "@/lib/brand-logo";
 
 export const metadata: Metadata = { title: "Document" };
 
@@ -40,7 +41,7 @@ export default async function DocumentPaperPage({ params }: { params: Promise<{ 
           {company && (
             <div className="flex items-center gap-4 border-b border-border pb-6">
               {company.logoUrl && (
-                <div className="relative h-16 w-16 shrink-0"><Image src={company.logoUrl} alt={company.companyName} fill sizes="64px" className="object-contain" /></div>
+                <div className="relative h-16 w-16 shrink-0"><CompanyLogo src={logoOrNull(company.logoUrl)} name={company.companyName} width={64} height={64} className="h-full w-full text-[10px]" /></div>
               )}
               <p className="text-xl font-extrabold text-foreground">{company.companyName}</p>
             </div>

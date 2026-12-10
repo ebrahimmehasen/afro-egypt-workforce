@@ -38,7 +38,7 @@ async function main() {
     update: {},
     create: {
       id: "singleton",
-      companyName: "Afro Egypt",
+      companyName: "أفرو إيجبت للصناعات الهندسية",
       logoUrl: "/brand/afro-egypt-logo.jpg",
       address: "المنطقة الصناعية، القاهرة، مصر",
       phone: "+20 2 0000 0000",
