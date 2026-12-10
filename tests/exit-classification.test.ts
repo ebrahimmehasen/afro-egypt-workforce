@@ -151,7 +151,7 @@ describe.skipIf(!sampleDb)("the exit classification, on real rows", () => {
     it("is refused with the Arabic message for every way of giving the time, and nothing is saved", async () => {
       await prisma.leave.deleteMany({ where: { employeeId: EMP, from: dayDate(FORM_DAY) } });
       const leaveAt = hhmm(minutes(start) + 120);
-      for (const extra of [{ startTime: leaveAt, durationMinutes: "60" }, { startTime: leaveAt, untilTime: hhmm(minutes(start) + 210) }, { startTime: leaveAt }]) {
+      for (const extra of <Record<string, string>[]>[{ startTime: leaveAt, durationMinutes: "60" }, { startTime: leaveAt, untilTime: hhmm(minutes(start) + 210) }, { startTime: leaveAt }]) {
         expect(await filePermission(extra)).toEqual({ error: ar.validation.leaveTypeRetired, fields: ["type"] });
       }
       expect(await savedForm()).toEqual([]);
