@@ -18,6 +18,7 @@ import { canArchive, deviceLinkClearOnTermination, isArchived } from "@/lib/empl
 import { OVERTIME_INELIGIBLE_VOIDED_BY, eligibleOvertimeRestores, ineligibleOvertimeVoids, lockedDayCheck } from "@/lib/attendance-deductions";
 import { scheduleAttendanceEffects } from "@/lib/attendance-effects";
 import { FALLBACK_PAY_PERIOD_START_DAY } from "@/lib/pay-defaults";
+import { isDriverEmployee } from "@/lib/documents";
 
 const employeeSchema = z
   .object({
@@ -247,7 +248,8 @@ export async function applyCreateEmployee(payload: EmployeePayload, actorName: s
   );
 
   revalidatePath("/employees");
-  return { success: true, message: t.employees.savedEmployee };
+  const driver = isDriverEmployee({ isDriver: payload.isDriver, jobTitle: payload.jobTitle });
+  return { success: true, message: driver ? `${t.employees.savedEmployee} — ${t.employees.driverLicenseReminder}` : t.employees.savedEmployee };
 }
 
 export async function updateEmployee(_prev: ActionState, formData: FormData): Promise<ActionState> {

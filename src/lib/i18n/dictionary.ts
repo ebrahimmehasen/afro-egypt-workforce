@@ -312,6 +312,7 @@ export interface Dictionary {
     archivedViewTitle: string;
     backToActiveList: string;
     savedEmployee: string;
+    driverLicenseReminder: string;
     savedEdits: string;
     /** a department move found the new department's next number already taken — nothing was saved */
     numberTaken: string;

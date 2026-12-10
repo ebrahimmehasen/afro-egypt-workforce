@@ -16,7 +16,20 @@ export function canBeRequired(type: EmployeeDocumentType): boolean {
   return type !== "other";
 }
 
-type DocEmployee = { gender?: Gender; isDriver?: boolean };
+type DocEmployee = { gender?: Gender; isDriver?: boolean; jobTitle?: string };
+
+/** A job title that says the person drives (سائق / سواق / driver). */
+export function looksLikeDriver(jobTitle: string | null | undefined): boolean {
+  return /سائق|سواق|driver/i.test(jobTitle ?? "");
+}
+
+/**
+ * Whether the driving licence is part of this employee's required papers: the "driver" switch on the employee, OR a job
+ * title that says driver — so the paper cannot be skipped just because nobody remembered to switch it on.
+ */
+export function isDriverEmployee(employee: DocEmployee): boolean {
+  return Boolean(employee.isDriver) || looksLikeDriver(employee.jobTitle);
+}
 
 /**
  * "المستوى الأول" for THIS employee: the core checklist, plus the military certificate for a
@@ -27,7 +40,7 @@ export function defaultRequiredDocumentTypes(employee: DocEmployee): EmployeeDoc
   return [
     ...CORE_REQUIRED_EMPLOYEE_DOCUMENT_TYPES,
     ...(employee.gender === "male" ? (["military_certificate"] as const) : []),
-    ...(employee.isDriver ? (["driving_license"] as const) : []),
+    ...(isDriverEmployee(employee) ? (["driving_license"] as const) : []),
   ];
 }
 

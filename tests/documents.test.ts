@@ -151,3 +151,68 @@ describe("gender/driver-conditional defaults", () => {
     expect(backToDefault).toBeNull();
   });
 });
+
+import { readFileSync } from "node:fs";
+import { isDriverEmployee, looksLikeDriver, optionalSlotTypes } from "@/lib/documents";
+import { EMPLOYEE_DOCUMENT_TYPES as ALL_DOC_TYPES } from "@/lib/types";
+import { CORE_REQUIRED_ACKNOWLEDGMENT_KEYS } from "@/lib/acknowledgments";
+import { ar } from "@/lib/i18n/dictionaries/ar";
+
+describe("driving licence is required for every driver", () => {
+  it("a driver is the switch OR a job title that says driver, in Arabic or English", () => {
+    expect(looksLikeDriver("سائق")).toBe(true);
+    expect(looksLikeDriver("سواق نقل ثقيل")).toBe(true);
+    expect(looksLikeDriver("Delivery Driver")).toBe(true);
+    expect(looksLikeDriver("محاسب")).toBe(false);
+    expect(looksLikeDriver(undefined)).toBe(false);
+    expect(isDriverEmployee({ isDriver: true })).toBe(true);
+    expect(isDriverEmployee({ jobTitle: "سائق " })).toBe(true);
+    expect(isDriverEmployee({ jobTitle: "عامل مخزن" })).toBe(false);
+  });
+
+  it("a new driver (switch off, title says driver) has the licence in the required list and it shows as missing", () => {
+    const emp = { gender: "male" as const, jobTitle: "سائق ", isDriver: false };
+    expect(requiredDocumentTypes(emp)).toContain("driving_license");
+    expect(missingDocumentTypes([], requiredDocumentTypes(emp))).toContain("driving_license");
+  });
+
+  it("the audit view lists who is missing it: a driver without the file is incomplete, with it complete for that paper", () => {
+    const emp = { jobTitle: "سائق", requiredDocuments: undefined };
+    const file = { id: "d1", employeeId: "e1", type: "driving_license" as const, fileUrl: "x", uploadedAt: "2026-12-10" };
+    expect(missingDocumentTypes([], requiredDocumentTypes(emp))).toContain("driving_license");
+    expect(missingDocumentTypes([file], requiredDocumentTypes(emp))).not.toContain("driving_license");
+  });
+
+  it("a non-driver is not asked for it, and an explicit per-employee list is still honoured", () => {
+    expect(requiredDocumentTypes({ jobTitle: "محاسب" })).not.toContain("driving_license");
+    expect(requiredDocumentTypes({ jobTitle: "سائق", requiredDocuments: ["cv"] })).toEqual(["cv"]);
+  });
+
+  it("the missing-licence reminder for a new driver is in Arabic, and the licence has its label", () => {
+    expect(ar.employees.driverLicenseReminder).toMatch(/رخصة القيادة/);
+    expect(ar.documents.types.driving_license).toBe("رخصة القيادة");
+  });
+
+  it("saving an employee never depends on papers: the create and update actions do not look at missing documents", () => {
+    const src = readFileSync("src/lib/actions/employees.ts", "utf8");
+    expect(src).not.toMatch(/missingDocumentTypes|documentsComplete|requiredDocumentTypes/);
+  });
+});
+
+describe("the work contract and the ID card are already on the list and unchanged", () => {
+  it("both can be uploaded, with Arabic labels; the contract stays optional, the ID card stays core-required", () => {
+    expect(ALL_DOC_TYPES).toContain("work_contract");
+    expect(ALL_DOC_TYPES).toContain("national_id_photo");
+    expect(ar.documents.types.national_id_photo).toBe("بطاقة الرقم القومي");
+    expect(ar.documents.types.work_contract).toMatch(/عقد العمل/);
+    expect(requiredDocumentTypes({})).toContain("national_id_photo");
+    expect(requiredDocumentTypes({})).not.toContain("work_contract");
+    expect(CORE_REQUIRED_ACKNOWLEDGMENT_KEYS).toContain("employment_terms");
+    expect(ar.acknowledgments.slots.employment_terms).toBe("عقد عمل");
+  });
+
+  it("an optional slot like the contract is listed for upload", () => {
+    const shown = optionalSlotTypes(ALL_DOC_TYPES, requiredDocumentTypes({}), [], new Set(), true);
+    expect(shown).toContain("work_contract");
+  });
+});

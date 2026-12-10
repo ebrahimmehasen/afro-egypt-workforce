@@ -311,6 +311,7 @@ export const en: Dictionary = {
     archivedViewTitle: "Archived employees",
     backToActiveList: "Regular list",
     savedEmployee: "Employee saved",
+    driverLicenseReminder: "A driver must have a driving licence uploaded from their page; it shows as missing until it is",
     savedEdits: "Changes saved",
     numberTaken: "Couldn't give the employee a new number in this department because it is already taken. Nothing was saved; please try again.",
     backToList: "Back to employee list",

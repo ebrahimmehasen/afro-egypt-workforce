@@ -30,11 +30,12 @@ export async function setDocumentRequired(
   const current = requiredDocumentTypes({
     gender: employee.gender ?? undefined,
     isDriver: employee.isDriver,
+    jobTitle: employee.jobTitle,
     requiredDocuments: parseRequiredDocuments(employee.requiredDocuments),
   });
   if (current.includes(type) === required) return { success: true, message: t.documents.requirementSaved };
 
-  const next = withRequirement(current, type, required, defaultRequiredDocumentTypes({ gender: employee.gender ?? undefined, isDriver: employee.isDriver }));
+  const next = withRequirement(current, type, required, defaultRequiredDocumentTypes({ gender: employee.gender ?? undefined, isDriver: employee.isDriver, jobTitle: employee.jobTitle }));
 
   await recordChange(
     {
