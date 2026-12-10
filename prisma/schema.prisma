@@ -383,6 +383,9 @@ model PayType {
   thursdayRuleEnabled         Boolean    @default(false)
   thursdayWorkEnd             String?
   thursdayExtraMultiplier     Float      @default(1)
+  /// Thursday only, under pay rules version 2 and later: overtime starts here (e.g. "19:30"), and the time between
+  /// thursdayWorkEnd and this pays thursdayExtraMultiplier. Null = the usual overtime start. Needs the Thursday rule on.
+  thursdayOvertimeStart       String?
   /// Days of pay a day off costs: on approved leave asked for leaveNoticeHours ahead, and otherwise.
   permittedAbsenceDays        Float      @default(1)
   unpermittedAbsenceDays      Float      @default(2)
@@ -650,6 +653,9 @@ model PayrollPeriod {
   calculatedAt DateTime?
   approvedAt   DateTime?
   closedAt     DateTime?
+  /// Which version of the pay rules this month is calculated under: null = legacy (opened before versions existed),
+  /// 2 = the Thursday-overtime rule. Stamped when the period is opened; never changed afterwards.
+  rulesVersion Int?
   createdAt    DateTime            @default(now())
 
   records PayrollRecord[]

@@ -34,6 +34,8 @@ export interface PayTypeRules {
   thursdayRuleEnabled: boolean;
   thursdayWorkEnd: string | null;
   thursdayExtraMultiplier: number;
+  /** Thursday overtime start (rules version 2+), "HH:mm"; null = the usual overtime start. */
+  thursdayOvertimeStart: string | null;
   permittedAbsenceDays: number;
   unpermittedAbsenceDays: number;
   leaveNoticeHours: number;
@@ -108,11 +110,27 @@ export function dayTimes(date: string, schedule: ScheduleTimes, rules: PayTypeRu
   const overtimeStart = at(date, schedule.overtimeStart, schedule.start);
   if (rules.thursdayRuleEnabled && isTime(rules.thursdayWorkEnd) && weekday(date) === 4) {
     const thursdayEnd = at(date, rules.thursdayWorkEnd, schedule.start);
+    // a configured Thursday overtime start (only reaches here under the current rules version, see rulesForVersion):
+    // time up to it pays the Thursday multiplier, time after it is overtime
+    if (isTime(rules.thursdayOvertimeStart) && thursdayEnd <= regularEnd) {
+      const thursdayOvertime = at(date, rules.thursdayOvertimeStart, schedule.start);
+      if (thursdayOvertime >= thursdayEnd) {
+        return { start, end: thursdayEnd, overtimeStart: thursdayOvertime, thursdayExtra: thursdayEnd < thursdayOvertime ? { from: thursdayEnd, to: thursdayOvertime } : null };
+      }
+    }
     if (thursdayEnd < regularEnd) {
       return { start, end: thursdayEnd, overtimeStart, thursdayExtra: thursdayEnd < overtimeStart ? { from: thursdayEnd, to: overtimeStart } : null };
     }
   }
   return { start, end: regularEnd, overtimeStart, thursdayExtra: null };
+}
+
+/**
+ * The rules a day is calculated with, by its pay month's rules version. Before version 2 the Thursday overtime start
+ * does not exist, so a month opened earlier gets exactly the rules it always had.
+ */
+export function rulesForVersion(rules: PayTypeRules, rulesVersion: number): PayTypeRules {
+  return rulesVersion >= 2 || !rules.thursdayOvertimeStart ? rules : { ...rules, thursdayOvertimeStart: null };
 }
 
 export const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();

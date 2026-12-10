@@ -964,6 +964,9 @@ export interface Dictionary {
     fieldAutoApprove: string;
     fieldThursdayEnabled: string;
     fieldThursdayEnd: string;
+    fieldThursdayOvertimeStart: string;
+    thursdayOvertimeHint: string;
+    thursdayOvertimeInvalid: string;
     sectionTimes: string;
     sectionRules: string;
     sectionThursday: string;

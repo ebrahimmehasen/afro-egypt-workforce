@@ -194,6 +194,10 @@ function PayTypeDialog({ payType }: { payType?: PayTypeRow }) {
                 <Input name="thursdayWorkEnd" type="time" defaultValue={payType?.thursdayWorkEnd ?? ""} disabled={!thursday} className={bad("thursdayWorkEnd")} />
               </Field>
               {num("thursdayExtraMultiplier", r.thursdayExtraMultiplier.label, d.thursdayExtraMultiplier)}
+              <Field label={t.paySettings.fieldThursdayOvertimeStart}>
+                <Input name="thursdayOvertimeStart" type="time" defaultValue={payType?.thursdayOvertimeStart ?? ""} disabled={!thursday} className={bad("thursdayOvertimeStart")} />
+                <p className="text-xs text-muted-foreground">{t.paySettings.thursdayOvertimeHint}</p>
+              </Field>
             </div>
           </section>
 

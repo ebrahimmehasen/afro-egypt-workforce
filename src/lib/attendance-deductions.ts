@@ -3,11 +3,12 @@ import { ABSENCE_TRACKING_FROM } from "@/lib/attendance-engine";
 import { getDictionary } from "@/lib/i18n";
 import { dayStr } from "@/lib/serialize";
 import { addDays, localDay } from "@/lib/today";
-import { DayPay, DayPayInput, LeaveForAbsence, PayItem, PayTypeRules, ScheduleTimes, absenceDaysCharged, computeDayPay, dayRate, DayKind } from "@/lib/pay-engine";
+import { DayPay, DayPayInput, LeaveForAbsence, PayItem, PayTypeRules, ScheduleTimes, absenceDaysCharged, computeDayPay, dayRate, DayKind, rulesForVersion } from "@/lib/pay-engine";
 import { PayContext, PayEmployee, effectiveShift, kindOf, kindOfFor, loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
 import { punchWindow } from "@/lib/attendance-ingest";
 import { MidDayAnalysis } from "@/lib/mid-day-exits";
 import { payPeriodOf } from "@/lib/pay-rules";
+import { rulesVersionForDay } from "@/lib/rules-version";
 import { DayCharge, leaveCharges } from "@/lib/leave-balance";
 import { trackedAbsentDays } from "@/lib/leave-days";
 import { withoutQuarantined } from "@/lib/punch-quarantine";
@@ -332,6 +333,7 @@ export async function postAttendanceDeductions(now: Date = new Date()): Promise<
     }),
   ]);
 
+  const allPeriods = await prisma.payrollPeriod.findMany({ select: { year: true, month: true, rulesVersion: true } });
   const isLocked = lockedDayCheck(periods, ctx);
   const employeeById = new Map(employees.map((e) => [e.id, e]));
   const dayKindOf = (date: string) => kindOf(ctx, date);
@@ -388,7 +390,8 @@ export async function postAttendanceDeductions(now: Date = new Date()): Promise<
     const entries = systemEntriesFor(
       { employeeId: d.employeeId, date, status: d.status, actualIn: d.actualIn, actualOut: d.actualOut, scheduledStart: d.scheduledStart, corrected: Boolean(d.correctionReason) },
       employee,
-      rulesFor(ctx, employee),
+      // the day's pay month decides the rules version: a month opened before the Thursday rule keeps its old rules
+      rulesForVersion(rulesFor(ctx, employee), rulesVersionForDay(date, allPeriods, ctx.payPeriodStartDay)),
       scheduleFor(ctx, employee),
       kindOfFor(ctx, employee, date),
       leave,

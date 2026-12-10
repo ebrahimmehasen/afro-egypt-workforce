@@ -72,6 +72,7 @@ const payTypeSchema = z.object({
   thursdayRuleEnabled: bool,
   thursdayWorkEnd: optionalTime,
   thursdayExtraMultiplier: multiplier,
+  thursdayOvertimeStart: optionalTime,
   permittedAbsenceDays: z.coerce.number().min(0).max(30),
   unpermittedAbsenceDays: z.coerce.number().min(0).max(30),
   leaveNoticeHours: z.coerce.number().int().min(0).max(24 * 30),
@@ -85,6 +86,10 @@ export async function savePayType(_prev: ActionState, formData: FormData): Promi
   if (!parsed.success) return { error: t.validation.invalidData, fields: parsed.error.issues.map((i) => String(i.path[0])) };
   const { id, ...data } = parsed.data;
   if (data.thursdayRuleEnabled && !data.thursdayWorkEnd) return { error: t.paySettings.thursdayEndRequired, fields: ["thursdayWorkEnd"] };
+  // the Thursday overtime start needs the rule on and cannot come before Thursday's end
+  if (data.thursdayOvertimeStart && (!data.thursdayRuleEnabled || !data.thursdayWorkEnd || data.thursdayOvertimeStart < data.thursdayWorkEnd)) {
+    return { error: t.paySettings.thursdayOvertimeInvalid, fields: ["thursdayOvertimeStart"] };
+  }
 
   const before = id ? await prisma.payType.findUnique({ where: { id } }) : null;
   if (id && !before) return { error: t.validation.notFound };
