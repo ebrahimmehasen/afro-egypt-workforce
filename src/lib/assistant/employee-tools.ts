@@ -68,6 +68,7 @@ export const TOOL_DEFINITIONS = [
           department: { type: "string", description: "Department name (partial match is fine)." },
           status: { type: "string", enum: ["active", "on_leave", "terminated"] },
           limit: { type: "integer", description: "Max rows, default 15." },
+          offset: { type: "integer", description: "Rows to skip, for the next page when the answer says more are available (default 0)." },
         },
       },
     },
@@ -123,8 +124,22 @@ export type ToolName = (typeof TOOL_DEFINITIONS)[number]["function"]["name"];
 // helpers
 // ---------------------------------------------------------------------------------------------------
 
-export const norm = (s: string) => s.trim().toLowerCase();
-export const contains = (haystack: string | undefined, needle: string) => (haystack ?? "").toLowerCase().includes(needle);
+/**
+ * Matching form of a name or code: Arabic spelling variants fold together (أ إ آ ٱ → ا, ة → ه, ى → ي), diacritics and
+ * tatweel are dropped, runs of whitespace become one space, and case is ignored. HR types a name one way and the admin
+ * asks for it another ("محمود علي" / "محمود على", "عرفه" / "عرفة"); the assistant must find the person either way.
+ */
+export const norm = (s: string) =>
+  s
+    .replace(/[ً-ْٰـ]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+/** `needle` must already be normalised (see norm). */
+export const contains = (haystack: string | undefined, needle: string) => norm(haystack ?? "").includes(needle);
 
 export function addDays(day: string, delta: number): string {
   const d = new Date(`${day}T00:00:00Z`);
@@ -193,10 +208,11 @@ function documentsFor(ctx: ToolContext, e: Employee) {
 // tools
 // ---------------------------------------------------------------------------------------------------
 
-export function searchEmployees(ctx: ToolContext, args: { query?: string; department?: string; status?: string; limit?: number }) {
+export function searchEmployees(ctx: ToolContext, args: { query?: string; department?: string; status?: string; limit?: number; offset?: number }) {
   const q = args.query ? norm(args.query) : "";
   const dep = args.department ? norm(args.department) : "";
   const limit = Math.min(Math.max(Number(args.limit) || 15, 1), MAX_LIST);
+  const offset = Math.max(Math.floor(Number(args.offset) || 0), 0);
 
   const matches = ctx.db.employees.filter((e) => {
     if (args.status && e.status !== args.status) return false;
@@ -207,8 +223,12 @@ export function searchEmployees(ctx: ToolContext, args: { query?: string; depart
 
   return {
     total: matches.length,
-    showing: Math.min(matches.length, limit),
-    employees: matches.slice(0, limit).map((e) => ({
+    offset,
+    showing: Math.max(Math.min(matches.length - offset, limit), 0),
+    ...(offset + limit < matches.length
+      ? { moreAvailable: true, nextOffset: offset + limit, note: "More employees match: call again with offset = nextOffset, or narrow the search." }
+      : {}),
+    employees: matches.slice(offset, offset + limit).map((e) => ({
       ...codeIfNeeded(ctx, e),
       name: e.name,
       department: deptName(ctx, e),
@@ -470,7 +490,7 @@ export function executeTool(name: string, args: unknown, ctx: ToolContext): unkn
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
   switch (name) {
     case "search_employees":
-      return searchEmployees(ctx, { query: str(a.query), department: str(a.department), status: str(a.status), limit: Number(a.limit) || undefined });
+      return searchEmployees(ctx, { query: str(a.query), department: str(a.department), status: str(a.status), limit: Number(a.limit) || undefined, offset: Number(a.offset) || undefined });
     case "get_employee":
       return getEmployee(ctx, { query: str(a.query) });
     case "find_missing_items":
