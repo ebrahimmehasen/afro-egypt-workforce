@@ -3,20 +3,21 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { getSession } from "@/lib/auth";
 import { CASE_PHOTO_TYPES } from "@/lib/case-proof/config";
-import { canUseCaseProof } from "@/lib/case-proof/access";
+import { canViewCaseProofNav } from "@/lib/case-proof/access";
 import { loadCaseProof } from "@/lib/case-proof/data";
 import { CASE_PROOF_STORAGE_ROOT } from "@/lib/case-proof/files";
 
 /**
- * GET /api/case-proof/:id/photo — the photo of a case, for the admin or the supervisor of the employee's department only (the
- * same scoping as the case itself). Never a static file: the physical path is built from the database row (a random key),
+ * GET /api/case-proof/:id/photo — the photo of a case, for whoever may open the case: the admin, the raiser's departments, and HR's
+ * read-only view of raised cases (the same scoping as the case itself). Never a static file: the physical path is built from the database row (a random key),
  * never from the request, and the type is fixed from an allow-list. A case outside the viewer's departments answers 404, the
  * same as one that does not exist.
  */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  if (!canUseCaseProof(user)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  // whoever may open the case may see its photos: the raisers, and HR's read-only view; loadCaseProof narrows which cases
+  if (!canViewCaseProofNav(user)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
 
   const { id } = await params;
   const row = await loadCaseProof(user, id);

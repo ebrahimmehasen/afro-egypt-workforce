@@ -29,6 +29,7 @@ vi.mock("@/lib/case-proof/ai-draft", () => ({
 
 const { POST: upload } = await import("@/app/api/case-proof/route");
 const { GET: photo } = await import("@/app/api/case-proof/[id]/photo/route");
+const { GET: onePhoto } = await import("@/app/api/case-proof/[id]/photos/[photoId]/route");
 const { saveCaseProof, discardCaseProof } = await import("@/lib/actions/case-proof");
 const { loadCaseProofs, loadCaseProof, loadEmployeeCaseProofTab } = await import("@/lib/case-proof/data");
 const { CASE_PROOF_STORAGE_ROOT } = await import("@/lib/case-proof/files");
@@ -437,7 +438,7 @@ describe.skipIf(!hasDb)("seeing cases and photos", () => {
     expect((await loadCaseProofs(supA(), { employeeId: empB })).length).toBe(0);
   });
 
-  it("the photo: the admin and the department's supervisor get it (inline, fixed type, no sniffing); another department 404; HR and an employee 403; anonymous 401", async () => {
+  it("the photo: the admin and the department's supervisor get it (inline, fixed type, no sniffing); another department 404; HR 404 on a case not raised yet; an employee 403; anonymous 401", async () => {
     for (const who of [admin(), supA()]) {
       const res = await getPhoto(who, idA);
       expect(res.status).toBe(200);
@@ -449,7 +450,8 @@ describe.skipIf(!hasDb)("seeing cases and photos", () => {
     }
     expect((await getPhoto(supA(), idB)).status).toBe(404);
     expect((await getPhoto(supB(), idA)).status).toBe(404);
-    expect((await getPhoto(hr(), idA)).status).toBe(403);
+    // idA is still a draft: HR's read-only view is raised cases only, so for HR it does not exist
+    expect((await getPhoto(hr(), idA)).status).toBe(404);
     expect((await getPhoto(mk({ role: "employee" }), idA)).status).toBe(403);
     expect((await getPhoto(mk({ role: "supervisor", departmentIds: [] }), idA)).status).toBe(403);
     expect((await getPhoto(null, idA)).status).toBe(401);
@@ -655,5 +657,31 @@ describe.skipIf(!hasDb)("the migration keeps an existing single-employee case va
     // and it now shows under that employee like any other case
     const tab = await loadEmployeeCaseProofTab(admin(), { id: empA, departmentId: deptA });
     expect(tab.cases.some((c) => c.id === legacy.id && c.finalText === "Saved before group cases existed")).toBe(true);
+  });
+});
+
+describe.skipIf(!hasDb)("HR's read-only view and the photos of a raised case", () => {
+  it("HR gets the photos through both routes; an account without access still gets none, and HR can still raise nothing", async () => {
+    const raiser = supA();
+    const { id } = (await (await post(raiser, empA)).json()) as { id: string };
+    session = raiser;
+    expect(await saveCaseProof({}, form({ id, text: "Raised by the head of the department." }))).toMatchObject({ success: true });
+    const photoId = (await prisma.caseProofPhoto.findFirstOrThrow({ where: { caseProofId: id } })).id;
+    const both = async (who: User | null) => {
+      const legacy = (await getPhoto(who, id)).status;
+      session = who;
+      const one = (await onePhoto(new Request("http://localhost/x") as never, { params: Promise.resolve({ id, photoId }) })).status;
+      return [legacy, one];
+    };
+
+    expect(await both(hr())).toEqual([200, 200]);
+    // the switch off, another department, and every account with no access
+    expect(await both(mk({ role: "hr", departmentIds: [deptA], headAccess: { hrViewCaseProofs: false } as User["headAccess"] }))).toEqual([403, 403]);
+    expect(await both(mk({ role: "hr", departmentIds: [deptB] }))).toEqual([404, 404]);
+    expect(await both(mk({ role: "staff", departmentIds: [deptA], permissions: ["employees"] }))).toEqual([403, 403]);
+    expect(await both(mk({ role: "employee" }))).toEqual([403, 403]);
+    expect(await both(null)).toEqual([401, 401]);
+
+    expect((await post(hr(), empA)).status).toBe(403);
   });
 });
