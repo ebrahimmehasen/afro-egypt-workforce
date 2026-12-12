@@ -62,7 +62,9 @@ export const DOCUMENT_IMPORTANCE_ORDER: EmployeeDocumentType[] = [
   "work_experience_certificate",
   "health_certificate",
   "social_insurance_form",
+  "work_contract",
   "job_application_form",
+  "company_policy",
   "driving_license",
 ];
 
@@ -74,15 +76,9 @@ export function sortByImportance(types: EmployeeDocumentType[]): EmployeeDocumen
   return [...types].sort((a, b) => rank(a) - rank(b));
 }
 
-/**
- * Slots that do not apply to this employee at all: military service for a woman, a driving licence for anyone who is not
- * a driver. Display only; nothing stored changes.
- */
+/** Slots that do not apply to this employee at all (military service for a woman). Display only; nothing stored changes. */
 export function inapplicableDocumentTypes(employee: DocEmployee): EmployeeDocumentType[] {
-  return [
-    ...(employee.gender === "female" ? (["military_certificate"] as const) : []),
-    ...(isDriverEmployee(employee) ? [] : (["driving_license"] as const)),
-  ];
+  return employee.gender === "female" ? ["military_certificate"] : [];
 }
 
 /**
@@ -103,12 +99,15 @@ export function optionalSlotTypes(
 
 /**
  * The document types this employee must have on file, most important first: the basic papers everyone owes (their computed
- * default), plus anything extra on their own list. A basic paper cannot be taken off one person's list (owner, 12 Dec).
+ * default), plus anything extra on their own list. A basic paper cannot be taken off one person's list, and the driving
+ * licence is required of drivers only: for anyone else it stays among the optional papers (owner, 12 Dec).
  */
 export function requiredDocumentTypes(employee: DocEmployee & { requiredDocuments?: EmployeeDocumentType[] }): EmployeeDocumentType[] {
   const hidden = inapplicableDocumentTypes(employee);
   return sortByImportance(
-    [...new Set([...defaultRequiredDocumentTypes(employee), ...(employee.requiredDocuments ?? [])])].filter((t) => !hidden.includes(t)),
+    [...new Set([...defaultRequiredDocumentTypes(employee), ...(employee.requiredDocuments ?? [])])].filter(
+      (t) => !hidden.includes(t) && (t !== "driving_license" || isDriverEmployee(employee)),
+    ),
   );
 }
 

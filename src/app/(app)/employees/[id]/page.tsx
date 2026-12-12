@@ -181,7 +181,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
             documents={documents}
             requiredTypes={requiredDocs}
             hiddenTypes={inapplicableDocumentTypes(employee)}
-            lockedTypes={defaultRequiredDocumentTypes(employee)}
+            lockedTypes={[...defaultRequiredDocumentTypes(employee), "driving_license"]}
             canManage={canManageDocs}
           />
           <AcknowledgmentsPanel

@@ -311,6 +311,8 @@ export const CORE_REQUIRED_EMPLOYEE_DOCUMENT_TYPES: EmployeeDocumentType[] = [
   "criminal_record",
   "work_experience_certificate",
   "health_certificate",
+  "work_contract",
+  "company_policy",
   "personal_photo",
   "national_id_photo",
   "job_application_form",
@@ -320,15 +322,9 @@ export const CORE_REQUIRED_EMPLOYEE_DOCUMENT_TYPES: EmployeeDocumentType[] = [
 /** Kept for any code still importing the old name — the company-wide default with no employee context. */
 export const REQUIRED_EMPLOYEE_DOCUMENT_TYPES = CORE_REQUIRED_EMPLOYEE_DOCUMENT_TYPES;
 
-/**
- * "المستوى الثالث" — additional paperwork, never demanded by default. `work_contract` and
- * `company_policy` are kept only so any file already on record stays visible and manageable; the
- * company now asks for both as signed acknowledgments instead (see @/lib/acknowledgments).
- */
+/** Never demanded: the experience certificate and the catch-all "other" (owner, 12 Dec: everything else is required). */
 export const OPTIONAL_EMPLOYEE_DOCUMENT_TYPES: EmployeeDocumentType[] = [
   "experience_certificate",
-  "work_contract",
-  "company_policy",
   "other",
 ];
 
