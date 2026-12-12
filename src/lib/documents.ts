@@ -62,9 +62,7 @@ export const DOCUMENT_IMPORTANCE_ORDER: EmployeeDocumentType[] = [
   "work_experience_certificate",
   "health_certificate",
   "social_insurance_form",
-  "work_contract",
   "job_application_form",
-  "company_policy",
   "driving_license",
 ];
 

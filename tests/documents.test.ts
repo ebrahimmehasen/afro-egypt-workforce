@@ -63,7 +63,7 @@ describe("per-employee required documents", () => {
   it("falls back to the company default until a custom list is set", () => {
     expect(requiredDocumentTypes({}).slice().sort()).toEqual([...REQUIRED_EMPLOYEE_DOCUMENT_TYPES].sort());
     // a list of one's own only adds to the basic papers
-    expect(requiredDocumentTypes({ requiredDocuments: ["experience_certificate"] })).toEqual(expect.arrayContaining([...REQUIRED_EMPLOYEE_DOCUMENT_TYPES, "experience_certificate"]));
+    expect(requiredDocumentTypes({ requiredDocuments: ["work_contract"] })).toEqual(expect.arrayContaining([...REQUIRED_EMPLOYEE_DOCUMENT_TYPES, "work_contract"]));
   });
 
   it("measures what's missing against the employee's own list", () => {
@@ -126,14 +126,12 @@ describe("gender/driver-conditional defaults", () => {
     }
   });
 
-  it("asks everyone for every paper but the experience certificate and \"other\"", () => {
+  it("asks everyone for the medical check and the work stub, never the legacy work_contract/company_policy", () => {
     const required = defaultRequiredDocumentTypes({ gender: "male", isDriver: true });
-    expect(required).toContain("work_contract");
-    expect(required).not.toContain("experience_certificate");
-    expect(required).not.toContain("other");
+    expect(required).not.toContain("work_contract");
     expect(required).toContain("health_certificate");
     expect(required).toContain("work_experience_certificate");
-    expect(required).toContain("company_policy");
+    expect(required).not.toContain("company_policy");
   });
 
   it("requiredDocumentTypes uses the employee's own gender/isDriver when no override is set", () => {
@@ -205,19 +203,19 @@ describe("driving licence is required for every driver", () => {
 });
 
 describe("the work contract and the ID card are already on the list and unchanged", () => {
-  it("both can be uploaded, with Arabic labels; both are core-required", () => {
+  it("both can be uploaded, with Arabic labels; the contract stays optional, the ID card stays core-required", () => {
     expect(ALL_DOC_TYPES).toContain("work_contract");
     expect(ALL_DOC_TYPES).toContain("national_id_photo");
     expect(ar.documents.types.national_id_photo).toBe("بطاقة الرقم القومي");
     expect(ar.documents.types.work_contract).toMatch(/عقد العمل/);
     expect(requiredDocumentTypes({})).toContain("national_id_photo");
-    expect(requiredDocumentTypes({})).toContain("work_contract");
+    expect(requiredDocumentTypes({})).not.toContain("work_contract");
     expect(CORE_REQUIRED_ACKNOWLEDGMENT_KEYS).toContain("employment_terms");
     expect(ar.acknowledgments.slots.employment_terms).toBe("عقد عمل");
   });
 
-  it("an optional slot like the experience certificate is listed for upload", () => {
+  it("an optional slot like the contract is listed for upload", () => {
     const shown = optionalSlotTypes(ALL_DOC_TYPES, requiredDocumentTypes({}), [], new Set(), true);
-    expect(shown).toContain("experience_certificate");
+    expect(shown).toContain("work_contract");
   });
 });
