@@ -141,16 +141,25 @@ export function dayRate(rules: Pick<PayTypeRules, "basis" | "dayDivisor">, pay: 
   return rules.dayDivisor > 0 ? pay.basicSalary / rules.dayDivisor : 0;
 }
 
-/** Hours a day's pay covers: the pay type's own number, or the schedule's start → overtime start. */
-export function paidHoursPerDay(rules: Pick<PayTypeRules, "hoursPerDay">, schedule: ScheduleTimes): number {
+/** The daily break nobody is paid for (owner, 12 Dec): it comes off everyone's working hours. */
+export const UNPAID_BREAK_MINUTES = 30;
+/** The first day of the December 2026 pay month. Earlier days are calculated as they always were. */
+export const UNPAID_BREAK_FROM = "2026-11-26";
+
+/**
+ * Hours a day's pay covers: the pay type's own number, or the schedule's start → overtime start less the break.
+ * `date` is the day being priced; left out means today's rules.
+ */
+export function paidHoursPerDay(rules: Pick<PayTypeRules, "hoursPerDay">, schedule: ScheduleTimes, date?: string): number {
   if (rules.hoursPerDay && rules.hoursPerDay > 0) return rules.hoursPerDay;
   let span = minutesOf(schedule.overtimeStart) - minutesOf(schedule.start);
   if (span <= 0) span += 24 * 60;
-  return span / 60;
+  const unpaid = !date || date >= UNPAID_BREAK_FROM ? UNPAID_BREAK_MINUTES : 0;
+  return (span > unpaid ? span - unpaid : span) / 60;
 }
 
-export function hourlyRate(rules: PayTypeRules, schedule: ScheduleTimes, pay: { basicSalary: number; dailyRate?: number | null }): number {
-  const hours = paidHoursPerDay(rules, schedule);
+export function hourlyRate(rules: PayTypeRules, schedule: ScheduleTimes, pay: { basicSalary: number; dailyRate?: number | null }, date?: string): number {
+  const hours = paidHoursPerDay(rules, schedule, date);
   return hours > 0 ? dayRate(rules, pay) / hours : 0;
 }
 
@@ -232,7 +241,7 @@ const MS_PER_MIN = 60_000;
 export function computeDayPay(input: DayPayInput): DayPay {
   const { rules, schedule, actualIn, actualOut } = input;
   const times = dayTimes(input.date, schedule, rules);
-  const hourly = hourlyRate(rules, schedule, input.pay);
+  const hourly = hourlyRate(rules, schedule, input.pay, input.date);
   const items: PayItem[] = [];
   const item = (kind: PayItemKind, direction: PayItem["direction"], minutes: number, multiplier: number) => {
     if (minutes <= 0 || multiplier <= 0) return;

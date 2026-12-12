@@ -69,7 +69,7 @@ describe("legacy periods keep exactly their results", () => {
     expect(item(run(daily), "thursday_extra")).toMatchObject({ minutes: 120, multiplier: 1 }); // 16:30-18:30, as before
   });
 
-  it("Ahmed's real days (07:55-17:55 Thursday, a 3-hour Wednesday, a 1-hour Tuesday) come out as posted: no deduction, overtime 43 / 150 / 43", () => {
+  it("Ahmed's real days (07:55-17:55 Thursday, a 3-hour Wednesday, a 1-hour Tuesday) come out as posted: no deduction, overtime 43 / 150, and 46 once the unpaid break applies (8 Dec)", () => {
     const rules = rulesForVersion(thursdayOn, LEGACY_RULES_VERSION);
     const thu = day("2026-11-12", "07:55:30", "17:55:57", rules);
     const wed = day("2026-11-11", "07:55:33", "20:06:59", rules);
@@ -77,7 +77,7 @@ describe("legacy periods keep exactly their results", () => {
     for (const p of [thu, wed, tue]) expect(p.items.filter((i) => i.direction === "deduction")).toEqual([]);
     expect(item(thu, "overtime")?.amount).toBe(43);
     expect(item(wed, "overtime")?.amount).toBe(150);
-    expect(item(tue, "overtime")?.amount).toBe(43);
+    expect(item(tue, "overtime")?.amount).toBe(46); // 7300 / 30 / 8 × 1.5
   });
 });
 
