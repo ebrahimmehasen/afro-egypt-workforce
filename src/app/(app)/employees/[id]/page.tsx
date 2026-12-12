@@ -180,7 +180,8 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
             employeeId={employee.id}
             documents={documents}
             requiredTypes={requiredDocs}
-            hiddenTypes={inapplicableDocumentTypes(employee)}
+            // the two old upload slots are now signed papers: shown only for a file already on record
+            hiddenTypes={[...inapplicableDocumentTypes(employee), "work_contract", "company_policy"]}
             lockedTypes={[...defaultRequiredDocumentTypes(employee), "driving_license"]}
             canManage={canManageDocs}
           />
