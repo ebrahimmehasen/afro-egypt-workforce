@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
-import { ACTIONED_VISIBLE_MS, handledByHandKeys, pendingKeyKind, showsInBell, toStored } from "@/lib/notification-store";
+import { ACTIONED_VISIBLE_MS, REVIEW_NOTIFY_FROM, handledByHandKeys, isBeforeReviewStart, pendingKeyKind, showsInBell, toStored } from "@/lib/notification-store";
 import { canAccess } from "@/lib/permissions";
 
 const now = new Date("2026-12-01T12:00:00Z");
@@ -48,5 +48,20 @@ describe("handled-by-hand auto resolve", () => {
     const keys = ["leave-pending-1", "leave-pending-2", "change-pending-9", "punch-review-e1-2026-12-01", "leave-decided-1-approved"];
     const still = new Set(["leave-pending-2"]);
     expect(handledByHandKeys(keys, still)).toEqual(["leave-pending-1", "change-pending-9"]);
+  });
+});
+
+describe("the fresh start for day-review notifications (12 Dec 2026)", () => {
+  it("starts on 12 Dec 2026", () => expect(REVIEW_NOTIFY_FROM).toBe("2026-12-12"));
+  it("a punch review or absence check for an earlier day is before the start; that day and later are not", () => {
+    expect(isBeforeReviewStart("punch-review-emp1-2026-12-11")).toBe(true);
+    expect(isBeforeReviewStart("absence-check-cmabc123-2026-11-30")).toBe(true);
+    expect(isBeforeReviewStart("punch-review-emp1-2026-12-12")).toBe(false);
+    expect(isBeforeReviewStart("absence-check-emp1-2026-12-13")).toBe(false);
+  });
+  it("never touches other kinds, whatever their key ends with", () => {
+    expect(isBeforeReviewStart("change-pending-2026-01-01")).toBe(false);
+    expect(isBeforeReviewStart("leave-decided-x-approved")).toBe(false);
+    expect(isBeforeReviewStart("overdue-return-emp1-2026-11-01")).toBe(false);
   });
 });

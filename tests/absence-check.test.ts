@@ -244,15 +244,18 @@ describe.skipIf(!hasDb)("zero effect on calculations", () => {
   });
 });
 
+// the bell only rings for days from REVIEW_NOTIFY_FROM (12 Dec 2026) on, so its tests use today, never an older day
+const BELL_DAY = today();
+
 describe.skipIf(!hasDb)("the bell (notifications.ts)", () => {
   it("shows an absence-check item with its attendance link and a second link to the employee's profile", async () => {
-    await absentRow(empA, DAY);
+    await absentRow(empA, BELL_DAY);
     // scoped to the test's own department: company-wide (admin) competes for the PER_KIND slice against whatever
     // the sample data happens to have absent "today", which this test has no control over
     const feed = await getNotifications(hrWith());
-    const item = feed.items.find((n) => n.id === `absence-check-${empA}-${DAY}`);
+    const item = feed.items.find((n) => n.id === `absence-check-${empA}-${BELL_DAY}`);
     expect(item).toBeTruthy();
-    expect(item?.href).toBe(`/attendance?date=${DAY}`);
+    expect(item?.href).toBe(`/attendance?date=${BELL_DAY}`);
     expect(item?.secondaryHref).toBe(`/employees/${empA}`);
     expect(item?.actionable).toBe(true);
   });
@@ -264,7 +267,7 @@ describe.skipIf(!hasDb)("the bell (notifications.ts)", () => {
         data: { employeeNumber: `${TAG}-N${i}`, name: `${TAG} N${i}`, departmentId: deptA, jobTitle: "x", hireDate: new Date("2018-01-01"), shiftId, basicSalary: 6000 },
       });
       extra.push(e.id);
-      await absentRow(e.id, DAY);
+      await absentRow(e.id, BELL_DAY);
     }
     const feed = await getNotifications(hrWith());
     const items = feed.items.filter((n) => n.id.startsWith("absence-check-"));

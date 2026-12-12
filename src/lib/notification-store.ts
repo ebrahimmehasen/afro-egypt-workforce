@@ -104,6 +104,20 @@ export async function markActioned(userId: string, key: string, now: Date = new 
   await prisma.userNotification.updateMany({ where: { userId, key, actionedAt: null }, data: { actionedAt: now } });
 }
 
+/**
+ * A fresh start for the day-review notifications (owner, 12 Dec 2026): a forgotten punch or an unconfirmed absence
+ * notifies, and counts on the bell, only from this day on. Older days are untouched in attendance and payroll; they
+ * just no longer ring.
+ */
+export const REVIEW_NOTIFY_FROM = "2026-12-12";
+
+/** A punch-review / absence-check notification for a day before REVIEW_NOTIFY_FROM (its key ends with the day). */
+export function isBeforeReviewStart(key: string): boolean {
+  if (!key.startsWith("punch-review-") && !key.startsWith("absence-check-")) return false;
+  const day = key.slice(-10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && day < REVIEW_NOTIFY_FROM;
+}
+
 /** The pending-* key families backed by one record whose status can be checked directly. */
 export function pendingKeyKind(key: string): "leave" | "overtime" | "change" | "work-request" | "case-proof" | null {
   if (key.startsWith("leave-pending-")) return "leave";
@@ -150,5 +164,11 @@ export async function autoResolveHandled(userId: string, now: Date = new Date())
   if (done.length > 0) {
     await prisma.userNotification.updateMany({ where: { userId, key: { in: done }, actionedAt: null }, data: { actionedAt: now } });
   }
-  return done.length;
+  // remembered review days from before the fresh start: stamped done and already past the bell's 24 hours, so they
+  // leave the bell at once (the full notifications page still lists them, as done)
+  const old = rows.map((r) => r.key).filter(isBeforeReviewStart);
+  if (old.length > 0) {
+    await prisma.userNotification.updateMany({ where: { userId, key: { in: old }, actionedAt: null }, data: { actionedAt: new Date(now.getTime() - ACTIONED_VISIBLE_MS) } });
+  }
+  return done.length + old.length;
 }

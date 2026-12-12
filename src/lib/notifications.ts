@@ -7,6 +7,7 @@ import { canSeeMissingPunchReview, loadMissingPunchReview } from "@/lib/missing-
 import { canSeeOverdueReturn, loadOverdueReturns } from "@/lib/overdue-return";
 import { canSeeAbsenceCheck, loadAbsenceCheckDays } from "@/lib/absence-check";
 import { isCaseProofReviewer } from "@/lib/case-proof/audience";
+import { REVIEW_NOTIFY_FROM } from "@/lib/notification-store";
 
 export interface AppNotification {
   id: string;
@@ -107,7 +108,7 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
 
   // a day a punch was forgotten on waits for a person to look at it (a list only: nothing is charged by guessing)
   if (canSeeMissingPunchReview(user)) {
-    const days = await loadMissingPunchReview(user);
+    const days = (await loadMissingPunchReview(user)).filter((d) => d.date >= REVIEW_NOTIFY_FROM);
     reviewLists.push(days.map((d) => ({ employeeId: d.employeeId, date: d.date })));
     const reasonLabel = { missing_punch: t.notifications.punchReviewMissing, odd_punches: t.notifications.punchReviewOdd, permission_unused: t.notifications.punchReviewPermission, permission_no_return: t.notifications.punchReviewNoReturn };
     for (const d of days.slice(0, PER_KIND)) {
@@ -126,7 +127,7 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
   // an absent day with no approved leave/mission/excuse and not yet reviewed by HR ("is he really absent, or is it a
   // fingerprint problem?"); it never changes the day, a deduction or anyone's employment — see absence-check.ts
   if (canSeeAbsenceCheck(user)) {
-    const days = await loadAbsenceCheckDays(user);
+    const days = (await loadAbsenceCheckDays(user)).filter((d) => d.date >= REVIEW_NOTIFY_FROM);
     reviewLists.push(days.map((d) => ({ employeeId: d.employeeId, date: d.date })));
     for (const d of days.slice(0, PER_KIND)) {
       items.push({
