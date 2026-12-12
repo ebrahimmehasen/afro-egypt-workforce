@@ -1416,6 +1416,13 @@ export interface Dictionary {
     slots: Record<StandardAcknowledgmentKey, string>;
   };
   assistant: {
+    attach: string;
+    removeFile: string;
+    attachedLabel: string;
+    analyzeFiles: string;
+    errorTooManyFiles: string;
+    errorFileSize: string;
+    errorFileType: string;
     exportUnsupported: string;
     exportNotFound: string;
     exportFailed: string;

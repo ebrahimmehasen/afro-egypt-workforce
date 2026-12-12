@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Send, Sparkles, Square, Trash2, X } from "lucide-react";
+import { Loader2, Paperclip, Send, Sparkles, Square, Trash2, X } from "lucide-react";
+import { ATTACHMENT_ACCEPT, ATTACHMENT_LIMITS } from "@/lib/assistant/attachment-limits";
 import { clearAssistantHistory, loadAssistantHistory } from "@/lib/actions/assistant";
 import type { AssistantMessageDTO } from "@/lib/assistant/dto";
 import { readEventStream } from "@/lib/assistant/stream-client";
@@ -30,6 +31,9 @@ export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {
   const [pending, setPending] = useState(false);
   // the answer being written right now; `lookingUp` is true while the assistant fetches data instead of writing
   const [live, setLive] = useState<{ text: string; lookingUp: boolean } | null>(null);
+  // attached files stay attached until removed, so follow-up questions are still about them (nothing is stored)
+  const [files, setFiles] = useState<File[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -62,12 +66,22 @@ export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {
   // leaving the page must not leave a question running
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  function addFiles(picked: File[]) {
+    const next = [...files, ...picked];
+    if (next.length > ATTACHMENT_LIMITS.files) return setError(t.assistant.errorTooManyFiles);
+    if (next.some((f) => f.size > ATTACHMENT_LIMITS.fileBytes) || next.reduce((s, f) => s + f.size, 0) > ATTACHMENT_LIMITS.totalBytes) return setError(t.assistant.errorFileSize);
+    setError(null);
+    setFiles(next);
+    inputRef.current?.focus();
+  }
+
   async function send(raw: string) {
-    const text = raw.trim();
+    const text = raw.trim() || (files.length ? t.assistant.analyzeFiles : "");
     if (!text || pending) return;
     setError(null);
     setInput("");
-    const temp: AssistantMessageDTO = { id: `pending-${Date.now()}`, role: "user", content: text, createdAt: new Date().toISOString() };
+    const shown = files.length ? `${text}\n[${t.assistant.attachedLabel}: ${files.map((f) => f.name).join("، ")}]` : text;
+    const temp: AssistantMessageDTO = { id: `pending-${Date.now()}`, role: "user", content: shown, createdAt: new Date().toISOString() };
     setMessages((m) => [...m, temp]);
     setPending(true);
     setLive({ text: "", lookingUp: false });
@@ -82,12 +96,17 @@ export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {
     };
     let settled = false;
     try {
-      const res = await fetch("/api/assistant/stream", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text }),
-        signal: controller.signal,
-      });
+      let payload: RequestInit;
+      if (files.length) {
+        // the browser sets the form's own content type and boundary
+        const form = new FormData();
+        form.set("text", text);
+        for (const f of files) form.append("files", f);
+        payload = { body: form };
+      } else {
+        payload = { headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) };
+      }
+      const res = await fetch("/api/assistant/stream", { method: "POST", signal: controller.signal, ...payload });
       if (!res.ok || !res.body) {
         const json = (await res.json().catch(() => null)) as { error?: unknown } | null;
         settled = true;
@@ -222,7 +241,34 @@ export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {
 
           <div className="border-t border-border p-3">
             {error && <p className="mb-2 text-xs text-destructive">{error}</p>}
+            {files.length > 0 && (
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                {files.map((f, i) => (
+                  <span key={`${f.name}-${i}`} className="flex max-w-full items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs">
+                    <Paperclip className="h-3 w-3 shrink-0" />
+                    <span dir="auto" className="truncate">{f.name}</span>
+                    <button type="button" onClick={() => setFiles(files.filter((_, x) => x !== i))} disabled={pending} aria-label={`${t.assistant.removeFile} ${f.name}`} title={t.assistant.removeFile}>
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="flex items-end gap-2">
+              <input
+                ref={fileRef}
+                type="file"
+                multiple
+                accept={ATTACHMENT_ACCEPT}
+                className="hidden"
+                onChange={(e) => {
+                  addFiles(Array.from(e.target.files ?? []));
+                  e.target.value = "";
+                }}
+              />
+              <Button size="icon" variant="outline" onClick={() => fileRef.current?.click()} disabled={pending} aria-label={t.assistant.attach} title={t.assistant.attach}>
+                <Paperclip className="h-4 w-4" />
+              </Button>
               <textarea
                 ref={inputRef}
                 dir="auto"
@@ -243,7 +289,7 @@ export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {
                   <Square className="h-4 w-4" />
                 </Button>
               ) : (
-                <Button size="icon" onClick={() => void send(input)} disabled={pending || !input.trim()} aria-label={t.assistant.send}>
+                <Button size="icon" onClick={() => void send(input)} disabled={pending || (!input.trim() && files.length === 0)} aria-label={t.assistant.send}>
                   <Send className="h-4 w-4 rtl:-scale-x-100" />
                 </Button>
               )}

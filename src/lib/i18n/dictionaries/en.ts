@@ -1434,6 +1434,13 @@ export const en: Dictionary = {
     },
   },
   assistant: {
+    attach: "Attach an image, PDF or Word file",
+    removeFile: "Remove file",
+    attachedLabel: "Attached",
+    analyzeFiles: "Analyse the attached file",
+    errorTooManyFiles: "Up to 3 files at a time.",
+    errorFileSize: "Too large: 5 MB a file and 10 MB in total.",
+    errorFileType: "Unsupported file. Use images (JPG, PNG, WEBP), PDF or Word (docx).",
     title: "Smart Assistant",
     hoverLabel: "Ask the assistant",
     subtitle: "Answers from your factory data only",

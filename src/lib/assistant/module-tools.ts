@@ -11,6 +11,7 @@ import { missionResolvedEnd } from "@/lib/missions";
 export interface ModulesData {
   openings: { id: string; title: string; open: boolean; description: string | null; salaryMin: number | null; salaryMax: number | null; showSalary: boolean; cvRequired: boolean }[];
   applications: {
+    id: string;
     jobOpeningId: string | null;
     otherJobTitle: string | null;
     fullName: string;
@@ -54,7 +55,7 @@ const TEXT = (d: string) => ({ type: "string", description: d }) as const;
 const obj = (properties: Record<string, unknown>) => ({ type: "object", properties });
 
 export const MODULE_TOOL_DEFINITIONS = [
-  { type: "function", function: { name: "recruitment_overview", description: "Job openings (open or closed, salary range, whether a CV is required) and the applications people sent through the public apply page: name, phone, job, city, education, experience, expected salary, status, the note, how many files they attached, when. Counts by status. The national ID is shown masked.", parameters: obj({ status: TEXT("new, reviewed, shortlisted, rejected or hired."), job: TEXT("Part of the job title."), text: TEXT("A word in the applicant's name, city, education or experience."), limit: LIMIT_PROP }) } },
+  { type: "function", function: { name: "recruitment_overview", description: "Job openings (open or closed, salary range, whether a CV is required) and the applications people sent through the public apply page: name, phone, job, city, education, experience, expected salary, status, the note, how many files they attached, when, and the page of each application (link to it). Counts by status. The national ID is shown masked.", parameters: obj({ status: TEXT("new, reviewed, shortlisted, rejected or hired."), job: TEXT("Part of the job title."), text: TEXT("A word in the applicant's name, city, education or experience."), limit: LIMIT_PROP }) } },
   { type: "function", function: { name: "apply_form_setup", description: "How the public job-application form is set up: each field (label, type, required, shown) and whether applicants may apply for a job that is not listed.", parameters: obj({}) } },
   { type: "function", function: { name: "levels_and_evaluations", description: "Job levels, each employee's level changes with the reason, the evaluation scale and the evaluation reviews (who was rated what, for which period, the comment, by whom). Filter by employee name.", parameters: obj({ employee: TEXT("Part of the employee's name."), limit: LIMIT_PROP }) } },
   { type: "function", function: { name: "smart_documents", description: "Smart Documents: the document templates (title, active) and the documents already generated for employees (who for, title, by whom, when). Give an employee or a title word to also get the text of the matching generated documents.", parameters: obj({ employee: TEXT("Part of the employee's name."), title: TEXT("A word in the document title."), limit: LIMIT_PROP }) } },
@@ -102,6 +103,7 @@ function recruitment(m: ModulesData, a: Record<string, unknown>) {
     matching: rows.length,
     applications: rows.slice(0, lim(a)).map((x) => ({
       name: x.fullName,
+      page: `/employees/applications/${x.id}`,
       phone: x.phone,
       email: x.email,
       nationalId: maskId(x.nationalId),

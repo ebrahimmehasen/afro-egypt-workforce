@@ -1434,6 +1434,13 @@ export const ar: Dictionary = {
     },
   },
   assistant: {
+    attach: "إرفاق صورة أو PDF أو Word",
+    removeFile: "إزالة الملف",
+    attachedLabel: "مرفق",
+    analyzeFiles: "حلّل الملف المرفق",
+    errorTooManyFiles: "أقصى عدد 3 ملفات في المرة.",
+    errorFileSize: "الملف كبير: أقصى حجم 5 ميجا للملف و10 ميجا للكل.",
+    errorFileType: "نوع الملف مش مدعوم. المدعوم: صور (JPG, PNG, WEBP) وPDF وWord (docx).",
     title: "المساعد الذكي",
     hoverLabel: "اسأل المساعد",
     subtitle: "بيرد من بيانات المصنع بس",

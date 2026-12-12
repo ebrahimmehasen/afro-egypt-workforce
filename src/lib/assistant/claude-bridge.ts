@@ -1,4 +1,5 @@
 import { AssistantError, type AssistantErrorCode } from "@/lib/assistant/errors";
+import type { Attachment } from "@/lib/assistant/attachments";
 
 // Server-only: asks the assistant service (assistant-bridge/) a question. That service runs the Claude CLI on
 // this machine under the account that is signed in there, and the CLI reaches back into the app only through
@@ -39,6 +40,7 @@ export async function* streamClaude(opts: {
   history: HistoryTurn[];
   context: BridgeContext;
   toolToken: string;
+  attachments?: Attachment[];
   env?: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
@@ -61,11 +63,12 @@ export async function* streamClaude(opts: {
   try {
     let res: Response;
     try {
-      res = await (opts.fetchImpl ?? fetch)(`${base}/ask-stream`, {
+      const files = opts.attachments?.length ? opts.attachments : undefined;
+      res = await (opts.fetchImpl ?? fetch)(`${base}/${files ? "ask-stream-files" : "ask-stream"}`, {
         method: "POST",
         signal: controller.signal,
         headers: { "content-type": "application/json", "x-bridge-secret": secret },
-        body: JSON.stringify({ question: opts.question, history: opts.history, context: opts.context, toolUrl, toolToken: opts.toolToken }),
+        body: JSON.stringify({ question: opts.question, history: opts.history, context: opts.context, toolUrl, toolToken: opts.toolToken, attachments: files }),
       });
     } catch (e) {
       throw reachFailure(e, opts.signal, timeoutMs);

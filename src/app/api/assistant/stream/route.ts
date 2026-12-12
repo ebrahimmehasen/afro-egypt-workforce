@@ -9,6 +9,8 @@ import { scopedSnapshot, viewerScope } from "@/lib/scope";
 import { today } from "@/lib/today";
 import { AssistantError } from "@/lib/assistant/errors";
 import { streamClaude } from "@/lib/assistant/claude-bridge";
+import { readAttachments, type Attachment } from "@/lib/assistant/attachments";
+import { ATTACHMENT_LIMITS } from "@/lib/assistant/attachment-limits";
 import { toDTO } from "@/lib/assistant/dto";
 import { buildSnapshot } from "@/lib/assistant/employee-tools";
 import { takeSlot } from "@/lib/assistant/rate-limit";
@@ -39,10 +41,33 @@ export async function POST(req: Request) {
   const user = await getSession();
   if (!user || !canUseAssistant(user)) return refuse(t.assistant.notAllowed, 403);
 
-  const body = (await req.json().catch(() => null)) as { text?: unknown } | null;
-  const question = typeof body?.text === "string" ? body.text.trim() : "";
+  // plain questions arrive as JSON; a question with attached files arrives as a form
+  let text: unknown;
+  let files: File[] = [];
+  if (req.headers.get("content-type")?.startsWith("multipart/form-data")) {
+    // refuse an oversized upload before reading it into memory
+    if (Number(req.headers.get("content-length") ?? 0) > ATTACHMENT_LIMITS.totalBytes + 1_000_000) return refuse(t.assistant.errorFileSize, 413);
+    const form = await req.formData().catch(() => null);
+    text = form?.get("text");
+    files = (form?.getAll("files") ?? []).filter((f): f is File => typeof f !== "string");
+  } else {
+    text = ((await req.json().catch(() => null)) as { text?: unknown } | null)?.text;
+  }
+  const question = typeof text === "string" ? text.trim() : "";
   if (!question) return refuse(t.assistant.errorGeneric, 400);
   if (question.length > MAX_QUESTION_CHARS) return refuse(t.assistant.errorTooLong, 400);
+
+  let attachments: Attachment[] = [];
+  if (files.length) {
+    const read = await readAttachments(files);
+    if (!read.ok) {
+      const why = { too_many: t.assistant.errorTooManyFiles, too_large: t.assistant.errorFileSize, type: t.assistant.errorFileType };
+      return refuse(why[read.problem], 400);
+    }
+    attachments = read.attachments;
+  }
+  // the conversation keeps only the names of the files, never their content
+  const savedQuestion = attachments.length ? `${question}\n[${t.assistant.attachedLabel}: ${attachments.map((a) => a.name).join("، ")}]` : question;
 
   const { busy, hits } = assistantState;
   if (busy.has(user.id)) return refuse(t.assistant.errorBusy, 429);
@@ -76,10 +101,10 @@ export async function POST(req: Request) {
   }
 
   const stream = createAnswerStream({
-    events: (signal) => streamClaude({ question, ...setup, signal }),
+    events: (signal) => streamClaude({ question, attachments, ...setup, signal }),
     save: async (answer, toolsUsed) => {
       const [userRow, assistantRow] = await prisma.$transaction([
-        prisma.assistantMessage.create({ data: { userId: user.id, role: "user", content: question, createdAt: askedAt } }),
+        prisma.assistantMessage.create({ data: { userId: user.id, role: "user", content: savedQuestion, createdAt: askedAt } }),
         prisma.assistantMessage.create({ data: { userId: user.id, role: "assistant", content: answer } }),
       ]);
       // Who asked what, and which lookups it triggered — the answer itself is in the saved conversation.
@@ -89,7 +114,7 @@ export async function POST(req: Request) {
           module: t.assistant.title,
           action: t.assistant.auditAsk,
           oldValue: "-",
-          newValue: question.slice(0, 300),
+          newValue: savedQuestion.slice(0, 300),
           reason: toolsUsed.length ? toolsUsed.join(", ") : null,
         },
       });

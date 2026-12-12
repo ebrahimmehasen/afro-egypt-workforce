@@ -5,6 +5,7 @@
 //
 //   POST /ask-stream  the answer as it is written: one JSON event per line (delta, tool, done, error)
 //   POST /ask         the same question, answered once it is complete
+//   POST /ask-stream-files  /ask-stream with attached pictures, PDFs or document text (a bigger body)
 //   POST /describe-image  a short draft description of one photo (case proof): no tools, no app access
 //   POST /extract-cv  facts (name, national ID, phone, email, city, education) read from one uploaded CV, as JSON: no tools, no app access
 //   POST /describe-images a short combined draft for a SET of photos (case proof, multi-photo): same, no tools, no app access
@@ -20,7 +21,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   DESCRIBE_LIMITS, LIMITS, buildCliArgs, buildDescribeArgs, buildDescribeImagesInput, buildDescribeImagesSystemPrompt, buildDescribeInput, buildDescribeSystemPrompt,
-  buildMcpConfig, buildPrompt, buildSystemPrompt, parseCliResult, readStreamLine, validateAsk, validateDescribe, validateDescribeImages, validateExtractCv, buildExtractCvSystemPrompt, buildExtractCvInput,
+  buildAskInput, buildMcpConfig, buildPrompt, buildSystemPrompt, parseCliResult, readStreamLine, validateAsk, validateDescribe, validateDescribeImages, validateExtractCv, buildExtractCvSystemPrompt, buildExtractCvInput,
   buildSummarizeCvInput, validateSummarizeCv, SUMMARIZE_CV_GUARD,
 } from "./bridge-core.mjs";
 
@@ -206,8 +207,9 @@ async function runQuestion(config, body, { onEvent, signal }) {
       else onEvent(event);
     };
 
-    const args = buildCliArgs({ systemPrompt, mcpConfigPath, model: config.model, budgetUsd: config.budgetUsd });
-    const run = await streamCli(config, args, buildPrompt(body), env, { onLine, signal });
+    const hasFiles = body.attachments.length > 0;
+    const args = buildCliArgs({ systemPrompt, mcpConfigPath, model: config.model, budgetUsd: config.budgetUsd, streamInput: hasFiles });
+    const run = await streamCli(config, args, hasFiles ? buildAskInput(body) : buildPrompt(body), env, { onLine, signal });
     if (run.aborted) return { ok: false, code: "aborted", message: "Nobody was waiting for the answer any more." };
     if (run.timedOut) return { ok: false, code: "timeout", message: `The assistant did not answer within ${config.timeoutMs / 1000}s.` };
     if (run.spawnFailed) return { ok: false, code: "unavailable", message: `The Claude CLI could not be started: ${run.stderr.slice(0, 200)}` };
@@ -229,12 +231,12 @@ async function runQuestion(config, body, { onEvent, signal }) {
 export function createBridge(config) {
   const gate = makeGate(config.maxParallel, config.queueWaitMs);
 
-  async function handleAsk(req, res, streaming) {
+  async function handleAsk(req, res, streaming, bodyLimit = LIMITS.body) {
     if (!sameSecret(req.headers["x-bridge-secret"], config.secret)) return reply(res, 401, { ok: false, code: "auth", message: "Wrong secret." });
 
     let body;
     try {
-      body = JSON.parse(await readBody(req, LIMITS.body));
+      body = JSON.parse(await readBody(req, bodyLimit));
     } catch {
       return fail(res, "bad_request", "The body is not valid JSON, or is too large.");
     }
@@ -392,6 +394,8 @@ export function createBridge(config) {
       if (req.method === "GET" && req.url === "/health") return reply(res, 200, { ok: true, running: gate.running });
       if (req.method === "POST" && req.url === "/ask") return await handleAsk(req, res, false);
       if (req.method === "POST" && req.url === "/ask-stream") return await handleAsk(req, res, true);
+      // a separate address, so an older copy of this service answers "not found" instead of silently ignoring the files
+      if (req.method === "POST" && req.url === "/ask-stream-files") return await handleAsk(req, res, true, LIMITS.bodyFiles);
       if (req.method === "POST" && req.url === "/describe-image") return await handleDescribe(req, res);
       if (req.method === "POST" && req.url === "/extract-cv") return await handleExtractCv(req, res);
       if (req.method === "POST" && req.url === "/summarize-cv") return await handleSummarizeCv(req, res);

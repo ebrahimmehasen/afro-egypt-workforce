@@ -130,7 +130,7 @@ async function readModules(): Promise<ModulesData> {
   };
   return {
     openings: openings.map((o) => ({ id: o.id, title: o.title, open: o.open, description: o.description, salaryMin: o.salaryMin, salaryMax: o.salaryMax, showSalary: o.showSalary, cvRequired: o.cvRequired })),
-    applications: applications.map((x) => ({ jobOpeningId: x.jobOpeningId, otherJobTitle: x.otherJobTitle, fullName: x.fullName, phone: x.phone, email: x.email, nationalId: x.nationalId, city: x.city, education: x.education, experience: x.experience, expectedSalary: x.expectedSalary, status: x.status, note: x.note, fileCount: x._count.documents, createdAt: x.createdAt.toISOString() })),
+    applications: applications.map((x) => ({ id: x.id, jobOpeningId: x.jobOpeningId, otherJobTitle: x.otherJobTitle, fullName: x.fullName, phone: x.phone, email: x.email, nationalId: x.nationalId, city: x.city, education: x.education, experience: x.experience, expectedSalary: x.expectedSalary, status: x.status, note: x.note, fileCount: x._count.documents, createdAt: x.createdAt.toISOString() })),
     allowOtherJob: settings?.allowOtherJob ?? false,
     cvAiSummary: settings?.cvAiSummary ?? false,
     formFields: fields.map((f) => ({ key: f.key, labelAr: f.labelAr, labelEn: f.labelEn, type: f.type, required: f.required, visible: f.visible, builtin: f.builtin })),
