@@ -1373,6 +1373,7 @@ export const ar: Dictionary = {
     payloadNote: "دي القيم الجديدة اللي هتتطبق بعد الموافقة.",
   },
   documents: {
+    photoPrint: "صورة 4×6 للطباعة",
     title: "المستندات",
     complete: "الأوراق مكتملة",
     incomplete: "الأوراق غير مكتملة",

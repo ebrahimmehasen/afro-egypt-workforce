@@ -9,7 +9,8 @@ import { recordChangeAs } from "@/lib/audit";
 import { getT } from "@/lib/i18n";
 import { ACCEPTED_DOCUMENT_MIME, MAX_DOCUMENT_BYTES } from "@/lib/documents";
 import { DOCUMENT_STORAGE_ROOT } from "@/lib/document-storage";
-import { getDocumentThumbnail, removeDocumentThumbnail, THUMBNAIL_CONTENT_TYPE } from "@/lib/document-thumbnail";
+import { getDocumentThumbnail, getPortrait, removeDocumentThumbnail, THUMBNAIL_CONTENT_TYPE } from "@/lib/document-thumbnail";
+import { queueFaceDetection } from "@/lib/photo-face";
 import { EMPLOYEE_DOCUMENT_TYPES, EmployeeDocumentType } from "@/lib/types";
 
 const EXT_BY_MIME: Record<string, string> = {
@@ -45,13 +46,26 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (req.nextUrl.searchParams.get("thumb") === "1") {
     if (!doc.mimeType?.startsWith("image/")) return NextResponse.json({ error: "no thumbnail" }, { status: 404 });
     try {
-      const thumb = await getDocumentThumbnail(doc.fileUrl);
+      const thumb = await getDocumentThumbnail(doc.fileUrl, { personal: doc.type === "personal_photo" });
       return new NextResponse(new Uint8Array(thumb), {
         headers: {
           "Content-Type": THUMBNAIL_CONTENT_TYPE,
-          // the file behind a docId never changes, so the browser may reuse it for a while
-          "Cache-Control": "private, max-age=3600",
+          // the preview of a new photo changes once, when its face is found, so keep it only briefly
+          "Cache-Control": "private, max-age=300",
         },
+      });
+    } catch {
+      return NextResponse.json({ error: "file missing or unreadable" }, { status: 404 });
+    }
+  }
+
+  // ?portrait=1 — a 4×6 print of the personal photo, cut around the face. Personal photos only.
+  if (req.nextUrl.searchParams.get("portrait") === "1") {
+    if (doc.type !== "personal_photo" || !doc.mimeType?.startsWith("image/")) return NextResponse.json({ error: "no portrait" }, { status: 404 });
+    try {
+      const portrait = await getPortrait(doc.fileUrl);
+      return new NextResponse(new Uint8Array(portrait), {
+        headers: { "Content-Type": "image/jpeg", "Content-Disposition": 'inline; filename="photo-4x6.jpg"', "Cache-Control": "private, max-age=0, no-cache" },
       });
     } catch {
       return NextResponse.json({ error: "file missing or unreadable" }, { status: 404 });
@@ -126,6 +140,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     await unlink(absPath).catch(() => {});
     return NextResponse.json({ error: "save failed" }, { status: 500 });
   }
+
+  // the face is looked for in the background, so the upload does not wait for it
+  if (type === "personal_photo" && file.type.startsWith("image/")) queueFaceDetection(storageKey);
 
   return NextResponse.json({ ok: true, type });
 }

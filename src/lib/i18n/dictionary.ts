@@ -1380,6 +1380,7 @@ export interface Dictionary {
     payloadNote: string;
   };
   documents: {
+    photoPrint: string;
     title: string;
     complete: string;
     incomplete: string;

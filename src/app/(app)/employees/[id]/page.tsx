@@ -25,7 +25,7 @@ import { FileWarning } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -72,6 +72,10 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
     .map((r) => ({ record: r, period: db.payrollPeriods.find((p) => p.id === r.periodId) }));
 
   const documents = db.employeeDocuments.filter((d) => d.employeeId === employee.id);
+  // the newest personal photo (images only), shown beside the name
+  const photo = documents
+    .filter((d) => d.type === "personal_photo" && d.mimeType?.startsWith("image/"))
+    .sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : -1))[0];
   const acknowledgments = db.employeeAcknowledgments.filter((a) => a.employeeId === employee.id);
   const requiredDocs = requiredDocumentTypes(employee);
   const missingDocs = missingDocumentTypes(documents, requiredDocs);
@@ -126,8 +130,14 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
         <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
             <Avatar className="h-14 w-14">
+              {photo && <AvatarImage src={`${photo.fileUrl}&thumb=1`} alt={employee.name} className="object-cover" />}
               <AvatarFallback className="text-lg">{employee.name.slice(0, 1)}</AvatarFallback>
             </Avatar>
+            {photo && (
+              <a href={`${photo.fileUrl}&portrait=1`} target="_blank" rel="noreferrer" className="text-xs text-primary underline underline-offset-2">
+                {t.documents.photoPrint}
+              </a>
+            )}
             <div>
               <h1 className="flex flex-wrap items-center gap-2 text-lg font-bold text-foreground">
                 {employee.name}

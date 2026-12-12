@@ -1373,6 +1373,7 @@ export const en: Dictionary = {
     payloadNote: "The new values that will be applied once approved.",
   },
   documents: {
+    photoPrint: "4×6 photo to print",
     title: "Documents",
     complete: "Documents complete",
     incomplete: "Documents incomplete",
