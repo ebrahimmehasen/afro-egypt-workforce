@@ -2,6 +2,7 @@ import { CompanyLogo } from "@/components/brand/company-logo";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import type { Leave } from "@/lib/types";
+import { COMPANY } from "@/lib/constants";
 import type { Dictionary } from "@/lib/i18n/dictionary";
 import { APP_TIME_ZONE, format } from "@/lib/i18n/format";
 import { leaveTypeLabel } from "@/lib/i18n/labels";
@@ -14,7 +15,8 @@ const requestDay = (createdAt: string) =>
 
 /**
  * One leave request on a plain sheet to print and sign: the employee, the leave, its status, and a signature line for
- * the employee and one for management. It has the company's logo and name at the top, on screen and printed. A request that
+ * the employee and one for management. The letterhead (logo far left and large, the Arabic company name centred) is at the
+ * top, on screen and printed. A request that
  * is not approved carries a bold "not approved" banner that stays on the printed page, so it can't pass for a leave.
  */
 export function LeavePaper({
@@ -28,7 +30,7 @@ export function LeavePaper({
   leave: Leave;
   employee: { name: string; employeeNumber: string };
   days: { calendar: number; charged: number | null };
-  company: { name: string; logoUrl: string };
+  company: { logoUrl: string };
 }) {
   const p = t.leavePaper;
   const approved = isApprovedLeave(leave);
@@ -47,14 +49,21 @@ export function LeavePaper({
         </div>
 
         <div className="rounded-lg border border-border bg-white p-8 print:border-none print:p-0">
-          <div className="flex items-center gap-4 border-b border-border pb-6">
-            <div className="relative h-16 w-16 shrink-0">
-              <CompanyLogo src={company.logoUrl || null} name={company.name} width={64} height={64} className="h-full w-full text-[10px]" />
+          {/* The same letterhead as the smart documents: laid out left-to-right whatever the page language, logo at the far
+              left, the fixed Arabic company name (not the text stored in settings) centred between two equal side columns. */}
+          <div data-testid="paper-letterhead" dir="ltr" className="grid grid-cols-[8rem_1fr_8rem] items-center gap-4 border-b border-border pb-6">
+            {company.logoUrl ? (
+              <div className="relative h-32 w-32 shrink-0">
+                <CompanyLogo src={company.logoUrl} name={COMPANY.name} width={128} height={128} className="h-full w-full" />
+              </div>
+            ) : (
+              <div />
+            )}
+            <div className="flex flex-col gap-1 text-center">
+              <p data-testid="leave-paper-company" dir="rtl" className="text-xl font-extrabold text-foreground">{COMPANY.name}</p>
+              <p dir="auto" className="text-lg font-bold text-foreground">{p.title}</p>
             </div>
-            <div className="flex flex-col gap-1">
-              <p data-testid="leave-paper-company" className="text-xl font-extrabold text-foreground">{company.name}</p>
-              <p className="text-lg font-bold text-foreground">{p.title}</p>
-            </div>
+            <div aria-hidden />
           </div>
 
           {/* not an approved leave: bold, bordered (a border prints where a background colour may not), never hidden in print */}

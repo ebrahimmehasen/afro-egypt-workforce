@@ -7,6 +7,7 @@ import { LocaleProvider } from "@/components/providers/locale-provider";
 import { LeavePaper } from "@/components/leaves/leave-paper";
 import { LeavesTable } from "@/components/leaves/leaves-table";
 import { canViewLeavePaper, leavePaperDays } from "@/lib/leave-paper";
+import { COMPANY } from "@/lib/constants";
 import { viewerScope } from "@/lib/scope";
 
 /**
@@ -19,7 +20,7 @@ const dictionaries = { ar, en } as const;
 const paper = (locale: "ar" | "en", leave: Leave, days = { calendar: 3, charged: 2 as number | null }) =>
   renderToStaticMarkup(
     <LocaleProvider locale={locale} dictionary={dictionaries[locale]}>
-      <LeavePaper t={dictionaries[locale]} leave={leave} employee={{ name: "حسام رجب غريب", employeeNumber: "PROD-011" }} days={days} company={{ name: "Afro Egypt", logoUrl: "/brand/afro-egypt-logo.jpg" }} />
+      <LeavePaper t={dictionaries[locale]} leave={leave} employee={{ name: "حسام رجب غريب", employeeNumber: "PROD-011" }} days={days} company={{ logoUrl: "/brand/afro-egypt-logo.jpg" }} />
     </LocaleProvider>,
   );
 
@@ -68,11 +69,17 @@ describe("what the paper shows", () => {
     expect(html).toContain("—");
   });
 
-  it("is headed by the company name and logo, in both languages", () => {
+  it("is headed by the logo at the far left, doubled, and the Arabic company name centred, in both languages", () => {
     for (const locale of ["ar", "en"] as const) {
       const html = paper(locale, leave());
-      expect(html).toContain("Afro Egypt");
-      expect(html).toMatch(/<img[^>]*afro-egypt-logo/);
+      const head = html.slice(html.indexOf('data-testid="paper-letterhead"'), html.indexOf("grid-cols-2"));
+      expect(head).toContain('dir="ltr"');
+      expect(head).toContain("h-32 w-32");
+      expect(head).toContain('width="128"');
+      expect(head).toContain(COMPANY.name);
+      expect(head).toMatch(/<img[^>]*afro-egypt-logo/);
+      expect(head.indexOf("<img")).toBeLessThan(head.indexOf(COMPANY.name)); // logo column before the name column
+      expect(html).not.toContain("Afro Egypt");
     }
   });
 });
