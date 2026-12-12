@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAccess } from "@/lib/auth";
-import { canUseCaseProof, canViewCaseProofNav } from "@/lib/case-proof/audience";
+import { canUseCaseProof, canViewCaseProofNav, isCaseProofReviewer } from "@/lib/case-proof/audience";
 import { employeesForCaseProof } from "@/lib/case-proof/access";
 import { loadCaseProofs } from "@/lib/case-proof/data";
 import { getT } from "@/lib/i18n";
@@ -18,10 +18,13 @@ export default async function CaseProofPage() {
   // the admin, a department supervisor with the raise switch on, or an HR account with its view switch on (read-only)
   if (!canViewCaseProofNav(user)) redirect("/dashboard");
   const canRaise = canUseCaseProof(user);
+  const reviewer = isCaseProofReviewer(user);
   const t = await getT();
   const locale = await getLocale();
   const c = t.caseProof;
-  const [employees, cases] = await Promise.all([employeesForCaseProof(user), loadCaseProofs(user)]);
+  const [employees, loaded] = await Promise.all([employeesForCaseProof(user), loadCaseProofs(user)]);
+  // the ones waiting for a decision first
+  const cases = [...loaded].sort((a, b) => Number(b.status === "raised") - Number(a.status === "raised"));
   const dateFmt = new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: "medium", timeStyle: "short", timeZone: APP_TIME_ZONE });
 
   return (
@@ -29,10 +32,11 @@ export default async function CaseProofPage() {
       <PageHeader title={c.title} description={c.subtitle} />
       <p className="rounded-lg border-2 border-warning/60 bg-warning/10 px-3 py-2 text-sm font-medium" data-testid="case-proof-no-effect">{c.noEffect}</p>
       {canRaise && <CaseProofFlow showAi={user.role === "admin"} employees={employees.map((e) => ({ id: e.id, name: e.name, employeeNumber: e.employeeNumber }))} />}
-      {!canRaise && <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground" data-testid="case-proof-readonly">{c.readOnlyHint}</p>}
+      {!reviewer && <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground" data-testid="case-proof-sender-hint">{c.senderHint}</p>}
+      {reviewer && !canRaise && <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground" data-testid="case-proof-readonly">{c.readOnlyHint}</p>}
 
-      <h2 className="mt-2 font-semibold">{c.list}</h2>
-      {cases.length === 0 ? (
+      {(reviewer || cases.length > 0) && <h2 className="mt-2 font-semibold">{reviewer ? c.list : c.myDrafts}</h2>}
+      {!reviewer && cases.length === 0 ? null : cases.length === 0 ? (
         <p className="rounded-lg border bg-card p-6 text-center text-sm text-muted-foreground">{c.emptyList}</p>
       ) : (
         <div className="rounded-lg border bg-card">

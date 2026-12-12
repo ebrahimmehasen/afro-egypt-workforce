@@ -13,7 +13,7 @@ import { getT } from "@/lib/i18n";
 import { getLocale } from "@/lib/i18n/locale";
 import { CASE_PROOF_LIMITS as L, parseCaseProofLossPercent, parseCaseProofSeverity } from "@/lib/case-proof/config";
 import { canUseCaseProof } from "@/lib/case-proof/access";
-import { canEditCaseProof, loadCaseProof, seesCaseAi } from "@/lib/case-proof/data";
+import { canEditCaseProof, canReviewCaseProof, loadCaseProof, seesCaseAi } from "@/lib/case-proof/data";
 import { CASE_PROOF_STORAGE_ROOT, checkCasePhoto } from "@/lib/case-proof/files";
 import { requestCaseSetDraft } from "@/lib/case-proof/ai-draft";
 
@@ -52,12 +52,12 @@ export async function saveCaseProof(_prev: ActionState, formData: FormData): Pro
 
   const row = await loadCaseProof(user, id);
   if (!row) return { error: t.caseProof.errors.notFound };
-  if (!canEditCaseProof(user, row.createdById)) return { error: t.validation.notAllowed };
+  if (!canEditCaseProof(user, row.createdById, row.status)) return { error: t.validation.notAllowed };
 
   const first = row.status === "draft";
-  // first save by a department head: the case is "raised" — it goes up to the admin and HR. First save by the admin: "saved",
-  // same as before heads existed. An edit afterwards (by the admin or the same head) never changes the status either way.
-  const newStatus = first ? (user.role === "admin" ? "saved" : "raised") : row.status;
+  // the first save SENDS the case: "raised", waiting for HR or the system admin to accept or reject it (owner, 12 Dec).
+  // An edit afterwards (only the admin can) never changes the status.
+  const newStatus = first ? "raised" : row.status;
   await recordChangeAs(
     user.name,
     {
@@ -75,7 +75,36 @@ export async function saveCaseProof(_prev: ActionState, formData: FormData): Pro
       }),
   );
   refresh(row.employees.map((e) => e.employeeNumber));
-  return { success: true, message: t.caseProof.saved };
+  return { success: true, message: first ? t.caseProof.submitted : t.caseProof.saved };
+}
+
+/** Accept or reject a sent case: HR or the system admin, while it is waiting. The note is optional. */
+export async function reviewCaseProof(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const [user, t] = await Promise.all([getSession(), getT()]);
+  if (!user) return { error: t.validation.notAllowed };
+  const id = String(formData.get("id") ?? "");
+  const decision = String(formData.get("decision") ?? "");
+  if (decision !== "accepted" && decision !== "rejected") return { error: t.validation.invalidData };
+  const note = String(formData.get("note") ?? "").trim().slice(0, L.maxTextLength);
+  const row = await loadCaseProof(user, id);
+  if (!row) return { error: t.caseProof.errors.notFound };
+  if (!canReviewCaseProof(user, row.status)) return { error: t.validation.notAllowed };
+
+  await recordChangeAs(
+    user.name,
+    {
+      module: t.caseProof.title,
+      action: decision === "accepted" ? t.auditActions.acceptCaseProof : t.auditActions.rejectCaseProof,
+      oldValue: t.caseProof.statuses.raised,
+      newValue: note ? `${t.caseProof.statuses[decision]} — ${note}` : t.caseProof.statuses[decision],
+      reason: namesOf(row.employees),
+    },
+    (tx) =>
+      // guarded: two reviewers deciding at once — only the first one counts
+      tx.caseProof.updateMany({ where: { id, status: "raised" }, data: { status: decision, reviewedByName: user.name, reviewedAt: new Date(), reviewNote: note || null } }),
+  );
+  refresh(row.employees.map((e) => e.employeeNumber));
+  return { success: true, message: decision === "accepted" ? t.caseProof.acceptedMessage : t.caseProof.rejectedMessage };
 }
 
 /** Discard a case that was never saved: its row and its photo go. A saved case is a record and cannot be discarded. */
@@ -84,7 +113,7 @@ export async function discardCaseProof(id: string): Promise<ActionState> {
   if (!user) return { error: t.validation.notAllowed };
   const row = await loadCaseProof(user, id);
   if (!row) return { error: t.caseProof.errors.notFound };
-  if (!canEditCaseProof(user, row.createdById)) return { error: t.validation.notAllowed };
+  if (!canEditCaseProof(user, row.createdById, row.status)) return { error: t.validation.notAllowed };
   if (row.status !== "draft") return { error: t.caseProof.errors.locked };
 
   await recordChangeAs(
@@ -127,7 +156,7 @@ export async function addCaseProofPhotos(id: string, formData: FormData): Promis
   if (!user) return { error: t.validation.notAllowed };
   const row = await loadCaseProof(user, id);
   if (!row) return { error: t.caseProof.errors.notFound };
-  if (!canEditCaseProof(user, row.createdById)) return { error: t.validation.notAllowed };
+  if (!canEditCaseProof(user, row.createdById, row.status)) return { error: t.validation.notAllowed };
 
   const files = formData.getAll("photo").filter((f): f is File => f instanceof File);
   if (files.length === 0) return { error: t.caseProof.errors.empty };
@@ -171,7 +200,7 @@ export async function removeCaseProofPhoto(id: string, photoId: string): Promise
   if (!user) return { error: t.validation.notAllowed };
   const row = await loadCaseProof(user, id);
   if (!row) return { error: t.caseProof.errors.notFound };
-  if (!canEditCaseProof(user, row.createdById)) return { error: t.validation.notAllowed };
+  if (!canEditCaseProof(user, row.createdById, row.status)) return { error: t.validation.notAllowed };
   if (row.photos.length <= 1) return { error: t.caseProof.errors.minOnePhoto };
   const photo = await prisma.caseProofPhoto.findFirst({ where: { id: photoId, caseProofId: id } });
   if (!photo) return { error: t.caseProof.errors.notFound };

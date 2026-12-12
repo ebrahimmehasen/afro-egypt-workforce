@@ -62,8 +62,9 @@ describe("canUseCaseProof / canViewCaseProofNav: the raise switch and the HR rea
   it("switched off: hides raising entirely, even with a department", () => {
     expect(canUseCaseProof(sup({ headAccess: { canRaiseCaseProof: false } }))).toBe(false);
   });
-  it("no department at all: no access regardless of the switch", () => {
-    expect(canUseCaseProof(sup({ departmentIds: [], headAccess: { canRaiseCaseProof: true } }))).toBe(false);
+  it("no department needed: the switch alone decides", () => {
+    expect(canUseCaseProof(sup({ departmentIds: [], headAccess: { canRaiseCaseProof: true } }))).toBe(true);
+    expect(canUseCaseProof(sup({ departmentIds: [], headAccess: { canRaiseCaseProof: false } }))).toBe(false);
   });
   it("admin: always true, HR alone (no switch): never raises", () => {
     const theAdmin: User = { id: "a", name: "a", email: "a", role: "admin" };
@@ -91,8 +92,8 @@ describe("hrCaseProofDepartments: company-wide convention, empty when the switch
   it("empty departmentIds means company-wide (null)", () => {
     expect(hrCaseProofDepartments({ role: "hr", departmentIds: [] })).toBeNull();
   });
-  it("a scoped list stays scoped", () => {
-    expect(hrCaseProofDepartments({ role: "hr", departmentIds: ["d1", "d2"] })).toEqual(["d1", "d2"]);
+  it("HR reviews the whole company, whatever departments are on the account", () => {
+    expect(hrCaseProofDepartments({ role: "hr", departmentIds: ["d1", "d2"] })).toBeNull();
   });
   it("[] (no access) when the switch is off, or the role isn't hr", () => {
     expect(hrCaseProofDepartments({ role: "hr", departmentIds: [], headAccess: { hrViewCaseProofs: false } })).toEqual([]);

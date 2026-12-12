@@ -122,7 +122,6 @@ export async function updateCaseProofGrant(_prev: ActionState, formData: FormDat
   const granted = formData.get("caseProofGrant") != null;
   const allDepartments = await prisma.department.findMany({ where: { deletedAt: null }, select: { id: true } });
   const departmentIds = allDepartments.map((d) => d.id).filter((id) => formData.get(`dept_${id}`) != null);
-  if (granted && departmentIds.length === 0) return { error: t.permissions.caseProofNeedsDepartment };
 
   const old = (target.headAccess as HeadAccessSettings | null) ?? {};
   await recordChange(

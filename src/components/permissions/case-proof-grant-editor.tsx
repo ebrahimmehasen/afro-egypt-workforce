@@ -8,7 +8,6 @@ import { useT } from "@/components/providers/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 
 function SubmitButton() {
   const { pending } = useFormStatus();
@@ -16,30 +15,23 @@ function SubmitButton() {
   return <Button type="submit" size="sm" disabled={pending}>{pending ? t.common.saving : t.common.save}</Button>;
 }
 
-/** The one permission an employee account can be given: «إثبات الحالة», for the departments picked. */
+/** The one permission an employee account can be given: «إثبات الحالة», for any employee of the company. */
 export function CaseProofGrantEditor({
   userId,
   granted,
   departmentIds,
-  departments,
 }: {
   userId: string;
   granted: boolean;
   departmentIds: string[];
-  departments: { id: string; name: string }[];
+  /** Kept on the account unchanged. */
+  departments?: { id: string; name: string }[];
 }) {
   const t = useT();
   const [state, formAction] = useActionState(updateCaseProofGrant, {});
   useActionFeedback(state);
   const [on, setOn] = useState(granted);
-  const [picked, setPicked] = useState<Set<string>>(new Set(departmentIds));
-  const toggle = (id: string) =>
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const picked = new Set(departmentIds);
 
   return (
     <Card>
@@ -51,17 +43,8 @@ export function CaseProofGrantEditor({
             <span>{t.permissions.caseProofLabel}</span>
           </label>
           <p className="text-xs text-muted-foreground">{t.permissions.caseProofHint}</p>
-          <div className="flex flex-col gap-2 border-t border-border pt-3">
-            <Label className="text-xs text-muted-foreground">{t.permissions.departmentsLabel}</Label>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
-              {departments.map((d) => (
-                <label key={d.id} className="flex items-center gap-2 text-sm">
-                  <Checkbox name={`dept_${d.id}`} checked={picked.has(d.id)} onCheckedChange={() => toggle(d.id)} />
-                  <span>{d.name}</span>
-                </label>
-              ))}
-            </div>
-          </div>
+          {/* the departments the account is linked to are kept as they are: the permission itself is company-wide */}
+          {[...picked].map((d) => <input key={d} type="hidden" name={`dept_${d}`} value="on" />)}
           <div className="flex justify-end">
             <SubmitButton />
           </div>

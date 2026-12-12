@@ -1035,7 +1035,10 @@ enum CaseProofStatus {
   /// First saved by a department head (role supervisor): visible read-only to the admin and, when they hold the view
   /// switch, to HR — "the case goes up to the manager and HR". An edit afterwards (by the admin or the same head)
   /// stays "raised"; it never reverts to "saved".
+  /// Since 12 Dec: every sent case is "raised" — waiting for HR or the system admin to accept or reject it.
   raised
+  accepted
+  rejected
 }
 
 /// How serious the supervisor judges the case to be. Optional, never guessed by the AI: null ("not set") on every case
@@ -1070,6 +1073,10 @@ model CaseProof {
   estimatedLossPercent Int?
   status               CaseProofStatus    @default(draft)
   savedAt              DateTime?
+  /// Who accepted or rejected the case (HR or the system admin), when, and the optional note they wrote.
+  reviewedByName       String?
+  reviewedAt           DateTime?
+  reviewNote           String?            @db.Text
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 

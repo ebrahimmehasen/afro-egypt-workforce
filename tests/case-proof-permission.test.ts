@@ -12,25 +12,26 @@ describe("case proof as a permission", () => {
     for (const role of ["hr", "staff", "employee"] as Role[]) expect(canUseCaseProof(who(role, ["d1"]))).toBe(false);
     expect(canUseCaseProof(who("admin"))).toBe(true);
     expect(canUseCaseProof(who("supervisor", ["d1"]))).toBe(true);
-    expect(canUseCaseProof(who("supervisor", ["d1"], { canRaiseCaseProof: false, ...grant }))).toBe(false);
-    expect(canUseCaseProof(who("supervisor", [], grant))).toBe(false);
+    expect(canUseCaseProof(who("supervisor", ["d1"], { canRaiseCaseProof: false }))).toBe(false);
+    // the grant is the permission itself: no department needed
+    expect(canUseCaseProof(who("supervisor", [], grant))).toBe(true);
   });
 
-  it("the grant opens the page to HR, staff and an employee, within their departments", () => {
+  it("the grant opens the page to HR, staff and an employee, for any employee of the company (owner, 12 Dec)", () => {
     for (const role of ["hr", "staff", "employee"] as Role[]) {
       const user = who(role, ["d1"], grant);
       expect(canUseCaseProof(user)).toBe(true);
       expect(allowedNavPaths(user)).toContain("/case-proof");
-      expect(caseProofDepartments(user)).toEqual(["d1"]);
-      expect(canUseDepartment(user, "d2")).toBe(false);
+      expect(caseProofDepartments(user)).toBeNull();
+      expect(canUseDepartment(user, "d2")).toBe(true);
     }
   });
 
-  it("with no department listed: HR and staff reach all; an employee reaches nothing", () => {
-    expect(caseProofDepartments(who("hr", [], grant))).toBeNull();
-    expect(caseProofDepartments(who("staff", [], grant))).toBeNull();
-    expect(canUseCaseProof(who("employee", [], grant))).toBe(false);
-    expect(caseProofDepartments(who("employee", [], grant))).toEqual([]);
+  it("with no department listed, every granted account still reaches every employee", () => {
+    for (const role of ["hr", "staff", "employee"] as Role[]) {
+      expect(canUseCaseProof(who(role, [], grant))).toBe(true);
+      expect(caseProofDepartments(who(role, [], grant))).toBeNull();
+    }
   });
 
   it("does not take an account out of self-service, so it keeps its own leaves and payslip", () => {

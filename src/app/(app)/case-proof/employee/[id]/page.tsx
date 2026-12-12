@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireAccess } from "@/lib/auth";
-import { canUseCaseProof } from "@/lib/case-proof/audience";
+import { isCaseProofReviewer } from "@/lib/case-proof/audience";
 import { loadEmployeeCaseProofTab } from "@/lib/case-proof/data";
 import { prisma } from "@/lib/prisma";
 import { format } from "@/lib/i18n/format";
@@ -19,7 +19,7 @@ import { EmployeeCases } from "@/components/case-proof/employee-cases";
  */
 export default async function EmployeeCaseProofPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireAccess("/case-proof");
-  if (!canUseCaseProof(user)) redirect("/dashboard");
+  if (!isCaseProofReviewer(user)) redirect("/dashboard");
   const t = await getT();
   const locale = await getLocale();
   const { id } = await params;

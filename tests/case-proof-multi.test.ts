@@ -234,14 +234,16 @@ describe.skipIf(!hasDb)("a refreshed AI draft never overwrites the supervisor's 
     expect(await saveCaseProof({}, form({ id, text: "Written by the supervisor, not the AI." }))).toMatchObject({ success: true });
 
     aiImpl = async () => ({ ok: true, text: "AI: a fresh re-suggestion after the new photo." });
+    // once sent only the admin changes it (and only the admin reads the AI's suggestion)
+    session = admin();
     const result = await addCaseProofPhotos(id, addForm([{ bytes: png(2), type: "image/png" }]));
     expect(result.success).toBe(true);
-    expect(result.draft).toBeNull();
+    expect(result.draft).toBe("AI: a fresh re-suggestion after the new photo.");
 
     const row = await prisma.caseProof.findUnique({ where: { id } });
     expect(row!.finalText).toBe("Written by the supervisor, not the AI."); // untouched
     expect(row!.aiDraft).toBe("AI: a fresh re-suggestion after the new photo."); // refreshed, as a suggestion only
-    expect(row!.status).toBe("raised"); // the supervisor's first save raises it — it goes up to the admin and HR
+    expect(row!.status).toBe("raised"); // the first save sends it to HR
   });
 });
 

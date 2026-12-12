@@ -24,9 +24,10 @@ const user = (over: Partial<User>): User => ({ id: "U", name: "U", email: "u@x",
 const admin = user({ role: "admin" });
 const supervisor = user({ role: "supervisor", departmentIds: ["D1"], permissions: ["attendance"] });
 const supervisorNoGrants = user({ role: "supervisor", departmentIds: ["D1"], permissions: [] });
+// a department is no longer needed (owner, 12 Dec): the raise switch, on by default for a supervisor, is the permission
+const supervisorsWithoutDepartment = [user({ role: "supervisor", departmentIds: [], permissions: ["attendance"] }), user({ role: "supervisor", permissions: ["attendance"] })];
 const others: [string, User][] = [
-  ["a supervisor with no department on his account", user({ role: "supervisor", departmentIds: [], permissions: ["attendance"] })],
-  ["a supervisor with no departments field at all", user({ role: "supervisor", permissions: ["attendance"] })],
+  ["a supervisor whose raise switch is off", user({ role: "supervisor", departmentIds: ["D1"], headAccess: { canRaiseCaseProof: false } })],
   ["HR, even with departments and every grant", user({ role: "hr", departmentIds: ["D1"], permissions: ["employees", "attendance", "leaves"] })],
   ["HR with no departments", user({ role: "hr", permissions: ["employees"] })],
   ["a staff account", user({ role: "staff", departmentIds: ["D1"], permissions: ["employees"] })],
@@ -38,6 +39,7 @@ describe("who may use case proof", () => {
     expect(canUseCaseProof(admin)).toBe(true);
     expect(canUseCaseProof(supervisor)).toBe(true);
     expect(canUseCaseProof(supervisorNoGrants)).toBe(true);
+    for (const s of supervisorsWithoutDepartment) expect(canUseCaseProof(s)).toBe(true);
   });
 
   it.each(others)("not %s", (_name, who) => {
@@ -46,13 +48,12 @@ describe("who may use case proof", () => {
     expect(canUseDepartment(who, "D1")).toBe(false);
   });
 
-  it("a supervisor reaches only the departments on his account; the admin reaches all; an empty list never means everyone", () => {
+  it("whoever may raise reaches every department, not only the ones on his account", () => {
     expect(caseProofDepartments(admin)).toBeNull();
-    expect(caseProofDepartments(supervisor)).toEqual(["D1"]);
-    expect(canUseDepartment(supervisor, "D1")).toBe(true);
-    expect(canUseDepartment(supervisor, "D2")).toBe(false);
+    expect(caseProofDepartments(supervisor)).toBeNull();
+    expect(canUseDepartment(supervisor, "D2")).toBe(true);
     expect(canUseDepartment(admin, "D2")).toBe(true);
-    expect(canUseDepartment(user({ role: "supervisor", departmentIds: [] }), "D1")).toBe(false);
+    expect(canUseDepartment(user({ role: "supervisor", departmentIds: [] }), "D1")).toBe(true);
   });
 });
 

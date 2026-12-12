@@ -193,6 +193,7 @@ export interface Dictionary {
     cleanupNothing: string;
     empty: string;
     leavePending: string;
+    caseProofPending: string;
     overtimePending: string;
     changePending: string;
     leaveApproved: string;
@@ -1756,8 +1757,19 @@ export interface Dictionary {
       draft: string;
       saved: string;
       raised: string;
+      accepted: string;
+      rejected: string;
     };
     readOnlyHint: string;
+    senderHint: string;
+    myDrafts: string;
+    submitted: string;
+    reviewTitle: string;
+    reviewNoteLabel: string;
+    accept: string;
+    reject: string;
+    acceptedMessage: string;
+    rejectedMessage: string;
     view: string;
     back: string;
     photoAlt: string;
@@ -1878,6 +1890,8 @@ export interface Dictionary {
     };
   };
   auditActions: {
+    acceptCaseProof: string;
+    rejectCaseProof: string;
     createJob: string;
     editJob: string;
     updateApplication: string;

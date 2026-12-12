@@ -39,6 +39,8 @@ export const CASE_PROOF_STATUS_BADGE = {
   draft: "gold",
   saved: "success",
   raised: "warning",
+  accepted: "success",
+  rejected: "destructive",
 } as const;
 
 /** The optional severity a supervisor may pick, written by nobody but the supervisor — never guessed by the AI. */

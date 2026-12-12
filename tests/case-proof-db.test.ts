@@ -30,7 +30,7 @@ vi.mock("@/lib/case-proof/ai-draft", () => ({
 const { POST: upload } = await import("@/app/api/case-proof/route");
 const { GET: photo } = await import("@/app/api/case-proof/[id]/photo/route");
 const { GET: onePhoto } = await import("@/app/api/case-proof/[id]/photos/[photoId]/route");
-const { saveCaseProof, discardCaseProof } = await import("@/lib/actions/case-proof");
+const { saveCaseProof, discardCaseProof, reviewCaseProof } = await import("@/lib/actions/case-proof");
 const { loadCaseProofs, loadCaseProof, loadEmployeeCaseProofTab } = await import("@/lib/case-proof/data");
 const { CASE_PROOF_STORAGE_ROOT } = await import("@/lib/case-proof/files");
 const { CASE_PROOF_LIMITS: L } = await import("@/lib/case-proof/config");
@@ -123,14 +123,9 @@ describe.skipIf(!hasDb)("who may create a case", () => {
     expect(row).toMatchObject({ departmentId: deptB, createdById: who.id, createdByName: ACTOR, status: "draft", photoMime: "image/png" });
   });
 
-  it("a supervisor may for an employee in a department on his account, and refused for another department's employee", async () => {
+  it("a supervisor (anyone with the permission) may raise a case about an employee of ANY department (owner, 12 Dec)", async () => {
     expect((await post(supA(), empA)).status).toBe(200);
-    const before = files().length;
-    const refused = await post(supA(), empB);
-    expect(refused.status).toBe(403);
-    expect(await refused.json()).toMatchObject({ error: "noEmployee" });
-    expect(await prisma.caseProof.count({ where: { employeeId: empB, createdByName: ACTOR, createdById: { startsWith: `${TAG}-u` }, departmentId: deptB } })).toBe(1); // only the admin's, from the first test
-    expect(files().length).toBe(before);
+    expect((await post(supA(), empB)).status).toBe(200);
   });
 
   it("refused, with nothing stored and no file written: HR (even with departments and grants), a staff account, an employee, a supervisor with no departments, and anonymous", async () => {
@@ -139,7 +134,7 @@ describe.skipIf(!hasDb)("who may create a case", () => {
       ["hr", hr(), 403],
       ["staff", mk({ role: "staff", departmentIds: [deptA], permissions: ["employees"] }), 403],
       ["employee", mk({ role: "employee", departmentIds: [deptA] }), 403],
-      ["supervisor with no departments", mk({ role: "supervisor", departmentIds: [], permissions: ["attendance"] }), 403],
+      ["supervisor with the raise switch off", mk({ role: "supervisor", departmentIds: [deptA], headAccess: { canRaiseCaseProof: false } }), 403],
       ["anonymous", null, 401],
     ] as const) {
       expect((await post(who, empA)).status, name).toBe(status);
@@ -240,7 +235,8 @@ describe.skipIf(!hasDb)("the AI analysis is for the system admin only", () => {
     const { id } = (await (await post(who, empA)).json()) as { id: string };
     session = who;
     await saveCaseProof({}, form({ id, text: "The head's own words." }));
-    expect(await loadCaseProof(who, id)).toMatchObject({ aiDraft: null, aiGenerated: false, finalText: "The head's own words." });
+    // sent: out of the head's sight altogether
+    expect(await loadCaseProof(who, id)).toBeNull();
     expect(await loadCaseProof(admin(), id)).toMatchObject({ aiDraft: "AI: analysis for the admin.", aiGenerated: true, finalText: "The head's own words." });
   });
 });
@@ -252,6 +248,9 @@ describe.skipIf(!hasDb)("saving, editing and the audit trail", () => {
     const { id } = (await (await post(who, empA)).json()) as { id: string };
     session = who;
     expect(await saveCaseProof({}, form({ id, text: "A broken pallet, found at 10:00 in the loading bay." }))).toMatchObject({ success: true });
+    // once sent, only the admin edits it
+    expect(await saveCaseProof({}, form({ id, text: "A broken pallet, found at 10:05 in the loading bay." }))).toMatchObject({ error: ar.caseProof.errors.notFound });
+    session = admin();
     expect(await saveCaseProof({}, form({ id, text: "A broken pallet, found at 10:05 in the loading bay." }))).toMatchObject({ success: true });
 
     const row = (await prisma.caseProof.findUnique({ where: { id } }))!;
@@ -293,15 +292,18 @@ describe.skipIf(!hasDb)("saving, editing and the audit trail", () => {
     expect(await prisma.caseProof.findUnique({ where: { id } })).toMatchObject({ status: "draft", finalText: null });
   });
 
-  it("a co-supervisor of the same department can read a case but not change it; the admin can change any", async () => {
+  it("once sent, neither the owner nor another raiser sees or changes it; the admin can change any", async () => {
     const owner = supA();
     const { id } = (await (await post(owner, empA)).json()) as { id: string };
     session = owner;
     await saveCaseProof({}, form({ id, text: "Original text by the owner" }));
     const coSupervisor = supA();
-    expect((await getPhoto(coSupervisor, id)).status).toBe(200);
+    expect((await getPhoto(coSupervisor, id)).status).toBe(404);
+    expect((await getPhoto(owner, id)).status).toBe(404);
     session = coSupervisor;
-    expect(await saveCaseProof({}, form({ id, text: "Rewritten by a colleague" }))).toMatchObject({ error: ar.validation.notAllowed });
+    expect(await saveCaseProof({}, form({ id, text: "Rewritten by a colleague" }))).toMatchObject({ error: ar.caseProof.errors.notFound });
+    session = owner;
+    expect(await saveCaseProof({}, form({ id, text: "Rewritten by the owner" }))).toMatchObject({ error: ar.caseProof.errors.notFound });
     session = admin();
     expect(await saveCaseProof({}, form({ id, text: "Edited by the manager" }))).toMatchObject({ success: true });
     expect((await prisma.caseProof.findUnique({ where: { id } }))!.finalText).toBe("Edited by the manager");
@@ -320,6 +322,8 @@ describe.skipIf(!hasDb)("saving, editing and the audit trail", () => {
     const kept = (await (await post(who, empA)).json()) as { id: string };
     session = who;
     await saveCaseProof({}, form({ id: kept.id, text: "A saved record" }));
+    expect(await discardCaseProof(kept.id)).toEqual({ error: ar.caseProof.errors.notFound });
+    session = admin();
     expect(await discardCaseProof(kept.id)).toEqual({ error: ar.caseProof.errors.locked });
     expect(await prisma.caseProof.findUnique({ where: { id: kept.id } })).not.toBeNull();
   });
@@ -339,7 +343,8 @@ describe.skipIf(!hasDb)("severity and estimated loss %: optional, supervisor-onl
     expect(await saveCaseProof({}, form({ id, text: "A broken shelf, three boxes damaged", severity: "large", estimatedLossPercent: "40" }))).toMatchObject({ success: true });
     expect(await prisma.caseProof.findUnique({ where: { id } })).toMatchObject({ severity: "large", estimatedLossPercent: 40 });
 
-    // an edit that leaves them blank clears them back to "not set" — not a value that was never explicitly chosen
+    // an edit that leaves them blank clears them back to "not set" — not a value that was never explicitly chosen (after sending, the admin's edit)
+    session = admin();
     expect(await saveCaseProof({}, form({ id, text: "A broken shelf, three boxes damaged" }))).toMatchObject({ success: true });
     expect(await prisma.caseProof.findUnique({ where: { id } })).toMatchObject({ severity: null, estimatedLossPercent: null });
   });
@@ -380,7 +385,7 @@ describe.skipIf(!hasDb)("severity and estimated loss %: optional, supervisor-onl
 
     const coSupervisor = supA();
     session = coSupervisor;
-    expect(await saveCaseProof({}, form({ id, text: "Rewritten by a colleague", severity: "large", estimatedLossPercent: "90" }))).toMatchObject({ error: ar.validation.notAllowed });
+    expect(await saveCaseProof({}, form({ id, text: "Rewritten by a colleague", severity: "large", estimatedLossPercent: "90" }))).toMatchObject({ error: ar.caseProof.errors.notFound });
     expect(await prisma.caseProof.findUnique({ where: { id } })).toMatchObject({ severity: "small", estimatedLossPercent: 5 });
 
     session = admin();
@@ -425,10 +430,9 @@ describe.skipIf(!hasDb)("seeing cases and photos", () => {
     const ids = async (who: User | null) => (who ? (await loadCaseProofs(who)).map((c) => c.id) : []);
     const adminIds = await ids(admin());
     expect(adminIds).toEqual(expect.arrayContaining([idA, idB]));
-    const a = await ids(supA());
-    expect(a).toContain(idA);
-    expect(a).not.toContain(idB);
-    expect(await ids(supB())).not.toContain(idA);
+    // a raiser sees only his own unsent drafts: never anyone else's
+    expect(await ids(supA())).toEqual([]);
+    expect(await ids(supB())).toEqual([]);
     // idA/idB are still drafts here — HR's read-only audience is raised cases only, so neither ever shows for HR
     const hrIds = await ids(hr());
     expect(hrIds).not.toContain(idA);
@@ -439,7 +443,7 @@ describe.skipIf(!hasDb)("seeing cases and photos", () => {
   });
 
   it("the photo: the admin and the department's supervisor get it (inline, fixed type, no sniffing); another department 404; HR 404 on a case not raised yet; an employee 403; anonymous 401", async () => {
-    for (const who of [admin(), supA()]) {
+    for (const who of [admin()]) {
       const res = await getPhoto(who, idA);
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toBe("image/png");
@@ -453,7 +457,7 @@ describe.skipIf(!hasDb)("seeing cases and photos", () => {
     // idA is still a draft: HR's read-only view is raised cases only, so for HR it does not exist
     expect((await getPhoto(hr(), idA)).status).toBe(404);
     expect((await getPhoto(mk({ role: "employee" }), idA)).status).toBe(403);
-    expect((await getPhoto(mk({ role: "supervisor", departmentIds: [] }), idA)).status).toBe(403);
+    expect((await getPhoto(mk({ role: "supervisor", departmentIds: [] }), idA)).status).toBe(404);
     expect((await getPhoto(null, idA)).status).toBe(401);
     expect((await getPhoto(admin(), "no-such-case")).status).toBe(404);
   });
@@ -517,10 +521,10 @@ describe.skipIf(!hasDb)("a case about a group of employees", () => {
     expect(await prisma.caseProofEmployee.count({ where: { caseProofId: id } })).toBe(2);
   });
 
-  it("ONE employee outside his departments refuses the whole request: nothing is created for the others, no file, no AI call", async () => {
+  it("ONE unknown employee refuses the whole request: nothing is created for the others, no file, no AI call", async () => {
     const before = { rows: await rowCount(), links: await linkCount(), files: files().length };
     aiImpl = async () => ({ ok: true, text: "must not be asked" });
-    for (const picked of [[empA, empB], [empB, empA], [empA, empA2, empB], [empA, "no-such-employee"], [empB]]) {
+    for (const picked of [[empA, "no-such-employee"], ["no-such-employee", empB]]) {
       const res = await post(supA(), picked);
       expect(res.status, picked.join()).toBe(403);
       expect(await res.json()).toMatchObject({ error: "noEmployee" });
@@ -561,8 +565,8 @@ describe.skipIf(!hasDb)("a case about a group of employees", () => {
       await saveCaseProof({}, form({ id: crossId, text: crossText }));
     });
 
-    it("a saved group case appears under EACH linked employee profile tab, for the admin and for the department supervisor", async () => {
-      for (const [who, name] of [[admin(), "admin"], [supA(), "supervisor"]] as const) {
+    it("a sent group case appears under EACH linked employee profile tab, for the admin and HR (not for the raiser)", async () => {
+      for (const [who, name] of [[admin(), "admin"], [hr(), "hr"]] as const) {
         for (const emp of [{ id: empA, departmentId: deptA }, { id: empA2, departmentId: deptA }]) {
           const tab = await loadEmployeeCaseProofTab(who, emp);
           expect(tab.show, `${name} ${emp.id}`).toBe(true);
@@ -580,16 +584,12 @@ describe.skipIf(!hasDb)("a case about a group of employees", () => {
       expect(tab.cases.some((c) => c.id === draftId)).toBe(false);
     });
 
-    it("a case across two departments: each department supervisor sees it under his own employee and is shown only his own employees", async () => {
-      const a = await loadEmployeeCaseProofTab(supA(), { id: empA, departmentId: deptA });
-      const caseA = a.cases.find((c) => c.id === crossId)!;
-      expect(caseA.employees.map((e) => e.id)).toEqual([empA]);
-      expect(JSON.stringify(caseA)).not.toContain(`${TAG} Employee B`);
-
-      const b = await loadEmployeeCaseProofTab(supB(), { id: empB, departmentId: deptB });
-      const caseB = b.cases.find((c) => c.id === crossId)!;
-      expect(caseB.employees.map((e) => e.id)).toEqual([empB]);
-      expect(JSON.stringify(caseB)).not.toContain(`${TAG} Employee A`);
+    it("a case across two departments: HR and the admin see it under each employee with everyone it is attached to; a raiser has no tab", async () => {
+      for (const emp of [{ id: empA, departmentId: deptA }, { id: empB, departmentId: deptB }]) {
+        const tab = await loadEmployeeCaseProofTab(hr(), emp);
+        expect(tab.cases.find((c) => c.id === crossId)!.employees.map((e) => e.id).sort()).toEqual([empA, empB].sort());
+      }
+      expect(await loadEmployeeCaseProofTab(supA(), { id: empA, departmentId: deptA })).toEqual({ show: false, cases: [] });
 
       // the admin sees everyone it is attached to
       const all = await loadEmployeeCaseProofTab(admin(), { id: empB, departmentId: deptB });
@@ -603,12 +603,12 @@ describe.skipIf(!hasDb)("a case about a group of employees", () => {
       expect((await loadCaseProofs(supB())).some((c) => c.id === groupId)).toBe(false);
     });
 
-    it("HR with its view switch off, an employee, a staff account and a supervisor with no departments: no tab and no data, and no list, detail or photo", async () => {
+    it("HR with its view switch off, an employee, a staff account and a supervisor with the raise switch off: no tab and no data, and no list, detail or photo", async () => {
       for (const [name, who] of [
         ["hr with the view switch off", mk({ role: "hr", departmentIds: [deptA], permissions: ["employees", "attendance", "leaves"], headAccess: { hrViewCaseProofs: false } })],
         ["employee", mk({ role: "employee", departmentIds: [deptA] })],
         ["staff", mk({ role: "staff", departmentIds: [deptA], permissions: ["employees"] })],
-        ["supervisor with no departments", mk({ role: "supervisor", departmentIds: [] })],
+        ["supervisor with the raise switch off", mk({ role: "supervisor", departmentIds: [deptA], headAccess: { canRaiseCaseProof: false } })],
       ] as const) {
         expect(await loadEmployeeCaseProofTab(who, { id: empA, departmentId: deptA }), name).toEqual({ show: false, cases: [] });
         expect(await loadCaseProofs(who), name).toEqual([]);
@@ -677,11 +677,66 @@ describe.skipIf(!hasDb)("HR's read-only view and the photos of a raised case", (
     expect(await both(hr())).toEqual([200, 200]);
     // the switch off, another department, and every account with no access
     expect(await both(mk({ role: "hr", departmentIds: [deptA], headAccess: { hrViewCaseProofs: false } as User["headAccess"] }))).toEqual([403, 403]);
-    expect(await both(mk({ role: "hr", departmentIds: [deptB] }))).toEqual([404, 404]);
+    // HR reviews the whole company: the departments on its account do not narrow it
+    expect(await both(mk({ role: "hr", departmentIds: [deptB] }))).toEqual([200, 200]);
     expect(await both(mk({ role: "staff", departmentIds: [deptA], permissions: ["employees"] }))).toEqual([403, 403]);
     expect(await both(mk({ role: "employee" }))).toEqual([403, 403]);
     expect(await both(null)).toEqual([401, 401]);
 
     expect((await post(hr(), empA)).status).toBe(403);
+  });
+});
+
+describe.skipIf(!hasDb)("sent cases go to HR, who (or the admin) accepts or rejects them (owner, 12 Dec)", () => {
+  const granted = () => mk({ role: "employee", departmentIds: [], headAccess: { caseProofGrant: true } });
+  const decide = (who: User | null, id: string, decision: string, note = "") => {
+    session = who;
+    return reviewCaseProof({}, form({ id, decision, note }));
+  };
+
+  it("an employee account with the permission and no department raises a case about anyone; once sent it is gone from his view", async () => {
+    const raiser = granted();
+    const { id } = (await (await post(raiser, empB)).json()) as { id: string };
+    expect((await loadCaseProofs(raiser)).map((c) => c.id)).toEqual([id]); // his own draft, to finish it
+    session = raiser;
+    expect(await saveCaseProof({}, form({ id, text: "Sent by a granted account." }))).toMatchObject({ success: true, message: ar.caseProof.submitted });
+    expect(await prisma.caseProof.findUnique({ where: { id } })).toMatchObject({ status: "raised" });
+    expect(await loadCaseProofs(raiser)).toEqual([]);
+    expect(await loadCaseProof(raiser, id)).toBeNull();
+    expect((await getPhoto(raiser, id)).status).toBe(404);
+    // and another raiser never sees it either
+    expect(await loadCaseProof(granted(), id)).toBeNull();
+    expect(await loadCaseProof(supA(), id)).toBeNull();
+  });
+
+  it("HR sees every sent case but not someone else's draft; HR accepts with a note, once", async () => {
+    const raiser = granted();
+    const sent = (await (await post(raiser, empA)).json()) as { id: string };
+    session = raiser;
+    await saveCaseProof({}, form({ id: sent.id, text: "Waiting for HR." }));
+    const draft = (await (await post(raiser, empA)).json()) as { id: string };
+
+    const ids = (await loadCaseProofs(hr())).map((c) => c.id);
+    expect(ids).toContain(sent.id);
+    expect(ids).not.toContain(draft.id);
+
+    expect(await decide(raiser, sent.id, "accepted")).toMatchObject({ error: ar.caseProof.errors.notFound });
+    expect(await decide(hr(), sent.id, "approve-it")).toMatchObject({ error: ar.validation.invalidData });
+    expect(await decide(hr(), sent.id, "accepted", "Confirmed on the floor.")).toMatchObject({ success: true });
+    expect(await prisma.caseProof.findUnique({ where: { id: sent.id } })).toMatchObject({ status: "accepted", reviewedByName: ACTOR, reviewNote: "Confirmed on the floor." });
+    // decided: nobody decides it again
+    expect(await decide(admin(), sent.id, "rejected")).toMatchObject({ error: ar.validation.notAllowed });
+    expect(await prisma.auditLogEntry.count({ where: { userName: ACTOR, action: ar.auditActions.acceptCaseProof } })).toBeGreaterThan(0);
+  });
+
+  it("the admin may reject; HR with its switch off may not even see it", async () => {
+    const raiser = granted();
+    const { id } = (await (await post(raiser, empA)).json()) as { id: string };
+    session = raiser;
+    await saveCaseProof({}, form({ id, text: "To be rejected." }));
+    const hrOff = mk({ role: "hr", headAccess: { hrViewCaseProofs: false } });
+    expect(await decide(hrOff, id, "rejected")).toMatchObject({ error: ar.caseProof.errors.notFound });
+    expect(await decide(admin(), id, "rejected")).toMatchObject({ success: true });
+    expect(await prisma.caseProof.findUnique({ where: { id } })).toMatchObject({ status: "rejected", reviewNote: null });
   });
 });

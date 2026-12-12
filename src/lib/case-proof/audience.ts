@@ -2,60 +2,45 @@ import type { User } from "@/lib/types";
 import { hrViewCaseProofs, resolveHeadAccess } from "@/lib/department-head/access";
 
 // Pure on purpose (no database): the navigation rule in permissions.ts, which the middleware also loads, uses it.
+//
+// The owner's rule (12 Dec): «إثبات الحالة» is a permission, not a department thing. Whoever the admin gives it to may raise
+// a case about ANY employee. A raiser only sends: once sent, the case is out of his sight (he never sees anyone else's cases,
+// and not his own sent ones either). Every sent case goes to HR, and HR or the system admin accepts or rejects it.
+
+type Who = Pick<User, "role" | "departmentIds" | "headAccess">;
 
 /**
- * Who may RAISE/edit case proofs: the system admin (the manager), a department supervisor with that switch on, and any
- * other account the admin has granted «إثبات الحالة» to (headAccess.caseProofGrant — kept apart from the page
- * permissions, so granting it never takes an account out of self-service). Nobody else: no menu entry, and the page, the
- * routes and every action check this on the server. HR's read-only view of RAISED cases is `canViewCaseProofNav`, not this.
- *
- * A granted HR or staff account with no department listed reaches every department (what /users shows for it); a granted
- * employee account, like a supervisor, reaches only the departments listed, and none means no access.
- *
- * A supervisor's reach is the departments listed on his account (`departmentIds`, the field that already exists), and only
- * those. Unlike the general `viewerScope`, an EMPTY list does not mean "the whole company" here, and a supervisor with no page
- * grants is not narrowed to himself: a supervisor with no department listed has no case-proof access, and this tool never
- * widens anyone's reach. A supervisor may also have this switched off on his own account (headAccess.canRaiseCaseProof),
- * which hides the page, nav entry, routes and actions for him exactly as if he had no department.
+ * Who may RAISE a case: the system admin, any account the admin granted «إثبات الحالة» (headAccess.caseProofGrant, any role),
+ * and a department supervisor whose own "raise case proofs" switch is on. For any employee of the company.
  */
-export function canUseCaseProof(user: Pick<User, "role" | "departmentIds" | "headAccess">): boolean {
+export function canUseCaseProof(user: Who): boolean {
   if (user.role === "admin") return true;
-  const listed = (user.departmentIds?.length ?? 0) > 0;
-  if (user.role === "supervisor") return listed && resolveHeadAccess(user).canRaiseCaseProof;
-  if (user.headAccess?.caseProofGrant !== true) return false;
-  return listed || user.role === "hr" || user.role === "staff";
+  if (user.headAccess?.caseProofGrant === true) return true;
+  return user.role === "supervisor" && resolveHeadAccess(user).canRaiseCaseProof;
 }
 
-/**
- * Who may open /case-proof at all: everyone `canUseCaseProof` already covers, plus an HR account with its own
- * "view case-proofs" switch on — read-only, never raising, editing, approving or discarding anything.
- */
-export function canViewCaseProofNav(user: Pick<User, "role" | "departmentIds" | "headAccess">): boolean {
-  return canUseCaseProof(user) || hrViewCaseProofs(user);
+/** Who sees every sent case and accepts or rejects it: the system admin, and HR (unless HR's own view switch was turned off). */
+export function isCaseProofReviewer(user: Pick<User, "role" | "headAccess">): boolean {
+  return user.role === "admin" || hrViewCaseProofs(user);
 }
 
-/**
- * The departments an HR account may see RAISED cases for: `null` is company-wide (an empty `departmentIds`, the same
- * convention `viewerScope` uses for hr/supervisor "اداري" accounts); `[]` for anyone else, or when the switch is off.
- */
-export function hrCaseProofDepartments(user: Pick<User, "role" | "departmentIds" | "headAccess">): string[] | null {
-  if (user.role !== "hr" || !hrViewCaseProofs(user)) return [];
-  const ids = user.departmentIds ?? [];
-  return ids.length === 0 ? null : ids;
+/** Who may open /case-proof at all: the raisers (to send) and the reviewers. */
+export function canViewCaseProofNav(user: Who): boolean {
+  return canUseCaseProof(user) || isCaseProofReviewer(user);
 }
 
-/** The departments this user may create and see cases for: `null` is every department (the admin). */
-export function caseProofDepartments(user: Pick<User, "role" | "departmentIds" | "headAccess">): string[] | null {
-  if (user.role === "admin") return null;
-  if (!canUseCaseProof(user)) return [];
-  const ids = user.departmentIds ?? [];
-  // only a granted HR or staff account can get here with none listed: every department
-  return ids.length === 0 ? null : [...ids];
+/** Kept for callers of the old department rule: a raiser reaches every department now (`null`), anyone else none. */
+export function caseProofDepartments(user: Who): string[] | null {
+  return canUseCaseProof(user) ? null : [];
 }
 
-/** May this user touch a case about someone in this department? (Pure, for rows already loaded.) */
-export function canUseDepartment(user: Pick<User, "role" | "departmentIds" | "headAccess">, departmentId: string): boolean {
-  if (!canUseCaseProof(user)) return false;
-  const departments = caseProofDepartments(user);
-  return departments === null || departments.includes(departmentId);
+/** May this user raise a case about someone in this department? Any department, for a raiser. */
+export function canUseDepartment(user: Who, departmentId: string): boolean {
+  void departmentId;
+  return canUseCaseProof(user);
+}
+
+/** HR's reach over sent cases: the whole company (`null`) for a reviewer, nothing (`[]`) otherwise. */
+export function hrCaseProofDepartments(user: Who): string[] | null {
+  return user.role === "hr" && isCaseProofReviewer(user) ? null : [];
 }

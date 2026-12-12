@@ -3,7 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { requireAccess } from "@/lib/auth";
 import { canViewCaseProofNav } from "@/lib/case-proof/audience";
-import { canEditCaseProof, loadCaseProof } from "@/lib/case-proof/data";
+import { canEditCaseProof, canReviewCaseProof, loadCaseProof } from "@/lib/case-proof/data";
+import { CaseReviewForm } from "@/components/case-proof/case-review-form";
 import { getT } from "@/lib/i18n";
 import { getLocale } from "@/lib/i18n/locale";
 import { APP_TIME_ZONE, intlLocale } from "@/lib/i18n/format";
@@ -24,6 +25,7 @@ export default async function CaseProofDetailPage({ params }: { params: Promise<
   const row = await loadCaseProof(user, id);
   if (!row) notFound();
   const dateFmt = new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: "medium", timeStyle: "short", timeZone: APP_TIME_ZONE });
+  const canEdit = canEditCaseProof(user, row.createdById, row.status);
 
   return (
     <div className="flex flex-col gap-4">
@@ -33,7 +35,7 @@ export default async function CaseProofDetailPage({ params }: { params: Promise<
         actions={<Button asChild variant="outline"><Link href="/case-proof">{c.back}</Link></Button>}
       />
       <div className="grid gap-4 rounded-xl border bg-card p-4 md:grid-cols-2">
-        <CasePhotos caseId={row.id} photos={row.photos} canEdit={canEditCaseProof(user, row.createdById)} initialDraft={row.aiDraft} showAi={user.role === "admin"} />
+        <CasePhotos caseId={row.id} photos={row.photos} canEdit={canEdit} initialDraft={row.aiDraft} showAi={user.role === "admin"} />
         <div className="flex flex-col gap-3">
           <p className="text-sm" data-testid="case-employees">
             <span className="text-muted-foreground">{c.forEmployees} </span>
@@ -48,7 +50,14 @@ export default async function CaseProofDetailPage({ params }: { params: Promise<
             <Badge variant={CASE_PROOF_STATUS_BADGE[row.status]}>{c.statuses[row.status]}</Badge>
             {row.aiGenerated && <Badge variant="outline" className="gap-1"><Sparkles className="h-3 w-3" />{c.aiBadgeSaved}</Badge>}
           </div>
-          {canEditCaseProof(user, row.createdById) ? (
+          {row.reviewedAt && (
+            <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm" data-testid="case-review-result">
+              {c.statuses[row.status]} — {row.reviewedByName} — {dateFmt.format(row.reviewedAt)}
+              {row.reviewNote && <span className="mt-1 block whitespace-pre-wrap text-muted-foreground">{row.reviewNote}</span>}
+            </p>
+          )}
+          {canReviewCaseProof(user, row.status) && <CaseReviewForm id={row.id} />}
+          {canEdit ? (
             <CaseTextForm
               id={row.id}
               initial={row.finalText ?? row.aiDraft ?? ""}

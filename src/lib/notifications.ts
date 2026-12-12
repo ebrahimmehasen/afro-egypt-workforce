@@ -6,6 +6,7 @@ import { User } from "@/lib/types";
 import { canSeeMissingPunchReview, loadMissingPunchReview } from "@/lib/missing-punch-review";
 import { canSeeOverdueReturn, loadOverdueReturns } from "@/lib/overdue-return";
 import { canSeeAbsenceCheck, loadAbsenceCheckDays } from "@/lib/absence-check";
+import { isCaseProofReviewer } from "@/lib/case-proof/audience";
 
 export interface AppNotification {
   id: string;
@@ -77,6 +78,27 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
         body: `${l.employee.name} — ${leaveTypeLabel(l.type, t)} — ${isoDay(l.from)} → ${isoDay(l.to)}`,
         at: l.createdAt.toISOString(),
         href: "/leaves",
+        actionable: true,
+        tone: "info",
+      });
+    }
+  }
+
+  // a sent case proof waits on HR or the system admin to accept or reject it (company-wide)
+  if (isCaseProofReviewer(user)) {
+    const where = { status: "raised" as const };
+    const [count, rows] = await Promise.all([
+      prisma.caseProof.count({ where }),
+      prisma.caseProof.findMany({ where, include: { links: { include: { employee: { select: { name: true } } } } }, orderBy: { savedAt: "desc" }, take: PER_KIND }),
+    ]);
+    pendingCount += count;
+    for (const c of rows) {
+      items.push({
+        id: `case-proof-pending-${c.id}`,
+        title: t.notifications.caseProofPending,
+        body: `${c.links.map((l) => l.employee.name).join("، ")} — ${c.createdByName}`,
+        at: (c.savedAt ?? c.createdAt).toISOString(),
+        href: `/case-proof/${c.id}`,
         actionable: true,
         tone: "info",
       });

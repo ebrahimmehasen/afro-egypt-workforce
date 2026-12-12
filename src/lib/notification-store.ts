@@ -105,11 +105,12 @@ export async function markActioned(userId: string, key: string, now: Date = new 
 }
 
 /** The pending-* key families backed by one record whose status can be checked directly. */
-export function pendingKeyKind(key: string): "leave" | "overtime" | "change" | "work-request" | null {
+export function pendingKeyKind(key: string): "leave" | "overtime" | "change" | "work-request" | "case-proof" | null {
   if (key.startsWith("leave-pending-")) return "leave";
   if (key.startsWith("overtime-pending-")) return "overtime";
   if (key.startsWith("change-pending-")) return "change";
   if (key.startsWith("work-request-pending-")) return "work-request";
+  if (key.startsWith("case-proof-pending-")) return "case-proof";
   return null;
 }
 
@@ -126,22 +127,24 @@ export function handledByHandKeys(keys: string[], stillPending: ReadonlySet<stri
  */
 export async function autoResolveHandled(userId: string, now: Date = new Date()): Promise<number> {
   const rows = await prisma.userNotification.findMany({ where: { userId, actionedAt: null, actionable: true }, select: { key: true } });
-  const ids: Record<string, string[]> = { leave: [], overtime: [], change: [], "work-request": [] };
+  const ids: Record<string, string[]> = { leave: [], overtime: [], change: [], "work-request": [], "case-proof": [] };
   for (const { key } of rows) {
     const kind = pendingKeyKind(key);
     if (kind) ids[kind].push(key.slice(`${kind}-pending-`.length));
   }
-  const [leaves, overtimes, changes, requests] = await Promise.all([
+  const [leaves, overtimes, changes, requests, cases] = await Promise.all([
     ids.leave.length ? prisma.leave.findMany({ where: { id: { in: ids.leave }, status: "pending" }, select: { id: true } }) : [],
     ids.overtime.length ? prisma.overtime.findMany({ where: { id: { in: ids.overtime }, status: "pending", voidedAt: null }, select: { id: true } }) : [],
     ids.change.length ? prisma.changeRequest.findMany({ where: { id: { in: ids.change }, status: "pending" }, select: { id: true } }) : [],
     ids["work-request"].length ? prisma.workRequest.findMany({ where: { id: { in: ids["work-request"] }, status: "pending" }, select: { id: true } }) : [],
+    ids["case-proof"].length ? prisma.caseProof.findMany({ where: { id: { in: ids["case-proof"] }, status: "raised" }, select: { id: true } }) : [],
   ]);
   const stillPending = new Set<string>([
     ...leaves.map((r) => `leave-pending-${r.id}`),
     ...overtimes.map((r) => `overtime-pending-${r.id}`),
     ...changes.map((r) => `change-pending-${r.id}`),
     ...requests.map((r) => `work-request-pending-${r.id}`),
+    ...cases.map((r) => `case-proof-pending-${r.id}`),
   ]);
   const done = handledByHandKeys(rows.map((r) => r.key), stillPending);
   if (done.length > 0) {

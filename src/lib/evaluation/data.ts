@@ -60,7 +60,7 @@ export async function loadEvaluationRows(): Promise<EvaluationListRow[]> {
     prisma.employee.findMany({ where: { deletedAt: null }, select: { id: true, name: true, employeeNumber: true, departmentId: true, department: { select: { name: true } } }, orderBy: { name: "asc" } }),
     prisma.employeeLevelChange.findMany({ orderBy: { createdAt: "desc" }, include: { jobLevel: { select: { id: true, name: true } } } }),
     prisma.evaluationReview.findMany({ orderBy: { createdAt: "desc" }, include: { scaleItem: { select: { id: true, label: true } } } }),
-    prisma.caseProofEmployee.findMany({ where: { caseProof: { status: "saved" } }, select: { employeeId: true, caseProof: { select: { severity: true, estimatedLossPercent: true } } } }),
+    prisma.caseProofEmployee.findMany({ where: { caseProof: { status: { in: ["saved", "accepted"] } } }, select: { employeeId: true, caseProof: { select: { severity: true, estimatedLossPercent: true } } } }),
   ]);
 
   const latestLevelByEmployee = new Map<string, { id: string; name: string }>();
@@ -169,7 +169,7 @@ export async function loadEmployeeEvaluationDetail(employeeId: string): Promise<
     prisma.employeeLevelChange.findMany({ where: { employeeId }, orderBy: { createdAt: "desc" }, include: { jobLevel: { select: { id: true, name: true } } } }),
     prisma.evaluationReview.findMany({ where: { employeeId }, orderBy: { createdAt: "desc" }, include: { scaleItem: { select: { label: true } } } }),
     prisma.caseProofEmployee.findMany({
-      where: { employeeId, caseProof: { status: "saved" } },
+      where: { employeeId, caseProof: { status: { in: ["saved", "accepted"] } } },
       orderBy: { caseProof: { createdAt: "desc" } },
       include: { caseProof: { include: { photos: { select: { id: true }, orderBy: { position: "asc" } } } } },
     }),
