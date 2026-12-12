@@ -17,12 +17,12 @@ describe("required papers order and applicability", () => {
   });
   it("female: military hidden even from a stored custom list", () => {
     expect(requiredDocumentTypes({ gender: "female" })).not.toContain("military_certificate");
-    expect(requiredDocumentTypes({ gender: "female", requiredDocuments: ["cv", "military_certificate"] })).toEqual(["cv"]);
-    expect(inapplicableDocumentTypes({ gender: "female" })).toEqual(["military_certificate"]);
+    expect(requiredDocumentTypes({ gender: "female", requiredDocuments: ["cv", "military_certificate"] })).not.toContain("military_certificate");
+    expect(inapplicableDocumentTypes({ gender: "female", isDriver: true })).toEqual(["military_certificate"]);
   });
   it("gender unset: nothing hidden, stored data untouched", () => {
-    expect(inapplicableDocumentTypes({})).toEqual([]);
-    expect(requiredDocumentTypes({ requiredDocuments: ["military_certificate", "cv"] })).toEqual(["cv", "military_certificate"]);
+    expect(inapplicableDocumentTypes({})).toEqual(["driving_license"]);
+    expect(requiredDocumentTypes({ requiredDocuments: ["military_certificate"] })).toContain("military_certificate");
   });
 });
 

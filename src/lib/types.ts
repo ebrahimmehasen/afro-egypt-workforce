@@ -310,6 +310,7 @@ export const CORE_REQUIRED_EMPLOYEE_DOCUMENT_TYPES: EmployeeDocumentType[] = [
   "qualification_certificate",
   "criminal_record",
   "work_experience_certificate",
+  "health_certificate",
   "personal_photo",
   "national_id_photo",
   "job_application_form",
@@ -325,7 +326,6 @@ export const REQUIRED_EMPLOYEE_DOCUMENT_TYPES = CORE_REQUIRED_EMPLOYEE_DOCUMENT_
  * company now asks for both as signed acknowledgments instead (see @/lib/acknowledgments).
  */
 export const OPTIONAL_EMPLOYEE_DOCUMENT_TYPES: EmployeeDocumentType[] = [
-  "health_certificate",
   "experience_certificate",
   "work_contract",
   "company_policy",

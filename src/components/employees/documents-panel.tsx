@@ -18,6 +18,7 @@ export function DocumentsPanel({
   documents,
   requiredTypes,
   hiddenTypes = [],
+  lockedTypes = [],
   canManage,
 }: {
   employeeId: string;
@@ -26,6 +27,8 @@ export function DocumentsPanel({
   requiredTypes: EmployeeDocumentType[];
   /** Slots that do not apply to this employee (e.g. military service for a woman) — not shown at all. */
   hiddenTypes?: EmployeeDocumentType[];
+  /** The basic papers everyone owes: they cannot be made optional. */
+  lockedTypes?: EmployeeDocumentType[];
   canManage: boolean;
 }) {
   const t = useT();
@@ -109,7 +112,7 @@ export function DocumentsPanel({
 
           {canManage && (
             <div className="flex shrink-0 items-center gap-1.5">
-              {canBeRequired(type) && (
+              {canBeRequired(type) && !lockedTypes.includes(type) && (
                 <Button
                   size="sm"
                   variant="ghost"

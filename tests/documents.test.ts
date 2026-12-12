@@ -62,7 +62,8 @@ describe("missingDocumentTypes", () => {
 describe("per-employee required documents", () => {
   it("falls back to the company default until a custom list is set", () => {
     expect(requiredDocumentTypes({}).slice().sort()).toEqual([...REQUIRED_EMPLOYEE_DOCUMENT_TYPES].sort());
-    expect(requiredDocumentTypes({ requiredDocuments: ["driving_license"] })).toEqual(["driving_license"]);
+    // a list of one's own only adds to the basic papers
+    expect(requiredDocumentTypes({ requiredDocuments: ["work_contract"] })).toEqual(expect.arrayContaining([...REQUIRED_EMPLOYEE_DOCUMENT_TYPES, "work_contract"]));
   });
 
   it("measures what's missing against the employee's own list", () => {
@@ -125,10 +126,11 @@ describe("gender/driver-conditional defaults", () => {
     }
   });
 
-  it("no longer defaults the legacy work_contract/health_certificate/company_policy into required", () => {
+  it("asks everyone for the medical check and the work stub, never the legacy work_contract/company_policy", () => {
     const required = defaultRequiredDocumentTypes({ gender: "male", isDriver: true });
     expect(required).not.toContain("work_contract");
-    expect(required).not.toContain("health_certificate");
+    expect(required).toContain("health_certificate");
+    expect(required).toContain("work_experience_certificate");
     expect(required).not.toContain("company_policy");
   });
 
@@ -138,8 +140,8 @@ describe("gender/driver-conditional defaults", () => {
     expect(requiredDocumentTypes({ isDriver: true })).toContain("driving_license");
   });
 
-  it("a per-employee override still wins over the computed default", () => {
-    expect(requiredDocumentTypes({ gender: "male", requiredDocuments: ["cv"] })).toEqual(["cv"]);
+  it("a per-employee list cannot take a basic paper away", () => {
+    expect(requiredDocumentTypes({ gender: "male", requiredDocuments: ["cv"] })).toEqual(requiredDocumentTypes({ gender: "male" }));
   });
 
   it("toggling back to the employee's own computed default clears the override (not the static company one)", () => {
@@ -183,9 +185,10 @@ describe("driving licence is required for every driver", () => {
     expect(missingDocumentTypes([file], requiredDocumentTypes(emp))).not.toContain("driving_license");
   });
 
-  it("a non-driver is not asked for it, and an explicit per-employee list is still honoured", () => {
+  it("a non-driver is never asked for it, even from a stored list; a driver always is", () => {
     expect(requiredDocumentTypes({ jobTitle: "محاسب" })).not.toContain("driving_license");
-    expect(requiredDocumentTypes({ jobTitle: "سائق", requiredDocuments: ["cv"] })).toEqual(["cv"]);
+    expect(requiredDocumentTypes({ jobTitle: "محاسب", requiredDocuments: ["driving_license"] })).not.toContain("driving_license");
+    expect(requiredDocumentTypes({ jobTitle: "سائق", requiredDocuments: ["cv"] })).toContain("driving_license");
   });
 
   it("the missing-licence reminder for a new driver is in Arabic, and the licence has its label", () => {
