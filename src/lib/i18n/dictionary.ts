@@ -1251,6 +1251,17 @@ export interface Dictionary {
     scopingHint: string;
     resetPassword: string;
     passwordReset: string;
+    changePassword: string;
+    currentPassword: string;
+    confirmPassword: string;
+    passwordChanged: string;
+    wrongCurrentPassword: string;
+    passwordTooShort: string;
+    passwordTooLong: string;
+    passwordsDontMatch: string;
+    passwordSameAsCurrent: string;
+    tooManyAttempts: string;
+    auditChangeOwnPassword: string;
     saved: string;
     emailTaken: string;
     cannotLockSelfOut: string;

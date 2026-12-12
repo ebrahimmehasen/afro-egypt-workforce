@@ -1,11 +1,13 @@
 "use client";
 
-import { LogOut, Menu } from "lucide-react";
+import { useState } from "react";
+import { KeyRound, LogOut, Menu } from "lucide-react";
 import { User } from "@/lib/types";
 import { roleLabel, displayUserName } from "@/lib/i18n/labels";
 import { APP_TIME_ZONE, intlLocale } from "@/lib/i18n/format";
 import { useLocale, useT } from "@/components/providers/locale-provider";
 import { NotificationBell } from "@/components/layout/notification-bell";
+import { ChangePasswordDialog } from "@/components/layout/change-password-dialog";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -35,6 +37,7 @@ export function Topbar({ user, onMenuClick }: { user: User; onMenuClick?: () => 
   const t = useT();
   const locale = useLocale();
   const name = displayUserName(user, t);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-border bg-background/95 px-4 backdrop-blur sm:px-6">
@@ -68,6 +71,10 @@ export function Topbar({ user, onMenuClick }: { user: User; onMenuClick?: () => 
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>{name}</DropdownMenuLabel>
             <DropdownMenuSeparator />
+            <DropdownMenuItem className="gap-2" onSelect={() => setPasswordOpen(true)}>
+              <KeyRound className="h-4 w-4" />
+              {t.users.changePassword}
+            </DropdownMenuItem>
             <DropdownMenuItem
               className="gap-2 text-destructive"
               onClick={() => {
@@ -79,6 +86,7 @@ export function Topbar({ user, onMenuClick }: { user: User; onMenuClick?: () => 
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
       </div>
     </header>
   );
