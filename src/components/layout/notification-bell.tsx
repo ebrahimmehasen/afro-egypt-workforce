@@ -15,6 +15,9 @@ import { cn } from "@/lib/utils";
 
 type BellFeed = { items: StoredNotification[]; pendingCount: number; badge: number };
 
+/** Fired with the badge count after every load, so the sidebar's «الإشعارات» entry shows the same number without a second fetch. */
+export const NOTIFICATION_BADGE_EVENT = "afro:notification-badge";
+
 /** Largest number the badge prints; beyond it the badge reads "9999+" (the real total is on the notifications page). */
 const BADGE_MAX = 9999;
 
@@ -39,7 +42,11 @@ export function NotificationBell() {
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/notifications", { cache: "no-store" });
-      if (res.ok) setFeed((await res.json()) as BellFeed);
+      if (res.ok) {
+        const next = (await res.json()) as BellFeed;
+        setFeed(next);
+        window.dispatchEvent(new CustomEvent(NOTIFICATION_BADGE_EVENT, { detail: next.badge }));
+      }
     } catch {
       // offline / restarting — keep what we have
     }
