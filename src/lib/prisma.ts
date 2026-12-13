@@ -8,6 +8,18 @@ const MUTATING_OPERATIONS = new Set([
 ]);
 
 /**
+ * Per-user bookkeeping the bell writes while it is being READ (remembering the feed, stamping a notification done).
+ * It must not broadcast "data changed": that broadcast makes every open tab refresh and re-read its bell, which writes
+ * again — a refresh loop that kept every logged-in page re-rendering about once a second.
+ */
+const SILENT_MODELS = new Set(["UserNotification"]);
+
+/** Does this write tell every open page to refresh? Any write, except the bell's own bookkeeping. */
+export function broadcastsChange(model: string | undefined, operation: string): boolean {
+  return MUTATING_OPERATIONS.has(operation) && !(model && SILENT_MODELS.has(model));
+}
+
+/**
  * Wraps every model operation (including ones run inside `$transaction`) so
  * any write anywhere in the app — a server action, the /api/punch device
  * endpoint, a background recalculation — broadcasts a single "something
@@ -23,9 +35,9 @@ function createClient() {
   }).$extends({
     query: {
       $allModels: {
-        async $allOperations({ operation, args, query }) {
+        async $allOperations({ model, operation, args, query }) {
           const result = await query(args);
-          if (MUTATING_OPERATIONS.has(operation)) notifyDataChanged();
+          if (broadcastsChange(model, operation)) notifyDataChanged();
           return result;
         },
       },
