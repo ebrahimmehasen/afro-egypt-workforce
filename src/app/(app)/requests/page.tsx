@@ -7,16 +7,22 @@ import { employeesInScope, inScope, viewerScope } from "@/lib/scope";
 import { dayStr } from "@/lib/serialize";
 import { visibleWorkRequests, type WorkRequestRow } from "@/lib/work-requests";
 import type { AdvanceRequestRow } from "@/lib/advance-requests";
+import { loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
+import { at, dayTimes } from "@/lib/pay-engine";
+import { permissionKind } from "@/lib/mid-day-exits";
+import type { PermissionDayRules } from "@/components/leaves/leave-form-dialog";
 import { PageHeader } from "@/components/shared/page-header";
 import { WorkRequestsView, WorkRequestDialog } from "@/components/requests/work-requests-view";
 import { AdvanceRequestsView, AdvanceRequestDialog } from "@/components/requests/advance-requests-view";
+import { PermissionRequestsView, PermissionRequestDialog, type PermissionRequestRow } from "@/components/requests/permission-requests-view";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 /**
- * الطلبات: work requests ("سهر" or anything else, a record only) filed by a supervisor or HR, and advances («السلف»),
- * which reach pay only once approved. A self-service account sees and files only its own advances here.
+ * الطلبات: work requests ("سهر" or anything else, a record only) filed by a supervisor or HR, advances («السلف»), which reach
+ * pay only once approved, and permissions («الإذن»), decided by the system admin. A self-service account sees and files only
+ * its own advances and permissions here. ?tab= opens a tab (notifications link to it).
  */
-export default async function RequestsPage() {
+export default async function RequestsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const user = await requireAccess("/requests");
   const [t, db] = await Promise.all([getT(), getDb()]);
   const scope = viewerScope(user, db.employees);
@@ -72,9 +78,42 @@ export default async function RequestsPage() {
   const canSubmit = !selfService && hasPermission(user, "requests");
   // an advance: for any worker in scope with "requests"; otherwise only for oneself
   const advanceFor = canSubmit ? choosable : working.filter((e) => e.id === user.employeeId).map(option);
+
+  // permissions: the same audience as the advances. They are the timed permissions the attendance and pay rules read.
+  const ctx = await loadPayContext();
+  const employeeOf = new Map(db.employees.map((e) => [e.id, e]));
+  const permissions: PermissionRequestRow[] = db.leaves
+    .filter((l) => l.type === "permission" && (l.employeeId === user.employeeId || (handlesOthers && inScope(scope, l.employeeId))))
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+    .map((l) => {
+      const e = employeeOf.get(l.employeeId);
+      const schedule = e && scheduleFor(ctx, e);
+      const timed = e && schedule && l.startTime && l.durationMinutes;
+      return {
+        id: l.id,
+        employeeId: l.employeeId,
+        date: l.from,
+        startTime: l.startTime ?? null,
+        durationMinutes: l.durationMinutes ?? null,
+        kind: timed ? permissionKind(at(l.from, l.startTime!, schedule.start), l.durationMinutes!, dayTimes(l.from, schedule, rulesFor(ctx, e)).end) : null,
+        reason: l.reason,
+        status: l.status,
+        decidedBy: l.approvedBy ?? null,
+      };
+    });
+  const dayRules: Record<string, PermissionDayRules> = {};
+  for (const o of advanceFor) {
+    const e = employeeOf.get(o.value)!;
+    const rules = rulesFor(ctx, e);
+    dayRules[e.id] = { schedule: scheduleFor(ctx, e), rules: { thursdayRuleEnabled: rules.thursdayRuleEnabled, thursdayWorkEnd: rules.thursdayWorkEnd } };
+  }
+  const { tab } = await searchParams;
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const advancesView = <AdvanceRequestsView requests={advances} names={names} canDecide={canApprove(user, "deductions")} today={today} />;
+
+  const permissionsView = <PermissionRequestsView requests={permissions} names={names} canDecide={user.role === "admin"} />;
+  const first = selfService ? "advances" : "work";
 
   return (
     <div className="flex flex-col gap-6">
@@ -84,26 +123,29 @@ export default async function RequestsPage() {
         actions={
           <div className="flex flex-wrap gap-2">
             {advanceFor.length > 0 && <AdvanceRequestDialog employees={advanceFor} />}
+            {advanceFor.length > 0 && <PermissionRequestDialog employees={advanceFor} dayRules={dayRules} />}
             {canSubmit && <WorkRequestDialog employees={choosable} />}
           </div>
         }
       />
-      {selfService ? (
-        advancesView
-      ) : (
-        <Tabs defaultValue="work" className="flex flex-col gap-4">
-          <TabsList className="self-start">
-            <TabsTrigger value="work">{t.advanceRequests.tabWork}</TabsTrigger>
-            <TabsTrigger value="advances">
-              {t.advanceRequests.tabAdvances} ({advances.filter((r) => r.status === "pending").length})
-            </TabsTrigger>
-          </TabsList>
+      <Tabs key={tab} defaultValue={tab === "permissions" || tab === "advances" ? tab : first} className="flex flex-col gap-4">
+        <TabsList className="self-start">
+          {!selfService && <TabsTrigger value="work">{t.advanceRequests.tabWork}</TabsTrigger>}
+          <TabsTrigger value="advances">
+            {t.advanceRequests.tabAdvances} ({advances.filter((r) => r.status === "pending").length})
+          </TabsTrigger>
+          <TabsTrigger value="permissions">
+            {t.permissionRequests.tab} ({permissions.filter((r) => r.status === "pending").length})
+          </TabsTrigger>
+        </TabsList>
+        {!selfService && (
           <TabsContent value="work">
             <WorkRequestsView requests={requests} names={names} canDecide={canApprove(user, "requests")} />
           </TabsContent>
-          <TabsContent value="advances">{advancesView}</TabsContent>
-        </Tabs>
-      )}
+        )}
+        <TabsContent value="advances">{advancesView}</TabsContent>
+        <TabsContent value="permissions">{permissionsView}</TabsContent>
+      </Tabs>
     </div>
   );
 }

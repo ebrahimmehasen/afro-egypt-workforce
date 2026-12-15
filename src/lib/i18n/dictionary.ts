@@ -173,6 +173,24 @@ export interface Dictionary {
     deductionReason: string;
     ownDescription: string;
   };
+  permissionRequests: {
+    tab: string;
+    add: string;
+    submit: string;
+    submitted: string;
+    pendingHint: string;
+    waiting: string;
+    time: string;
+    restOfDay: string;
+    pending: string;
+    approved: string;
+    rejected: string;
+    noRecords: string;
+    approvedMessage: string;
+    rejectedMessage: string;
+    errAdminOnly: string;
+    ownPunchReminder: string;
+  };
   notifications: {
     title: string;
     cleanupTitle: string;
@@ -196,6 +214,9 @@ export interface Dictionary {
     caseProofPending: string;
     overtimePending: string;
     changePending: string;
+    permissionPending: string;
+    permissionApproved: string;
+    permissionRejected: string;
     leaveApproved: string;
     leaveRejected: string;
     changeApproved: string;
@@ -1916,6 +1937,7 @@ export interface Dictionary {
     approveWorkRequest: string;
     rejectWorkRequest: string;
     addAdvanceRequest: string;
+    addPermissionRequest: string;
     approveAdvanceRequest: string;
     rejectAdvanceRequest: string;
     addEmployee: string;

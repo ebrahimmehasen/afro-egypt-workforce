@@ -111,7 +111,8 @@ export function LeavesTable({
                 </TableCell>
                 {(canApprove || canDelete) && (
                   <TableCell className="text-end">
-                    {l.status === "pending" ? (canApprove ? (
+                    {/* a permission is decided by the system admin only, the one who can delete */}
+                    {l.status === "pending" ? (canApprove && (l.type !== "permission" || canDelete) ? (
                       <div className="flex justify-end gap-1">
                         <Button size="icon" variant="ghost" className="text-success" disabled={pending} onClick={() => decide(l.id, "approved")}>
                           <Check className="h-4 w-4" />

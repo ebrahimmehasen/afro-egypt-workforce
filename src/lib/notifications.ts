@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { HR_APPROVALS, canApprove, canReviewRequest, hasPermission, reviewsRequests } from "@/lib/permissions";
-import { getT } from "@/lib/i18n";
+import { format, getT } from "@/lib/i18n";
 import { leaveTypeLabel } from "@/lib/i18n/labels";
 import { User } from "@/lib/types";
 import { canSeeMissingPunchReview, loadMissingPunchReview } from "@/lib/missing-punch-review";
@@ -67,12 +67,17 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
   // once: the badge is the number of things actually waiting, not the same day twice under two headings.
   const reviewLists: { employeeId: string; date: string }[][] = [];
 
+  const leaveBody = (l: { type: Parameters<typeof leaveTypeLabel>[0]; from: Date; to: Date; startTime: string | null; durationMinutes: number | null }) =>
+    l.type === "permission" && l.startTime && l.durationMinutes
+      ? `${isoDay(l.from)} — ${format(t.permissionRequests.time, { start: l.startTime, minutes: l.durationMinutes })}`
+      : `${leaveTypeLabel(l.type, t)} — ${isoDay(l.from)} → ${isoDay(l.to)}`;
+
   const deptIds = user.departmentIds ?? [];
   const employeeScope = deptIds.length > 0 ? { employee: { departmentId: { in: deptIds } } } : {};
 
-  // a leave waits on whoever decides it: the admin or HR (with "leaves")
+  // a leave waits on whoever decides it: the admin or HR (with "leaves"); a permission on the admin only
   if (canApprove(user, "leaves")) {
-    const where = { status: "pending" as const, ...employeeScope };
+    const where = { status: "pending" as const, ...employeeScope, ...(user.role === "admin" ? {} : { type: { not: "permission" as const } }) };
     const [count, rows] = await Promise.all([
       prisma.leave.count({ where }),
       prisma.leave.findMany({ where, include: { employee: true }, orderBy: { createdAt: "desc" }, take: MAX_PENDING }),
@@ -81,10 +86,10 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
     for (const l of rows) {
       items.push({
         id: `leave-pending-${l.id}`,
-        title: t.notifications.leavePending,
-        body: `${l.employee.name} — ${leaveTypeLabel(l.type, t)} — ${isoDay(l.from)} → ${isoDay(l.to)}`,
+        title: l.type === "permission" ? t.notifications.permissionPending : t.notifications.leavePending,
+        body: `${l.employee.name} — ${leaveBody(l)}`,
         at: l.createdAt.toISOString(),
-        href: "/leaves",
+        href: l.type === "permission" ? "/requests?tab=permissions" : "/leaves",
         actionable: true,
         tone: "info",
       });
@@ -226,10 +231,13 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
       const approved = l.status === "approved";
       items.push({
         id: `leave-decided-${l.id}-${l.status}`,
-        title: approved ? t.notifications.leaveApproved : t.notifications.leaveRejected,
-        body: `${leaveTypeLabel(l.type, t)} — ${isoDay(l.from)} → ${isoDay(l.to)}`,
+        title:
+          l.type === "permission"
+            ? approved ? t.notifications.permissionApproved : t.notifications.permissionRejected
+            : approved ? t.notifications.leaveApproved : t.notifications.leaveRejected,
+        body: leaveBody(l),
         at: l.updatedAt.toISOString(),
-        href: "/leaves",
+        href: l.type === "permission" ? "/requests?tab=permissions" : "/leaves",
         actionable: false,
         tone: approved ? "success" : "danger",
       });

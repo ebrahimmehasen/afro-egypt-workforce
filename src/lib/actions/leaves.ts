@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { recordChangeAs } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
-import { canApprove, isSelfService } from "@/lib/permissions";
+import { canApprove, hasPermission, isSelfService } from "@/lib/permissions";
 import { canViewEmployee } from "@/lib/scope";
 import { gate } from "@/lib/change-requests";
 import { nextId } from "@/lib/id";
@@ -106,7 +106,7 @@ export async function createLeave(_prev: ActionState, formData: FormData): Promi
   const t = await getT();
   const parsed = leaveSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: t.validation.invalidData };
-  // «الإذن» can no longer be filed (board, 9 Dec). Refused here, before anything else is looked at; old rows are untouched.
+  // «الإذن» is not filed as a leave (board, 9 Dec): it is asked for on «الطلبات», see createPermissionRequest below.
   if (isRetiredLeaveType(parsed.data.type)) return { error: t.validation.leaveTypeRetired, fields: ["type"] };
   // an end before the start covers no day at all: the leave would be "approved" while every day of it stays absent
   // (12 Dec: one was filed 30 Dec → 12 Dec). A permission is one day, its "to" is ignored.
@@ -236,6 +236,50 @@ export async function createLeave(_prev: ActionState, formData: FormData): Promi
   return { success: true, message: submittedMessage };
 }
 
+const permissionSchema = z.object({
+  employeeId: z.string().min(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startTime: leaveSchema.shape.startTime,
+  durationMinutes: leaveSchema.shape.durationMinutes,
+  untilTime: leaveSchema.shape.untilTime,
+  reason: z.string().trim().min(3).max(2000),
+});
+
+/**
+ * «طلب إذن» on «الطلبات»: asked for like an advance — an employee for himself, an account holding "requests" for a worker it
+ * can see — and decided by the system admin only (decideLeave). It is kept as a timed permission, so once approved the
+ * attendance and pay rules for permissions apply to it; until then it changes nothing.
+ */
+export async function createPermissionRequest(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const t = await getT();
+  const user = await getSession();
+  if (!user) return { error: t.validation.notAllowed };
+  const parsed = permissionSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: t.validation.invalidData, fields: parsed.error.issues.map((i) => String(i.path[0])) };
+  const { employeeId, date, startTime, reason } = parsed.data;
+
+  const own = user.employeeId === employeeId;
+  if (!own && (isSelfService(user) || !hasPermission(user, "requests"))) return { error: t.validation.notAllowed };
+  if (!own && !(await canViewEmployee(user, employeeId))) return { error: t.validation.notAllowed };
+  const employee = await prisma.employee.findFirst({ where: { id: employeeId, deletedAt: null } });
+  if (!employee || employee.status === "terminated") return { error: t.validation.employeeNotFound };
+
+  const resolved = resolveDuration(t, startTime, parsed.data.durationMinutes, parsed.data.untilTime);
+  if ("error" in resolved) return resolved;
+  const durationMinutes = resolved.minutes;
+  const error = await timedPermissionError(t, { employeeId, date, startTime, durationMinutes }, ["pending", "approved"]);
+  if (error) return { error };
+
+  await recordChangeAs(
+    user.name,
+    { module: t.nav.requests, action: t.auditActions.addPermissionRequest, newValue: `${employee.name} — ${date} ${startTime} — ${durationMinutes}`, reason },
+    (tx) => tx.leave.create({ data: { id: nextId("LV"), employeeId, type: "permission", from: dayDate(date), to: dayDate(date), reason, startTime, durationMinutes, status: "pending" } }),
+  );
+  revalidatePath("/requests");
+  revalidatePath("/leaves");
+  return { success: true, message: t.permissionRequests.submitted };
+}
+
 type LeaveDecisionPayload = { id: string; decision: "approved" | "rejected" };
 
 export async function decideLeave(id: string, decision: "approved" | "rejected"): Promise<ActionState> {
@@ -247,6 +291,11 @@ export async function decideLeave(id: string, decision: "approved" | "rejected")
   // see. Anyone else, a department supervisor included, can file and follow it but not decide it.
   if (!actor || !canApprove(actor, "leaves") || !(await canViewEmployee(actor, leave.employeeId))) {
     return { error: t.validation.notAllowed };
+  }
+  // a permission goes up to the system admin: HR sees it but doesn't decide it, and it is decided once
+  if (leave.type === "permission") {
+    if (actor.role !== "admin") return { error: t.permissionRequests.errAdminOnly };
+    if (leave.status !== "pending") return { error: t.advanceRequests.errNotPending };
   }
 
   return gate(
@@ -306,6 +355,7 @@ export async function applyDecideLeave(payload: LeaveDecisionPayload, actorName:
   });
 
   revalidatePath("/leaves");
+  revalidatePath("/requests");
   revalidatePath("/attendance");
   revalidatePath("/dashboard");
   revalidatePath("/audit-log");
@@ -347,6 +397,7 @@ export async function deleteLeave(id: string): Promise<ActionState> {
   }
 
   revalidatePath("/leaves");
+  revalidatePath("/requests");
   revalidatePath("/attendance");
   revalidatePath("/dashboard");
   revalidatePath("/audit-log");
@@ -436,6 +487,7 @@ export async function applyClassifyExit(input: ClassifyExitInput, actorName: str
   // the same follow-up as approving a leave: that day is worked out again, and the system rows are posted
   await recalculateRange(employeeId, date, date);
   revalidatePath("/leaves");
+  revalidatePath("/requests");
   revalidatePath("/attendance");
   revalidatePath("/dashboard");
   revalidatePath("/audit-log");

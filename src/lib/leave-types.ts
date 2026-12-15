@@ -1,8 +1,8 @@
 import type { LeaveType } from "@/lib/types";
 
 /**
- * «الإذن» (permission) is no longer a type anyone can file (board, 9 Dec): the leave form, the assistant and the server all
- * refuse it for a NEW request. Nothing is removed from the system: the enum value stays, the rows already saved keep it,
+ * «الإذن» (permission) is no longer filed as a leave (board, 9 Dec): the leave form, the assistant and createLeave all refuse
+ * it. Since 15 Dec it is asked for on «الطلبات» instead and decided by the system admin (createPermissionRequest). Nothing is removed from the system: the enum value stays, the rows already saved keep it,
  * still render, and still count exactly as before. (A mid-day exit classified on the attendance page still records its
  * approved timed permission — a separate door, see actions/leaves.ts classifyExit.)
  */
