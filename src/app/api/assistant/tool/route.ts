@@ -104,7 +104,7 @@ async function readExtras(): Promise<AdminExtras> {
 async function readModules(): Promise<ModulesData> {
   const [openings, applications, settings, fields, levels, changes, scale, reviews, templates, generated, smsTemplates, smsMessages, caseProofs, payTypes, schedules, absence, absenceDeds, users] = await Promise.all([
     prisma.jobOpening.findMany({ orderBy: { sortOrder: "asc" } }),
-    prisma.jobApplication.findMany({ orderBy: { createdAt: "desc" }, take: 300, include: { _count: { select: { documents: true } } } }),
+    prisma.jobApplication.findMany({ orderBy: { createdAt: "desc" }, take: 300, include: { documents: { select: { id: true, fileName: true, fieldKey: true }, orderBy: { createdAt: "asc" } } } }),
     prisma.recruitmentSettings.findFirst(),
     prisma.formField.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.jobLevel.findMany({ where: { deletedAt: null }, orderBy: { sortOrder: "asc" } }),
@@ -132,7 +132,7 @@ async function readModules(): Promise<ModulesData> {
   };
   return {
     openings: openings.map((o) => ({ id: o.id, title: o.title, open: o.open, description: o.description, salaryMin: o.salaryMin, salaryMax: o.salaryMax, showSalary: o.showSalary, cvRequired: o.cvRequired })),
-    applications: applications.map((x) => ({ id: x.id, jobOpeningId: x.jobOpeningId, otherJobTitle: x.otherJobTitle, fullName: x.fullName, phone: x.phone, email: x.email, nationalId: x.nationalId, city: x.city, education: x.education, experience: x.experience, expectedSalary: x.expectedSalary, status: x.status, note: x.note, fileCount: x._count.documents, createdAt: x.createdAt.toISOString() })),
+    applications: applications.map((x) => ({ id: x.id, jobOpeningId: x.jobOpeningId, otherJobTitle: x.otherJobTitle, fullName: x.fullName, phone: x.phone, email: x.email, nationalId: x.nationalId, city: x.city, education: x.education, experience: x.experience, expectedSalary: x.expectedSalary, status: x.status, note: x.note, files: x.documents.map((d) => ({ id: d.id, name: d.fileName, field: d.fieldKey })), createdAt: x.createdAt.toISOString() })),
     allowOtherJob: settings?.allowOtherJob ?? false,
     cvAiSummary: settings?.cvAiSummary ?? false,
     formFields: fields.map((f) => ({ key: f.key, labelAr: f.labelAr, labelEn: f.labelEn, type: f.type, required: f.required, visible: f.visible, builtin: f.builtin })),

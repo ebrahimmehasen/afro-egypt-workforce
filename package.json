@@ -23,6 +23,7 @@
   "dependencies": {
     "@expo-google-fonts/cairo": "^0.4.2",
     "@hookform/resolvers": "^5.9.1",
+    "@hyzyla/pdfium": "^3.0.1",
     "@prisma/client": "^6.19.3",
     "@radix-ui/react-alert-dialog": "^1.1.23",
     "@radix-ui/react-avatar": "^1.2.6",
