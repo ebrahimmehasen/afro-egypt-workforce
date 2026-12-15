@@ -108,6 +108,9 @@ export async function createLeave(_prev: ActionState, formData: FormData): Promi
   if (!parsed.success) return { error: t.validation.invalidData };
   // «الإذن» can no longer be filed (board, 9 Dec). Refused here, before anything else is looked at; old rows are untouched.
   if (isRetiredLeaveType(parsed.data.type)) return { error: t.validation.leaveTypeRetired, fields: ["type"] };
+  // an end before the start covers no day at all: the leave would be "approved" while every day of it stays absent
+  // (12 Dec: one was filed 30 Dec → 12 Dec). A permission is one day, its "to" is ignored.
+  if (parsed.data.type !== "permission" && parsed.data.to < parsed.data.from) return { error: t.validation.leaveRangeReversed, fields: ["to"] };
 
   // A self-service account may only file for itself; anyone else only within
   // the employees they can see. (Server actions are callable directly, so the

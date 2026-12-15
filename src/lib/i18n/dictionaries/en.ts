@@ -1542,6 +1542,7 @@ export const en: Dictionary = {
   validation: {
     invalidData: "Invalid data",
     leaveTypeRetired: "The «permission» type has been removed and can no longer be filed — pick another leave type. Existing permissions are kept as they are.",
+    leaveRangeReversed: "The «to» date is before the «from» date — put the first day in «from» and the last day in «to».",
     saveFailed: "Could not save right now — please try again in a moment",
     invalidFields: "Invalid data — please check: {fields}",
     sessionExpired: "Your session has expired — sign in again and retry",

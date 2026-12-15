@@ -1520,6 +1520,7 @@ export interface Dictionary {
   validation: {
     invalidData: string;
     leaveTypeRetired: string;
+    leaveRangeReversed: string;
     saveFailed: string;
     invalidFields: string;
     sessionExpired: string;
