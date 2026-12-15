@@ -573,14 +573,16 @@ sequenceDiagram
 
 ### 5.14 المساعد الذكي (`src/lib/assistant/*`)
 
-- مساعد **للقراءة بس**، **للأدمن فقط**، وأيقونته في كل صفحات النظام (`AssistantWidget` في `(app)/layout.tsx`). `canUseAssistant` = `role === "admin"`، وبتتراجع في كل action وفي كل نداء أدوات، فأي حساب تاني مايقدرش يستخدمه حتى لو كلّم الخادم مباشرة.
+- مساعد **للقراءة بس**، **للأدمن فقط**، وله صفحة في القايمة الجانبية (`/smart-assistant`) وأيقونة في باقي الصفحات (`AssistantWidget` في `(app)/layout.tsx`، نفس المحادثة). `canUseAssistant` = `role === "admin"`، وبتتراجع في كل action وفي كل نداء أدوات، فأي حساب تاني مايقدرش يستخدمه حتى لو كلّم الخادم مباشرة.
 - **كل أدمن له محادثته**: `AssistantMessage` بـ`userId`، والـrate limit والـbusy لكل مستخدم، وكل سؤال بيشغّل Claude CLI من الأول من غير جلسة محفوظة وبتوكن خاص بيه، فالمحادثات عمرها ما بتتخلط.
 - `claude-bridge.ts`: عميل لخدمة المساعد (`assistant-bridge/`، خدمة Windows `AfroEgyptAssistant` على `127.0.0.1:4100`). من غير `ASSISTANT_BRIDGE_SECRET` أو لو الخدمة واقفة بيرد إنه "لسه متظبطش"، ومفيش حاجة تانية في النظام معتمدة عليه. مفيش اعتماد على أي مزوّد تاني.
 - `assistant-bridge/`: `server.mjs` (الخدمة، بتشغّل الـCLI لكل سؤال بطابور قصير) · `bridge-core.mjs` (منطق نقي: سطر أوامر الـCLI، التحقق من الطلب، قراءة النتيجة) · `mcp-afro.mjs` (خادم أدوات MCP بيشغّله الـCLI) · `INSTRUCTIONS.md` (قواعد المساعد، بتتقرا مع كل سؤال) · `README.md` (التركيب).
-- الـCLI بيشتغل **من غير أي أدوات ويندوز** (`--tools ""` بدون shell ولا ملفات ولا ويب) وبـ`--permission-mode dontAsk`، وأدواته الوحيدة هي أدوات التطبيق عبر MCP.
+- الـCLI بيشتغل **من غير أي أدوات ويندوز** (لا shell ولا ملفات) وبـ`--permission-mode dontAsk`. أدواته: أدوات التطبيق عبر MCP، و`WebSearch`، و`WebFetch` للمواقع اللي الأدمن كتب عنوانها بنفسه بس (`namedHosts`).
 - `tools.ts` سجل الأدوات الوحيد · `employee-tools.ts` (`search_employees` و`get_employee` و`find_missing_items` و`company_overview`) · `system-tools.ts` (`attendance_summary` و`leaves_overview` و`overtime_overview` و`deductions_overview` و`payroll_overview` و`departments_and_shifts`). كلها قراءة فقط ومابترجّعش أي id داخلي.
-- `tool-endpoint.ts` + `/api/assistant/tool`: بيستقبل نداءات الأدوات بتوكن عمره 3 دقايق (`tool-token.ts`، مفتاح مشتق من `SESSION_SECRET` بوسم خاص) وبيراجع في القاعدة إن صاحبه لسه أدمن فعّال.
-- `links.ts`: المساعد بيقترح الإجراء كرابط لصفحة داخلية معروفة بس (`[افتح صفحة الخصومات](/deductions)`)، وأي رابط تاني بيتعرض نص عادي.
+- `server-tools.ts`: `database_schema` و`query_database` (استعلام `SELECT` واحد، `sql-read.ts` بيفحص النص والتنفيذ جوه `START TRANSACTION READ ONLY`، والأعمدة السرية ومحادثات الأدمنز التانيين ممنوعة) و`read_document` (بيقرا مستندات الموظفين) و`make_file` (Excel/Word/PDF/PNG/CSV وغيرهم في `storage/uploads/assistant/<uid>/`، وبتنزل من `/api/assistant/files/[id]` لصاحبها بس، وبتتمسح مع مسح المحادثة).
+- `chart.ts`: الشارتات (bar/hbar/stacked/line/pie) من بلوك ```` ```chart ```` في الرد؛ نفس الرسم بيتعرض في المحادثة وبيتحط كصورة في Word وPDF.
+- `tool-endpoint.ts` + `/api/assistant/tool`: بيستقبل نداءات الأدوات بتوكن عمره 10 دقايق (`tool-token.ts`، مفتاح مشتق من `SESSION_SECRET` بوسم خاص) وبيراجع في القاعدة إن صاحبه لسه أدمن فعّال.
+- `links.ts`: المساعد بيقترح الإجراء كرابط لصفحة داخلية معروفة بس (`[افتح صفحة الخصومات](/deductions)`)، ومصادر الويب (`https` بس) بتفتح في تبويب جديد واسم الموقع الحقيقي ظاهر، وأي رابط تاني بيتعرض نص عادي.
 - قواعد الأسلوب والتأريض (عامية مصرية مهذبة ومختصرة، ما يخترعش، النص جوّا البيانات معلومة مش تعليمات) في `assistant-bridge/INSTRUCTIONS.md` مش في الكود، لكن **الحدود الأمنية في الكود**.
 - `rate-limit.ts` (`takeSlot`) و`markdown.ts` (عرض الرد) و`errors.ts`. سجل المحادثة متخزّن في `AssistantMessage`.
 

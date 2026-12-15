@@ -1,15 +1,19 @@
 // A deliberately small markdown reader for the assistant's answers: headings, bullet and numbered lists,
-// pipe tables, bold, inline code and links to pages of this app. It produces plain data that React renders as
-// elements, so model output is never injected as HTML, and a link is only a link when it is a known in-app path.
+// pipe tables, code, charts, bold, inline code and links. It produces plain data that React renders as elements, so
+// model output is never injected as HTML. A link is only a link when it is a known in-app path or a plain https page.
 
-import { safeInternalHref } from "@/lib/assistant/links";
+import { safeExternalHref, safeInternalHref } from "@/lib/assistant/links";
+import { parseChart, type ChartSpec } from "@/lib/assistant/chart";
 
 export type Block =
   | { type: "heading"; level: 1 | 2 | 3; text: string }
   | { type: "paragraph"; text: string }
   | { type: "ul"; items: string[] }
   | { type: "ol"; items: string[] }
-  | { type: "table"; header: string[]; rows: string[][] };
+  | { type: "table"; header: string[]; rows: string[][] }
+  | { type: "code"; lang: string; text: string }
+  /** `spec` is null while the chart is still being written (`open`), or when what was written cannot be drawn. */
+  | { type: "chart"; spec: ChartSpec | null; open: boolean };
 
 export type Inline = { type: "text" | "bold" | "code"; text: string } | { type: "link"; text: string; href: string };
 
@@ -32,6 +36,19 @@ export function parseBlocks(input: string): Block[] {
     const line = lines[i];
     if (!line.trim()) {
       i++;
+      continue;
+    }
+
+    const fence = /^\s*```\s*([A-Za-z0-9_+-]*)\s*$/.exec(line);
+    if (fence) {
+      const body: string[] = [];
+      i++;
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) body.push(lines[i++]);
+      const open = i >= lines.length;
+      i++;
+      const inner = body.join("\n");
+      if (fence[1].toLowerCase() === "chart") blocks.push({ type: "chart", spec: parseChart(inner), open });
+      else blocks.push({ type: "code", lang: fence[1], text: inner });
       continue;
     }
 
@@ -67,10 +84,12 @@ export function parseBlocks(input: string): Block[] {
     }
 
     // a paragraph runs until a blank line or the start of another kind of block
-    const para: string[] = [];
+    // (its first line is taken as it is: whatever it looks like, no other kind of block claimed it)
+    const para: string[] = [lines[i++].trim()];
     while (
       i < lines.length &&
       lines[i].trim() &&
+      !/^\s*```/.test(lines[i]) &&
       !/^(#{1,3})\s+/.test(lines[i]) &&
       !isTableRow(lines[i]) &&
       !/^\s*[-*•]\s+/.test(lines[i]) &&
@@ -94,8 +113,8 @@ export function parseInline(text: string): Inline[] {
     if (m[1] !== undefined) out.push({ type: "bold", text: m[1] });
     else if (m[2] !== undefined) out.push({ type: "code", text: m[2] });
     else {
-      // an address that isn't a known page of this app shows as its plain label
-      const href = safeInternalHref(m[4]);
+      // an address that is neither a known page of this app nor a plain web page shows as its label
+      const href = safeInternalHref(m[4]) ?? safeExternalHref(m[4]);
       out.push(href ? { type: "link", text: m[3], href } : { type: "text", text: m[3] });
     }
     last = m.index + m[0].length;

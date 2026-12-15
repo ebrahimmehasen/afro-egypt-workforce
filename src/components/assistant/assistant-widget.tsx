@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Loader2, Paperclip, Send, Sparkles, Square, Trash2, X } from "lucide-react";
 import { ATTACHMENT_ACCEPT, ATTACHMENT_LIMITS } from "@/lib/assistant/attachment-limits";
 import { clearAssistantHistory, loadAssistantHistory } from "@/lib/actions/assistant";
@@ -22,6 +23,8 @@ import {
  */
 export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {}) {
   const t = useT();
+  // the assistant's own page already is the conversation: no second, floating one on top of it
+  const hidden = usePathname() === "/smart-assistant" && !embedded;
   const [open, setOpen] = useState(embedded);
   const [loaded, setLoaded] = useState(false);
   const [messages, setMessages] = useState<AssistantMessageDTO[]>([]);
@@ -30,7 +33,7 @@ export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {
   // an explicit flag, not useTransition: an async transition's pending state can end before the request does
   const [pending, setPending] = useState(false);
   // the answer being written right now; `lookingUp` is true while the assistant fetches data instead of writing
-  const [live, setLive] = useState<{ text: string; lookingUp: boolean } | null>(null);
+  const [live, setLive] = useState<{ text: string; lookingUp: boolean; tool?: string } | null>(null);
   // attached files stay attached until removed, so follow-up questions are still about them (nothing is stored)
   const [files, setFiles] = useState<File[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -116,7 +119,7 @@ export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {
       await readEventStream(res.body, (ev) => {
         if (ev.type === "delta") setLive((l) => ({ text: (l?.text ?? "") + ev.text, lookingUp: false }));
         // whatever was written before a lookup was only the assistant thinking aloud
-        else if (ev.type === "tool") setLive({ text: "", lookingUp: true });
+        else if (ev.type === "tool") setLive({ text: "", lookingUp: true, tool: ev.name });
         else if (ev.type === "saved") {
           settled = true;
           setMessages((m) => [...m.filter((x) => x.id !== temp.id), ...ev.messages]);
@@ -150,13 +153,24 @@ export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {
       .finally(() => setPending(false));
   }
 
+  const doing = !live?.lookingUp
+    ? t.assistant.thinking
+    : live.tool === "WebSearch" || live.tool === "WebFetch"
+      ? t.assistant.searchingWeb
+      : live.tool === "make_file"
+        ? t.assistant.makingFile
+        : live.tool === "read_document"
+          ? t.assistant.readingDocument
+          : t.assistant.lookingUp;
+
+  if (hidden) return null;
   return (
-    <div className={embedded ? "mx-auto flex w-full max-w-3xl flex-col" : "fixed bottom-6 end-6 z-40 flex flex-col items-end gap-3"}>
+    <div className={embedded ? "mx-auto flex w-full max-w-4xl flex-col" : "fixed bottom-6 end-6 z-40 flex flex-col items-end gap-3"}>
       {open && (
         <div
           role="dialog"
           aria-label={t.assistant.title}
-          className={embedded ? "flex h-[calc(100dvh-9rem)] w-full flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-elevated" : "flex h-[min(34rem,calc(100dvh-9rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-elevated"}
+          className={embedded ? "flex h-[calc(100dvh-9rem)] w-full flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-elevated" : "flex h-[min(40rem,calc(100dvh-9rem))] w-[min(30rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-elevated"}
         >
           <div className="flex items-center justify-between gap-2 border-b border-border bg-primary px-4 py-3 text-primary-foreground">
             <div className="flex min-w-0 items-center gap-2">
@@ -193,6 +207,7 @@ export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {
           </div>
 
           <div ref={listRef} className="flex flex-1 flex-col gap-3 overflow-y-auto p-3">
+            {!loaded && messages.length === 0 && <Loader2 className="m-auto h-5 w-5 animate-spin text-muted-foreground" />}
             {loaded && messages.length === 0 && !pending && (
               <div className="flex flex-col gap-3 py-2">
                 <p className="text-center text-sm text-muted-foreground">{t.assistant.empty}</p>
@@ -217,7 +232,7 @@ export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {
                   {m.content}
                 </div>
               ) : (
-                <div key={m.id} data-msg-id={m.id} dir="auto" className="max-w-[92%] self-start rounded-2xl rounded-es-sm bg-muted px-3 py-2">
+                <div key={m.id} data-msg-id={m.id} dir="auto" className="w-fit min-w-0 max-w-[92%] self-start rounded-2xl rounded-es-sm bg-muted px-3 py-2">
                   <AssistantMessage text={m.content} />
                   {!m.id.startsWith("pending-") && <ExportButtons messageId={m.id} />}
                 </div>
@@ -233,7 +248,7 @@ export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {
               pending && (
                 <div className="flex items-center gap-2 self-start rounded-2xl rounded-es-sm bg-muted px-3 py-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  {live?.lookingUp ? t.assistant.lookingUp : t.assistant.thinking}
+                  {doing}
                 </div>
               )
             )}
@@ -271,7 +286,7 @@ export function AssistantWidget({ embedded = false }: { embedded?: boolean } = {
               </Button>
               <textarea
                 ref={inputRef}
-                dir="auto"
+                dir={input ? "auto" : undefined}
                 rows={1}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}

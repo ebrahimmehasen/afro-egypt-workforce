@@ -1,7 +1,10 @@
 import { Fragment } from "react";
 import Link from "next/link";
+import { AnswerChart } from "@/components/assistant/answer-chart";
+import { AnswerCode } from "@/components/assistant/answer-code";
 import { isDownloadHref } from "@/lib/assistant/links";
 import { parseBlocks, parseInline } from "@/lib/assistant/markdown";
+import { useT } from "@/components/providers/locale-provider";
 
 function Inline({ text }: { text: string }) {
   return (
@@ -20,6 +23,12 @@ function Inline({ text }: { text: string }) {
             className="my-1 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground no-underline shadow-sm transition-opacity hover:opacity-90"
           >
             {part.text}
+          </a>
+        ) : part.type === "link" && part.href.startsWith("https://") ? (
+          // a web source: the site's real name is always shown, so a label can't pass it off as something else
+          <a key={i} href={part.href} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">
+            {part.text}
+            <span dir="ltr" className="ms-1 text-[0.8em] font-normal text-muted-foreground no-underline">({new URL(part.href).hostname.replace(/^www\./, "")})</span>
           </a>
         ) : part.type === "link" ? (
           <Link
@@ -47,6 +56,7 @@ function Inline({ text }: { text: string }) {
 
 /** An assistant answer as real elements — the model's text is never inserted as HTML. */
 export function AssistantMessage({ text }: { text: string }) {
+  const t = useT();
   const blocks = parseBlocks(text);
   return (
     <div className="flex flex-col gap-2 text-sm leading-relaxed">
@@ -83,6 +93,15 @@ export function AssistantMessage({ text }: { text: string }) {
                   </li>
                 ))}
               </ol>
+            );
+          case "code":
+            return <AnswerCode key={i} text={b.text} />;
+          case "chart":
+            if (b.spec) return <AnswerChart key={i} spec={b.spec} />;
+            return (
+              <p key={i} className="text-xs text-muted-foreground">
+                {b.open ? t.assistant.drawingChart : t.assistant.chartFailed}
+              </p>
             );
           case "table":
             return (

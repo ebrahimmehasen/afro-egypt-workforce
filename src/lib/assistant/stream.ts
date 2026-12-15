@@ -4,7 +4,9 @@ import type { AssistantMessageDTO } from "@/lib/assistant/dto";
 /** What the browser hears while an answer is written, one JSON object per line. */
 export type BrowserEvent =
   | { type: "delta"; text: string }
-  | { type: "tool" }
+  | { type: "tool"; name?: string }
+  /** Nothing happened; keeps a long silence (a slow lookup) from being cut off on the way to the browser. */
+  | { type: "ping" }
   | { type: "saved"; messages: AssistantMessageDTO[] }
   | { type: "error"; message: string };
 
@@ -39,6 +41,7 @@ export function createAnswerStream(deps: AnswerStreamDeps): ReadableStream<Uint8
           closed = true;
         }
       };
+      const beat = setInterval(() => send({ type: "ping" }), 20_000);
       try {
         let done: Extract<BridgeEvent, { type: "done" }> | null = null;
         for await (const ev of deps.events(abort.signal)) {
@@ -50,6 +53,7 @@ export function createAnswerStream(deps: AnswerStreamDeps): ReadableStream<Uint8
       } catch (e) {
         if (!closed) send({ type: "error", message: deps.describeError(e) });
       } finally {
+        clearInterval(beat);
         deps.finish();
         if (!closed) {
           closed = true;

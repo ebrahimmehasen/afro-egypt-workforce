@@ -1,4 +1,5 @@
 import zlib from "node:zlib";
+import { xlsxText } from "@/lib/assistant/xlsx-text";
 import { ATTACHMENT_LIMITS } from "@/lib/assistant/attachment-limits";
 
 // Server-only. Turns an uploaded file into what the assistant service accepts. The kind is decided by the file's own
@@ -17,7 +18,7 @@ const startsWith = (b: Buffer, bytes: number[], at = 0) => bytes.every((v, i) =>
 export const cleanName = (name: string) => name.replace(/[\u0000-\u001f\u007f\[\]]+/g, " ").trim().slice(0, 100) || "file";
 
 /** One entry of a .zip (a .docx is one), or null. Sizes are capped so a crafted file cannot blow up in memory. */
-function zipEntry(zip: Buffer, wanted: string): Buffer | null {
+export function zipEntry(zip: Buffer, wanted: string): Buffer | null {
   let end = -1;
   for (let i = zip.length - 22; i >= Math.max(0, zip.length - 22 - 65_535); i--) {
     if (zip.readUInt32LE(i) === 0x06054b50) {
@@ -75,6 +76,16 @@ export function docxText(file: Buffer): string | null {
     .trim();
 }
 
+/** A plain text file's words, or null when the bytes are not text (only UTF-8, or the Arabic Windows code page). */
+function plainText(name: string, file: Buffer): string | null {
+  if (!/\.(csv|txt)$/i.test(name) || file.includes(0)) return null;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(file).trim() || null;
+  } catch {
+    return new TextDecoder("windows-1256").decode(file).trim() || null;
+  }
+}
+
 export function readAttachment(name: string, file: Buffer): Attachment | null {
   const clean = cleanName(name);
   const data = () => file.toString("base64");
@@ -82,9 +93,8 @@ export function readAttachment(name: string, file: Buffer): Attachment | null {
   if (startsWith(file, [0x89, 0x50, 0x4e, 0x47])) return { name: clean, kind: "image", mediaType: "image/png", data: data() };
   if (startsWith(file, [0x52, 0x49, 0x46, 0x46]) && startsWith(file, [0x57, 0x45, 0x42, 0x50], 8)) return { name: clean, kind: "image", mediaType: "image/webp", data: data() };
   if (startsWith(file, [0x25, 0x50, 0x44, 0x46])) return { name: clean, kind: "pdf", mediaType: "application/pdf", data: data() };
-  if (startsWith(file, [0x50, 0x4b, 0x03, 0x04])) {
-    const text = docxText(file);
-    if (!text) return null;
+  const text = startsWith(file, [0x50, 0x4b, 0x03, 0x04]) ? docxText(file) || xlsxText((entry) => zipEntry(file, entry)) : plainText(name, file);
+  if (text) {
     const cut = text.length > ATTACHMENT_LIMITS.textChars;
     return { name: clean, kind: "text", text: cut ? `${text.slice(0, ATTACHMENT_LIMITS.textChars)}\n[the rest of the file was cut]` : text };
   }

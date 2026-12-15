@@ -17,7 +17,7 @@ const nextConfig = {
   // point like instrumentation.ts ("Module not found: Can't resolve 'net'").
   serverExternalPackages: ["node-zklib", "pdfkit"],
   // the answer-export route reads the Cairo font files at run time; tracing does not see a path built with process.cwd()
-  outputFileTracingIncludes: { "/api/assistant/export": ["./assets/fonts/**"] },
+  outputFileTracingIncludes: { "/api/assistant/export": ["./assets/fonts/**"], "/api/assistant/tool": ["./assets/fonts/**"] },
 };
 
 export default nextConfig;

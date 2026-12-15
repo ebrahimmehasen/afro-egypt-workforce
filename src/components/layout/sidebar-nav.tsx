@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, Users, Building2, Clock, Fingerprint, CalendarDays,
   TimerReset, MinusCircle, Wallet, FileBarChart, TrendingUp, History, Settings, ShieldCheck,
-  KeyRound, ClipboardCheck, ClipboardList, ScanFace, Camera, Plane, Award, Bell,
+  KeyRound, ClipboardCheck, ClipboardList, ScanFace, Camera, Plane, Award, Bell, Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { NAV_ITEMS, navLabel } from "@/lib/i18n/labels";
@@ -20,7 +20,7 @@ const ICONS: Record<string, LucideIcon> = {
   KeyRound, ClipboardCheck, ClipboardList, ScanFace, Camera, Plane, Award,
 };
 
-export function SidebarNav({ allowedPaths }: { allowedPaths: string[] }) {
+export function SidebarNav({ allowedPaths, assistant = false }: { allowedPaths: string[]; assistant?: boolean }) {
   const pathname = usePathname();
   const t = useT();
   const items = NAV_ITEMS.filter((item) => allowedPaths.includes(item.href));
@@ -51,6 +51,21 @@ export function SidebarNav({ allowedPaths }: { allowedPaths: string[] }) {
     </Link>
   );
 
+  const assistantActive = pathname === "/smart-assistant";
+  const assistantLink = assistant && (
+    <Link
+      key="/smart-assistant"
+      href="/smart-assistant"
+      className={cn(
+        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+        assistantActive ? "bg-primary/10 text-primary" : "text-ink-600 hover:bg-muted hover:text-foreground",
+      )}
+    >
+      <Sparkles className={cn("h-[18px] w-[18px] shrink-0", assistantActive && "text-primary")} />
+      <span>{t.assistant.title}</span>
+    </Link>
+  );
+
   return (
     <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-2">
       {items.map((item) => {
@@ -71,7 +86,7 @@ export function SidebarNav({ allowedPaths }: { allowedPaths: string[] }) {
             <span>{navLabel(item.key, t)}</span>
           </Link>
         );
-        return item.href === "/dashboard" ? [link, notificationsLink] : link;
+        return item.href === "/dashboard" ? [link, notificationsLink, assistantLink] : link;
       })}
       {!items.some((item) => item.href === "/dashboard") && notificationsLink}
     </nav>

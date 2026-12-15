@@ -256,11 +256,11 @@ describe.skipIf(!hasDb)("the bell (notifications.ts)", () => {
     const item = feed.items.find((n) => n.id === `absence-check-${empA}-${BELL_DAY}`);
     expect(item).toBeTruthy();
     expect(item?.href).toBe(`/attendance?date=${BELL_DAY}`);
-    expect(item?.secondaryHref).toBe(`/employees/${empA}`);
+    expect(item?.secondaryHref).toBe("/employees/ZZ-ABS-A");
     expect(item?.actionable).toBe(true);
   });
 
-  it("caps the listed items at PER_KIND (5) even though pendingCount reflects every one", async () => {
+  it("lists every waiting day, so each one the badge counts can be opened", async () => {
     const extra: string[] = [];
     for (let i = 0; i < 6; i++) {
       const e = await prisma.employee.create({
@@ -271,8 +271,7 @@ describe.skipIf(!hasDb)("the bell (notifications.ts)", () => {
     }
     const feed = await getNotifications(hrWith());
     const items = feed.items.filter((n) => n.id.startsWith("absence-check-"));
-    expect(items).toHaveLength(5);
-    expect(feed.pendingCount).toBeGreaterThanOrEqual(6);
+    expect(extra.every((id) => items.some((n) => n.id === `absence-check-${id}-${BELL_DAY}`))).toBe(true);
     await prisma.dailyAttendance.deleteMany({ where: { employeeId: { in: extra } } });
     await prisma.employee.deleteMany({ where: { id: { in: extra } } });
   });

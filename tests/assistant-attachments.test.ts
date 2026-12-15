@@ -82,12 +82,12 @@ describe("the service with attachments", () => {
     expect(content.at(-1).text).toBe("حلل");
   });
 
-  it("asks the CLI to read a message from stdin only when there are files, still with no built-in tools", () => {
+  it("asks the CLI to read a message from stdin only when there are files, with nothing but web search built in", () => {
     const args = buildCliArgs({ systemPrompt: "s", mcpConfigPath: "m", model: "sonnet", budgetUsd: "1" });
     const withFiles = buildCliArgs({ systemPrompt: "s", mcpConfigPath: "m", model: "sonnet", budgetUsd: "1", streamInput: true });
     expect(args).not.toContain("--input-format");
     expect(withFiles).toContain("--input-format");
-    expect(withFiles[withFiles.indexOf("--tools") + 1]).toBe("");
+    expect(withFiles[withFiles.indexOf("--tools") + 1]).toBe("WebSearch");
   });
 });
 

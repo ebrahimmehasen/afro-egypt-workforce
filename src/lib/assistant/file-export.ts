@@ -3,7 +3,9 @@ import path from "node:path";
 import * as XLSX from "xlsx";
 import PDFDocument from "pdfkit";
 import bidiFactory from "bidi-js";
-import { AlignmentType, Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType, HeadingLevel } from "docx";
+import { AlignmentType, Document, ImageRun, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType, HeadingLevel } from "docx";
+import sharp from "sharp";
+import { chartSvg, chartTable, type ChartSpec } from "@/lib/assistant/chart";
 import { parseBlocks, parseInline, type Block } from "@/lib/assistant/markdown";
 
 // Turns one assistant answer (the markdown the chat shows) into a real Word, PDF or Excel file. Nothing is
@@ -40,6 +42,9 @@ export interface PlainBlock {
   items?: string[];
   header?: string[];
   rows?: string[][];
+  chart?: ChartSpec;
+  /** The chart drawn as a picture, for Word and PDF (see withChartPictures). */
+  picture?: { png: Buffer; width: number; height: number };
 }
 
 /** A list marker is not part of a name or a figure: «• أحمد علي» and «أحمد•علي» are both «أحمد علي» in a table cell. */
@@ -58,15 +63,64 @@ export function plainBlocks(markdown: string): PlainBlock[] {
       case "paragraph": return { type: "paragraph", text: plain(b.text) };
       case "ul":
       case "ol": return { type: b.type, items: b.items.map(plain) };
+      case "code": return { type: "code", text: b.text };
+      // half a chart (or one that cannot be drawn) has nothing to show in a file
+      case "chart": return b.spec ? { type: "chart", chart: b.spec } : { type: "paragraph", text: "" };
       case "table": return { type: "table", header: b.header.map((c) => cellText(plain(c))), rows: b.rows.map((r) => r.map((c) => cellText(plain(c)))) };
     }
   });
+}
+
+/** Draws every chart once, so the Word and PDF builders only have to place a picture. */
+export async function withChartPictures(blocks: PlainBlock[]): Promise<PlainBlock[]> {
+  return Promise.all(
+    blocks.map(async (b) => {
+      if (b.type !== "chart" || !b.chart) return b;
+      const { data, info } = await sharp(Buffer.from(chartSvg(b.chart)), { density: 144 }).png().toBuffer({ resolveWithObject: true });
+      return { ...b, picture: { png: data, width: info.width, height: info.height } };
+    }),
+  );
 }
 
 /** `assistant-answer-2026-12-10.docx` */
 export const exportFileName = (format: ExportFormat, day: string) => `assistant-answer-${day}.${format}`;
 
 // ───────────────────────────── Excel ─────────────────────────────
+
+export interface SheetData {
+  name: string;
+  columns: string[];
+  rows: (string | number | boolean | null)[][];
+}
+
+/** Ready-made sheets (rows straight from the database or from the assistant) as one workbook; numbers stay numbers. */
+export function buildWorkbook(sheets: SheetData[]): Buffer {
+  const book = XLSX.utils.book_new();
+  const used = new Set<string>();
+  for (const s of sheets) {
+    const base = s.name.replace(/[\\/?*[\]:]/g, " ").trim().slice(0, 28) || "Sheet";
+    let name = base;
+    for (let i = 2; used.has(name.toLowerCase()); i++) name = `${base.slice(0, 25)} ${i}`;
+    used.add(name.toLowerCase());
+    const all = [s.columns, ...s.rows];
+    const ws = XLSX.utils.aoa_to_sheet(all);
+    const width = Math.max(1, s.columns.length);
+    ws["!cols"] = Array.from({ length: width }, (_, i) => ({ wch: Math.min(60, all.reduce((m, r) => Math.max(m, String(r[i] ?? "").length), 8) + 2) }));
+    ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: s.rows.length, c: width - 1 } }) };
+    XLSX.utils.book_append_sheet(book, ws, name);
+  }
+  book.Workbook = { Views: [{ RTL: sheets.some((s) => isRtlText(s.name + s.columns.join(""))) }] };
+  return XLSX.write(book, { bookType: "xlsx", type: "buffer" }) as Buffer;
+}
+
+/** One sheet as CSV that Excel opens with its Arabic intact; a text that would run as a formula is defused. */
+export function csvText(s: SheetData): string {
+  const cell = (c: string | number | boolean | null) => {
+    const v = c === null ? "" : typeof c === "string" && /^[=+\-@\t\r]/.test(c) ? `'${c}` : String(c);
+    return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  };
+  return `\ufeff${[s.columns, ...s.rows].map((r) => r.map(cell).join(",")).join("\r\n")}\r\n`;
+}
 
 export function buildXlsx(blocks: PlainBlock[]): Buffer {
   const book = XLSX.utils.book_new();
@@ -91,12 +145,15 @@ export function buildXlsx(blocks: PlainBlock[]): Buffer {
       lastHeading = b.text ?? "";
       text.push([lastHeading]);
     } else if (b.type === "paragraph") text.push([b.text ?? ""]);
+    else if (b.type === "code") (b.text ?? "").split("\n").forEach((l) => text.push([l]));
     else if (b.type === "ul") (b.items ?? []).forEach((i) => text.push([`• ${i}`]));
     else if (b.type === "ol") (b.items ?? []).forEach((i, n) => text.push([`${n + 1}. ${i}`]));
-    else if (b.type === "table") {
+    else if (b.type === "table" || b.type === "chart") {
+      // a chart goes in as its numbers
+      const { header, rows } = b.chart ? chartTable(b.chart) : b;
       // numbers stay numbers, so the sheet can be summed and sorted
       const num = (c: string) => (/^-?\d+(\.\d+)?$/.test(c.trim()) ? Number(c) : c);
-      XLSX.utils.book_append_sheet(book, sheet([b.header ?? [], ...(b.rows ?? []).map((r) => r.map(num))]), name(lastHeading || "Table"));
+      XLSX.utils.book_append_sheet(book, sheet([header ?? [], ...(rows ?? []).map((r) => r.map(num))]), name(b.chart?.title || lastHeading || "Table"));
     }
   }
   // an answer without a table: its text, one line per row, on a single sheet
@@ -133,6 +190,12 @@ export async function buildDocx(blocks: PlainBlock[]): Promise<Buffer> {
       const level = b.level === 1 ? HeadingLevel.HEADING_1 : b.level === 2 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3;
       children.push(new Paragraph({ bidirectional: rtlDoc, alignment: rtlDoc ? AlignmentType.RIGHT : AlignmentType.LEFT, heading: level, spacing: { before: 200, after: 120 }, children: [run(b.text ?? "", true, b.level === 1 ? 32 : 28)] }));
     } else if (b.type === "paragraph") children.push(para(b.text ?? ""));
+    else if (b.type === "code") (b.text ?? "").split("\n").forEach((l) => children.push(para(l, { bidirectional: false, alignment: AlignmentType.LEFT, spacing: { after: 0 } })));
+    else if (b.type === "chart" && b.picture) {
+      const width = 600;
+      const height = Math.round((b.picture.height / b.picture.width) * width);
+      children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 120 }, children: [new ImageRun({ type: "png", data: b.picture.png, transformation: { width, height } })] }));
+    }
     else if (b.type === "ul") (b.items ?? []).forEach((i) => children.push(para(`• ${i}`)));
     else if (b.type === "ol") (b.items ?? []).forEach((i, n) => children.push(para(`${n + 1}. ${i}`)));
     else if (b.type === "table") {
@@ -230,7 +293,9 @@ export function layoutLine(line: string, baseRtl: boolean, measure: (s: string) 
 export function buildPdf(blocks: PlainBlock[]): Promise<Buffer> {
   const rtlDoc = blocks.some((b) => isRtlText(JSON.stringify(b)));
   const MARGIN = 48;
-  const doc = new PDFDocument({ size: "A4", margin: MARGIN, font: path.join(FONT_DIR, "Cairo_400Regular.ttf"), info: { Title: "Assistant answer" } });
+  // a wide table needs the long side of the page
+  const layout = blocks.some((b) => b.type === "table" && (b.header?.length ?? 0) > 6) ? "landscape" : "portrait";
+  const doc = new PDFDocument({ size: "A4", layout, margin: MARGIN, font: path.join(FONT_DIR, "Cairo_400Regular.ttf"), info: { Title: "Assistant answer" } });
   doc.registerFont("body", path.join(FONT_DIR, "Cairo_400Regular.ttf"));
   doc.registerFont("bold", path.join(FONT_DIR, "Cairo_700Bold.ttf"));
   const chunks: Buffer[] = [];
@@ -275,8 +340,19 @@ export function buildPdf(blocks: PlainBlock[]): Promise<Buffer> {
   };
 
   for (const b of blocks) {
+    // a heading never ends a page alone: it goes over with the start of what it names
+    if (b.type === "heading" && doc.y + 100 > bottom()) doc.addPage();
     if (b.type === "heading") textBlock(b.text ?? "", "bold", b.level === 1 ? 18 : 14, 6);
     else if (b.type === "paragraph") textBlock(b.text ?? "", "body", 11, 6);
+    else if (b.type === "code") (b.text ?? "").split("\n").forEach((l) => textBlock(l, "body", 9, 0));
+    else if (b.type === "chart" && b.picture) {
+      const room = pageW - MARGIN * 2;
+      const height = Math.min((b.picture.height / b.picture.width) * Math.min(480, room), doc.page.height - MARGIN * 2);
+      if (doc.y + height > bottom()) doc.addPage();
+      const top = doc.y;
+      doc.image(b.picture.png, MARGIN, top, { fit: [room, height], align: "center" });
+      doc.y = top + height + 8;
+    }
     else if (b.type === "ul") (b.items ?? []).forEach((i) => textBlock(`• ${i}`, "body", 11, 3));
     else if (b.type === "ol") (b.items ?? []).forEach((i, n) => textBlock(`${n + 1}. ${i}`, "body", 11, 3));
     else if (b.type === "table") {
@@ -309,8 +385,9 @@ export function buildPdf(blocks: PlainBlock[]): Promise<Buffer> {
 
 /** One entry point for the route: the answer's markdown in, the file's bytes out. */
 export async function buildExport(format: ExportFormat, markdown: string): Promise<Buffer> {
-  const blocks = plainBlocks(markdown);
-  if (format === "xlsx") return buildXlsx(blocks);
+  const plainOnes = plainBlocks(markdown);
+  if (format === "xlsx") return buildXlsx(plainOnes);
+  const blocks = await withChartPictures(plainOnes);
   if (format === "docx") return buildDocx(blocks);
   return buildPdf(blocks);
 }

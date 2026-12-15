@@ -14,10 +14,13 @@ import { cn } from "@/lib/utils";
 export function AppShell({
   user,
   allowedPaths,
+  assistant = false,
   children,
 }: {
   user: User;
   allowedPaths: string[];
+  /** Show «المساعد الذكي» in the sidebar (the layout decides who). */
+  assistant?: boolean;
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -28,7 +31,7 @@ export function AppShell({
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-e border-border bg-background lg:flex">
         <SidebarBrand />
-        <SidebarNav allowedPaths={allowedPaths} />
+        <SidebarNav allowedPaths={allowedPaths} assistant={assistant} />
       </aside>
 
       {/* Mobile sidebar */}
@@ -42,7 +45,7 @@ export function AppShell({
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <SidebarNav allowedPaths={allowedPaths} />
+            <SidebarNav allowedPaths={allowedPaths} assistant={assistant} />
           </aside>
         </div>
       )}

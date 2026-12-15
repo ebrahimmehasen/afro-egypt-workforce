@@ -13,6 +13,12 @@ import { verifyToolToken } from "@/lib/assistant/tool-token";
 /** A single tool result is cut to this many characters so one huge answer can't crowd out the rest. */
 const MAX_RESULT_CHARS = 14_000;
 
+/** What a tool hands back: text, or content blocks (a picture) that the tool process passes on as they are. */
+export interface ToolReply {
+  result: string;
+  content?: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
+}
+
 export interface ToolEndpointDeps {
   loadUser(uid: string): Promise<{ role: Role; active: boolean } | null>;
   loadStore(): Promise<Store>;
@@ -20,6 +26,8 @@ export interface ToolEndpointDeps {
   loadExtras?(): Promise<AdminExtras>;
   /** Keeps a form the assistant filled in for this user; returns the id that opens it. */
   saveDraft?(uid: string, draft: FormDraft): string;
+  /** The tools that need the live database or the disk (server-tools.ts); undefined for any other name. */
+  runServerTool?(uid: string, name: string, args: unknown): Promise<ToolReply | undefined>;
   dictionary(locale: "ar" | "en"): Dictionary;
   today(): string;
   now?: number;
@@ -44,6 +52,8 @@ export async function handleToolRequest(authorization: string | null, body: unkn
 
   if (b.op === "call" && typeof b.name === "string") {
     try {
+      const direct = await deps.runServerTool?.(token.uid, b.name, b.args);
+      if (direct) return { status: 200, json: direct };
       const [db, extras] = await Promise.all([deps.loadStore(), deps.loadExtras?.()]);
       const ctx = { db, extras, drafts: deps.saveDraft ? { save: (d: FormDraft) => deps.saveDraft!(token.uid, d) } : undefined, t: deps.dictionary(token.loc), locale: token.loc, today: deps.today() };
       const text = JSON.stringify(runTool(b.name, b.args, ctx));

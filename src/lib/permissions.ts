@@ -77,6 +77,8 @@ function basePaths(user: SessionLike): string[] {
 export function canAccess(user: SessionLike, path: string): boolean {
   // every signed-in account has its own notifications page
   if (path === "/notifications") return true;
+  // the assistant's page belongs to whoever may use the assistant, not to a page permission
+  if (path === "/smart-assistant") return canUseAssistant(user);
   return allowedNavPaths(user).some((p) => path === p || path.startsWith(`${p}/`));
 }
 

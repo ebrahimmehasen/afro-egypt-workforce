@@ -10,6 +10,7 @@ import type { ModulesData } from "@/lib/assistant/module-tools";
 /** How many of the latest absence charges the assistant snapshot reads; hitting it is reported to the assistant. */
 const ABSENCE_DEDUCTION_CAP = 400;
 import { saveDraft } from "@/lib/assistant/drafts";
+import { runServerTool } from "@/lib/assistant/server-tools";
 import { handleToolRequest } from "@/lib/assistant/tool-endpoint";
 import type { Store } from "@/lib/store";
 
@@ -17,7 +18,8 @@ import type { Store } from "@/lib/store";
 // tool-token.ts). It sits under /api, which the middleware leaves alone, so it does its own checking.
 export const dynamic = "force-dynamic";
 
-const MAX_BODY_BYTES = 20_000;
+/** Room for the text of a whole document the assistant writes (make_file). */
+const MAX_BODY_BYTES = 2_000_000;
 const STORE_CACHE_MS = 20_000;
 
 // One question makes several tool calls in a row; they share a read of the database for a few seconds.
@@ -177,6 +179,7 @@ export async function POST(req: Request) {
     loadStore,
     loadExtras,
     saveDraft,
+    runServerTool,
     dictionary: getDictionary,
     today,
   });

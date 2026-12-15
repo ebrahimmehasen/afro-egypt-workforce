@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
-import { ACTIONED_VISIBLE_MS, REVIEW_NOTIFY_FROM, handledByHandKeys, isBeforeReviewStart, pendingKeyKind, showsInBell, toStored } from "@/lib/notification-store";
+import { ACTIONED_VISIBLE_MS, REVIEW_NOTIFY_FROM, handledByHandKeys, isBeforeReviewStart, pendingKeyKind, settledReviewKeys, showsInBell, toStored } from "@/lib/notification-store";
 import { canAccess } from "@/lib/permissions";
 
 const now = new Date("2026-12-01T12:00:00Z");
@@ -27,6 +27,8 @@ describe("stored notification shape", () => {
 describe("notifications page access", () => {
   it("every role reaches /notifications", () => {
     for (const role of ["admin", "employee", "hr", "supervisor"] as const) expect(canAccess({ role, permissions: [] }, "/notifications")).toBe(true);
+    // the assistant's page: the admin only
+    for (const role of ["admin", "employee", "hr", "supervisor"] as const) expect(canAccess({ role, permissions: [] }, "/smart-assistant")).toBe(role === "admin");
   });
   it("other pages are still gated", () => expect(canAccess({ role: "employee", permissions: [] }, "/users")).toBe(false));
 });
@@ -48,6 +50,13 @@ describe("handled-by-hand auto resolve", () => {
     const keys = ["leave-pending-1", "leave-pending-2", "change-pending-9", "punch-review-e1-2026-12-01", "leave-decided-1-approved"];
     const still = new Set(["leave-pending-2"]);
     expect(handledByHandKeys(keys, still)).toEqual(["leave-pending-1", "change-pending-9"]);
+  });
+});
+
+describe("review days somebody settled", () => {
+  it("are done once the live feed no longer lists them; other kinds and the ones still waiting are left alone", () => {
+    const keys = ["punch-review-e1-2026-12-13", "absence-check-e2-2026-12-14", "absence-check-e3-2026-12-14", "leave-pending-1", "overdue-return-e1-2026-12-14"];
+    expect(settledReviewKeys(keys, new Set(["absence-check-e3-2026-12-14"]))).toEqual(["punch-review-e1-2026-12-13", "absence-check-e2-2026-12-14"]);
   });
 });
 

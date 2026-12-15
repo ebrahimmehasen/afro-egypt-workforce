@@ -139,15 +139,15 @@ describe("the assistant service", () => {
     expect(res.status).toBe(400);
   });
 
-  it("answers, running the CLI with no built-in tools and nothing to ask permission for", async () => {
+  it("answers, running the CLI with web search as its only built-in tool and nothing to ask permission for", async () => {
     const res = await ask(base, body());
     expect(res.status).toBe(200);
     const out = await res.json();
     expect(out.ok).toBe(true);
     expect(out.answer).toContain("PROMPT=كام غايب؟");
-    expect(out.answer).toContain('TOOLS=""');
+    expect(out.answer).toContain('TOOLS="WebSearch"');
     expect(out.answer).toContain("MODE=dontAsk");
-    expect(out.answer).toContain("ALLOWED=mcp__afro");
+    expect(out.answer).toContain("ALLOWED=mcp__afro,WebSearch\n");
     expect(out.toolsUsed).toEqual(["attendance_summary"]);
   });
 

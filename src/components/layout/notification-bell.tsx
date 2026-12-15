@@ -18,6 +18,11 @@ type BellFeed = { items: StoredNotification[]; pendingCount: number; badge: numb
 /** Fired with the badge count after every load, so the sidebar's «الإشعارات» entry shows the same number without a second fetch. */
 export const NOTIFICATION_BADGE_EVENT = "afro:notification-badge";
 
+/** Tells the server a notification was opened. `keepalive`: the tap also leaves the page, which must not cancel it. */
+export async function markNotificationOpened(id: string): Promise<void> {
+  await fetch("/api/notifications/action", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => undefined);
+}
+
 /** Largest number the badge prints; beyond it the badge reads "9999+" (the real total is on the notifications page). */
 const BADGE_MAX = 9999;
 
@@ -28,9 +33,8 @@ const toneDot: Record<AppNotification["tone"], string> = {
 };
 
 /**
- * Real notifications: pending things that need this user's decision (counted
- * until they act) plus outcomes of their own requests (counted until they open
- * the bell). Refetches on mount, on every live data change, and on locale change.
+ * Real notifications: pending things that need this user's decision plus outcomes of their own requests. Each one
+ * counts until it is opened, so the number goes down by one per tap. Refetches on mount, on every live data change, and on locale change.
  */
 export function NotificationBell() {
   const t = useT();
@@ -64,11 +68,14 @@ export function NotificationBell() {
     setOpen(next);
   };
 
-  // tapping a notification marks it done (it turns dark, and leaves the bell 24 hours later)
+  // tapping a notification marks it done (it turns dark, and leaves the bell 24 hours later) and takes one off the count at
+  // once, here and in the sidebar; the reload after it brings the exact number and the next waiting ones
   const markDone = (n: StoredNotification) => {
     if (n.actioned) return;
-    setFeed((f) => ({ ...f, items: f.items.map((x) => (x.id === n.id ? { ...x, actioned: true, actionedAt: new Date().toISOString() } : x)) }));
-    void fetch("/api/notifications/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: n.id }) }).catch(() => undefined);
+    const left = Math.max(0, feed.badge - 1);
+    setFeed((f) => ({ ...f, badge: left, items: f.items.map((x) => (x.id === n.id ? { ...x, actioned: true, actionedAt: new Date().toISOString() } : x)) }));
+    window.dispatchEvent(new CustomEvent(NOTIFICATION_BADGE_EVENT, { detail: left }));
+    void markNotificationOpened(n.id).then(load);
   };
 
   const fmt = (iso: string) =>

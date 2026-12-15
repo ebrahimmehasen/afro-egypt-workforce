@@ -4,7 +4,8 @@ import crypto from "node:crypto";
 // pass that process carries: it names who asked, expires in minutes, and is signed with a key derived from the
 // session secret under its own label, so a session cookie can never be used as one, or the other way round.
 
-const TTL_MS = 3 * 60_000;
+/** As long as one answer may take (the service's own time limit is a little shorter). */
+const TTL_MS = 10 * 60_000;
 
 export interface ToolTokenPayload {
   uid: string;

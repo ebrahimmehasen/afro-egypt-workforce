@@ -1,10 +1,10 @@
 // Pure helpers for the assistant service: no files and no processes in here, so every rule can be tested.
 
 export const LIMITS = {
-  question: 2000,
-  turn: 4000,
+  question: 20_000,
+  turn: 12_000,
   turns: 20,
-  body: 200_000,
+  body: 2_000_000,
   // /ask-stream-files: up to 10 MB of attachments as base64, plus the question and history
   bodyFiles: 15_000_000,
   files: 3,
@@ -44,10 +44,30 @@ export function buildMcpConfig({ nodePath, mcpScript, toolUrl, toolToken, logFil
 }
 
 /**
- * The CLI's options. No built-in tools at all (no shell, no files, no web), only the app's tools, and anything
- * that would need a permission prompt is refused rather than asked.
+ * The web sites the admin himself named (an address in his own words, now or earlier in the conversation). Only these can be
+ * opened. Everything else is reached through search alone: the assistant reads pay and ID data, and also texts strangers
+ * wrote (a CV), so it must never be able to call an address that such a text made up.
  */
-export function buildCliArgs({ systemPrompt, mcpConfigPath, model, budgetUsd, streamInput = false }) {
+export function namedHosts({ question, history }) {
+  const hosts = new Set();
+  for (const text of [question, ...history.filter((h) => h.role === "user").map((h) => h.content)]) {
+    for (const m of text.matchAll(/(?:https?:\/\/|(?<![\w@.-])(?=www\.))([a-z0-9.-]+)/gi)) {
+      const host = m[1].toLowerCase().replace(/\.+$/, "");
+      // a public name only: never an IP address, this machine or the company's own network
+      if (host.length > 100 || !/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(host)) continue;
+      if (/\.(local|localhost|lan|internal|intranet|corp|home|test|arpa)$/.test(host)) continue;
+      hosts.add(host);
+    }
+  }
+  return [...hosts].slice(0, 10);
+}
+
+/**
+ * The CLI's options. Of its built-in tools only the web ones (no shell, no files): searching, and opening a page of a site
+ * the admin named. The rest is the app's tools, and anything that would need a permission prompt is refused, not asked.
+ */
+export function buildCliArgs({ systemPrompt, mcpConfigPath, model, budgetUsd, streamInput = false, hosts = [] }) {
+  const web = hosts.length ? ["WebSearch", "WebFetch"] : ["WebSearch"];
   return [
     "-p",
     // with attachments the question arrives as one JSON message on stdin, so it can carry pictures and PDFs
@@ -57,10 +77,10 @@ export function buildCliArgs({ systemPrompt, mcpConfigPath, model, budgetUsd, st
     "--verbose",
     "--include-partial-messages",
     "--system-prompt", systemPrompt,
-    "--tools", "",
+    "--tools", web.join(","),
     "--strict-mcp-config",
     "--mcp-config", mcpConfigPath,
-    "--allowedTools", "mcp__afro",
+    "--allowedTools", ["mcp__afro", "WebSearch", ...hosts.map((h) => `WebFetch(domain:${h})`)].join(","),
     "--permission-mode", "dontAsk",
     "--disable-slash-commands",
     "--no-session-persistence",
@@ -113,7 +133,7 @@ export function readStreamLine(line) {
   if (json.type === "stream_event" && !json.parent_tool_use_id) {
     const e = json.event ?? {};
     if (e.type === "content_block_delta" && e.delta?.type === "text_delta" && typeof e.delta.text === "string") return { type: "delta", text: e.delta.text };
-    if (e.type === "content_block_start" && e.content_block?.type === "tool_use") return { type: "tool" };
+    if (e.type === "content_block_start" && e.content_block?.type === "tool_use") return { type: "tool", name: String(e.content_block.name ?? "").replace(/^mcp__afro__/, "") };
     return null;
   }
   if (json.type === "result") return { type: "result", parsed: parseCliResult(line) };

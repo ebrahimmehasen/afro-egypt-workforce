@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NotificationLink } from "@/components/layout/notification-link";
 import { requireSession } from "@/lib/auth";
 import { getT, getLocale } from "@/lib/i18n";
 import { format } from "@/lib/i18n/format";
@@ -34,7 +35,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
             <ul className="divide-y divide-border">
               {items.map((n) => (
                 <li key={n.id} className={cn(n.actioned && "bg-muted/60 opacity-70")}>
-                  <Link href={n.href} className="flex gap-3 px-4 py-3 hover:bg-muted">
+                  <NotificationLink id={n.id} href={n.href} actioned={n.actioned} className="flex gap-3 px-4 py-3 hover:bg-muted">
                     <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", dot[n.tone])} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="text-sm font-medium leading-snug">{n.title}</span>
@@ -42,7 +43,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
                       <span className="text-[11px] text-muted-foreground/80">{fmt.format(new Date(n.at))}</span>
                     </span>
                     <span className="shrink-0 self-start text-[11px] text-muted-foreground">{n.actioned ? t.notifications.statusDone : t.notifications.statusNew}</span>
-                  </Link>
+                  </NotificationLink>
                 </li>
               ))}
             </ul>

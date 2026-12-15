@@ -30,7 +30,13 @@ export interface NotificationFeed {
   pendingCount: number;
 }
 
+/** FYI outcomes listed per kind. */
 const PER_KIND = 5;
+/**
+ * Things waiting on this user are listed in full (this is only a safety ceiling): the badge counts what he has not opened
+ * yet, so every counted one has to be there to be opened.
+ */
+const MAX_PENDING = 500;
 const DECISION_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
@@ -69,7 +75,7 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
     const where = { status: "pending" as const, ...employeeScope };
     const [count, rows] = await Promise.all([
       prisma.leave.count({ where }),
-      prisma.leave.findMany({ where, include: { employee: true }, orderBy: { createdAt: "desc" }, take: PER_KIND }),
+      prisma.leave.findMany({ where, include: { employee: true }, orderBy: { createdAt: "desc" }, take: MAX_PENDING }),
     ]);
     pendingCount += count;
     for (const l of rows) {
@@ -90,7 +96,7 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
     const where = { status: "raised" as const };
     const [count, rows] = await Promise.all([
       prisma.caseProof.count({ where }),
-      prisma.caseProof.findMany({ where, include: { links: { include: { employee: { select: { name: true } } } } }, orderBy: { savedAt: "desc" }, take: PER_KIND }),
+      prisma.caseProof.findMany({ where, include: { links: { include: { employee: { select: { name: true } } } } }, orderBy: { savedAt: "desc" }, take: MAX_PENDING }),
     ]);
     pendingCount += count;
     for (const c of rows) {
@@ -106,12 +112,16 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
     }
   }
 
+  // the same employee-day can be in both review lists: it is listed once, as the absence check, so opening it is one step
+  const absenceDays = canSeeAbsenceCheck(user) ? (await loadAbsenceCheckDays(user)).filter((d) => d.date >= REVIEW_NOTIFY_FROM) : [];
+  const listedAsAbsence = reviewDayKeys([absenceDays]);
+
   // a day a punch was forgotten on waits for a person to look at it (a list only: nothing is charged by guessing)
   if (canSeeMissingPunchReview(user)) {
     const days = (await loadMissingPunchReview(user)).filter((d) => d.date >= REVIEW_NOTIFY_FROM);
     reviewLists.push(days.map((d) => ({ employeeId: d.employeeId, date: d.date })));
     const reasonLabel = { missing_punch: t.notifications.punchReviewMissing, odd_punches: t.notifications.punchReviewOdd, permission_unused: t.notifications.punchReviewPermission, permission_no_return: t.notifications.punchReviewNoReturn };
-    for (const d of days.slice(0, PER_KIND)) {
+    for (const d of days.filter((x) => !listedAsAbsence.has(`${x.employeeId}|${x.date}`)).slice(0, MAX_PENDING)) {
       items.push({
         id: `punch-review-${d.employeeId}-${d.date}`,
         title: t.notifications.punchReview,
@@ -126,10 +136,9 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
 
   // an absent day with no approved leave/mission/excuse and not yet reviewed by HR ("is he really absent, or is it a
   // fingerprint problem?"); it never changes the day, a deduction or anyone's employment — see absence-check.ts
-  if (canSeeAbsenceCheck(user)) {
-    const days = (await loadAbsenceCheckDays(user)).filter((d) => d.date >= REVIEW_NOTIFY_FROM);
-    reviewLists.push(days.map((d) => ({ employeeId: d.employeeId, date: d.date })));
-    for (const d of days.slice(0, PER_KIND)) {
+  if (absenceDays.length > 0) {
+    reviewLists.push(absenceDays.map((d) => ({ employeeId: d.employeeId, date: d.date })));
+    for (const d of absenceDays.slice(0, MAX_PENDING)) {
       items.push({
         id: `absence-check-${d.employeeId}-${d.date}`,
         title: t.notifications.absenceCheck,
@@ -167,7 +176,7 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
     const where = { status: "pending" as const, voidedAt: null, ...employeeScope };
     const [count, rows] = await Promise.all([
       prisma.overtime.count({ where }),
-      prisma.overtime.findMany({ where, include: { employee: true }, orderBy: { createdAt: "desc" }, take: PER_KIND }),
+      prisma.overtime.findMany({ where, include: { employee: true }, orderBy: { createdAt: "desc" }, take: MAX_PENDING }),
     ]);
     pendingCount += count;
     for (const o of rows) {
@@ -189,7 +198,7 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
     const where = { status: "pending" as const, ...(keys ? { actionKey: { in: keys } } : {}) };
     const [count, rows] = await Promise.all([
       prisma.changeRequest.count({ where }),
-      prisma.changeRequest.findMany({ where, orderBy: { createdAt: "desc" }, take: PER_KIND }),
+      prisma.changeRequest.findMany({ where, orderBy: { createdAt: "desc" }, take: MAX_PENDING }),
     ]);
     pendingCount += count;
     for (const c of rows) {
@@ -262,7 +271,7 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
         : new Set((await prisma.employee.findMany({ where: { departmentId: { in: deptIds } }, select: { id: true } })).map((e) => e.id));
     const waiting = rows.filter((r) => !inDepts || (Array.isArray(r.employeeIds) && (r.employeeIds as string[]).some((id) => inDepts.has(id))));
     pendingCount += waiting.length;
-    for (const r of waiting.slice(0, PER_KIND)) {
+    for (const r of waiting.slice(0, MAX_PENDING)) {
       items.push({
         id: `work-request-pending-${r.id}`,
         title: t.notifications.workRequestPending,

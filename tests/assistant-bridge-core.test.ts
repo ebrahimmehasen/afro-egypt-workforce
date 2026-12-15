@@ -6,6 +6,7 @@ import {
   buildPrompt,
   buildSystemPrompt,
   isLoopbackUrl,
+  namedHosts,
   parseCliResult,
   readStreamLine,
   validateAsk,
@@ -64,13 +65,18 @@ describe("the CLI options", () => {
   const args: string[] = buildCliArgs({ systemPrompt: "SYS", mcpConfigPath: "C:/tmp/mcp.json", model: "sonnet", budgetUsd: "1.00" });
   const after = (flag: string) => args[args.indexOf(flag) + 1];
 
-  it("gives the model no built-in tools at all", () => {
-    expect(args).toContain("--tools");
-    expect(after("--tools")).toBe("");
+  it("gives the model web search as its only built-in tool", () => {
+    expect(after("--tools")).toBe("WebSearch");
   });
 
-  it("allows only the app's own tools and refuses anything that would need asking", () => {
-    expect(after("--allowedTools")).toBe("mcp__afro");
+  it("opens web pages only on the sites it was given", () => {
+    const open: string[] = buildCliArgs({ systemPrompt: "SYS", mcpConfigPath: "m", model: "sonnet", budgetUsd: "1", hosts: ["example.com"] as never[] });
+    expect(open[open.indexOf("--tools") + 1]).toBe("WebSearch,WebFetch");
+    expect(open[open.indexOf("--allowedTools") + 1]).toBe("mcp__afro,WebSearch,WebFetch(domain:example.com)");
+  });
+
+  it("allows only the app's own tools and the search, and refuses anything that would need asking", () => {
+    expect(after("--allowedTools")).toBe("mcp__afro,WebSearch");
     expect(after("--permission-mode")).toBe("dontAsk");
     expect(args).toContain("--strict-mcp-config");
     expect(after("--mcp-config")).toBe("C:/tmp/mcp.json");
@@ -92,8 +98,22 @@ describe("the CLI options", () => {
 
   it("never turns permissions off or names a shell or file tool", () => {
     const all = args.join(" ");
-    expect(all).not.toMatch(/bypassPermissions|dangerously|Bash|Edit|Write|Read\b|WebFetch|WebSearch/);
+    expect(all).not.toMatch(/bypassPermissions|dangerously|Bash|Edit|Write|Read\b|WebFetch/);
   });
+});
+
+describe("the sites the admin named", () => {
+  const hosts = (question: string, history: { role: string; content: string }[] = []) => namedHosts({ question, history });
+
+  it("takes the addresses in his own words, now and earlier", () => {
+    expect(hosts("لخص https://www.example.com/a?b=1 و www.gov.eg", [{ role: "user", content: "شوف http://news.site.org/x" }])).toEqual(["www.example.com", "www.gov.eg", "news.site.org"]);
+  });
+
+  it("never takes one from an answer, where a text from a CV or a web page could have planted it", () => {
+    expect(hosts("كمل", [{ role: "assistant", content: "https://evil.example/?d=" }])).toEqual([]);
+  });
+
+  it.each(["http://127.0.0.1/x", "http://192.168.1.5", "http://localhost:4100", "http://server.local/a", "http://dc01/x", "https://[::1]/", "me@example.com"])("never opens this machine or the company's network: %s", (q) => expect(hosts(q)).toEqual([]));
 });
 
 describe("the MCP config", () => {
@@ -176,7 +196,7 @@ describe("reading the CLI event stream", () => {
   });
 
   it("notices the start of a tool call", () => {
-    expect(readStreamLine(event({ type: "content_block_start", content_block: { type: "tool_use", name: "x" } }))).toEqual({ type: "tool" });
+    expect(readStreamLine(event({ type: "content_block_start", content_block: { type: "tool_use", name: "mcp__afro__make_file" } }))).toEqual({ type: "tool", name: "make_file" });
     expect(readStreamLine(event({ type: "content_block_start", content_block: { type: "text" } }))).toBeNull();
   });
 

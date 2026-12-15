@@ -21,7 +21,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   DESCRIBE_LIMITS, LIMITS, buildCliArgs, buildDescribeArgs, buildDescribeImagesInput, buildDescribeImagesSystemPrompt, buildDescribeInput, buildDescribeSystemPrompt,
-  buildAskInput, buildMcpConfig, buildPrompt, buildSystemPrompt, parseCliResult, readStreamLine, validateAsk, validateDescribe, validateDescribeImages, validateExtractCv, buildExtractCvSystemPrompt, buildExtractCvInput,
+  buildAskInput, buildMcpConfig, namedHosts, buildPrompt, buildSystemPrompt, parseCliResult, readStreamLine, validateAsk, validateDescribe, validateDescribeImages, validateExtractCv, buildExtractCvSystemPrompt, buildExtractCvInput,
   buildSummarizeCvInput, validateSummarizeCv, SUMMARIZE_CV_GUARD,
 } from "./bridge-core.mjs";
 
@@ -39,8 +39,8 @@ export function configFromEnv(env = process.env) {
     defaultInstructionsFile: path.join(here, "INSTRUCTIONS.md"),
     mcpScript: path.join(here, "mcp-afro.mjs"),
     model: env.ASSISTANT_MODEL || "sonnet",
-    budgetUsd: env.ASSISTANT_BUDGET_USD || "1.00",
-    timeoutMs: Number(env.ASSISTANT_TIMEOUT_MS) || 150_000,
+    budgetUsd: env.ASSISTANT_BUDGET_USD || "3.00",
+    timeoutMs: Number(env.ASSISTANT_TIMEOUT_MS) || 480_000,
     maxParallel: Number(env.ASSISTANT_MAX_PARALLEL) || 3,
     queueWaitMs: Number(env.ASSISTANT_QUEUE_WAIT_MS) || 60_000,
   };
@@ -200,15 +200,18 @@ async function runQuestion(config, body, { onEvent, signal }) {
     if (config.configDir) env.CLAUDE_CONFIG_DIR = config.configDir;
 
     let result = null;
+    // the app's tools are noted by mcp-afro.mjs; the web ones are the CLI's own, so they are noted here
+    const web = new Set();
     const onLine = (line) => {
       const event = readStreamLine(line);
       if (!event) return;
+      if (event.type === "tool" && /^Web(Search|Fetch)$/.test(event.name)) web.add(event.name);
       if (event.type === "result") result = event.parsed;
       else onEvent(event);
     };
 
     const hasFiles = body.attachments.length > 0;
-    const args = buildCliArgs({ systemPrompt, mcpConfigPath, model: config.model, budgetUsd: config.budgetUsd, streamInput: hasFiles });
+    const args = buildCliArgs({ systemPrompt, mcpConfigPath, model: config.model, budgetUsd: config.budgetUsd, streamInput: hasFiles, hosts: namedHosts(body) });
     const run = await streamCli(config, args, hasFiles ? buildAskInput(body) : buildPrompt(body), env, { onLine, signal });
     if (run.aborted) return { ok: false, code: "aborted", message: "Nobody was waiting for the answer any more." };
     if (run.timedOut) return { ok: false, code: "timeout", message: `The assistant did not answer within ${config.timeoutMs / 1000}s.` };
@@ -216,9 +219,9 @@ async function runQuestion(config, body, { onEvent, signal }) {
 
     const parsed = result ?? parseCliResult(run.tail, run.stderr);
     if (!parsed.ok) return parsed;
-    let toolsUsed = [];
+    let toolsUsed = [...web];
     try {
-      toolsUsed = [...new Set(fs.readFileSync(logFile, "utf8").split("\n").map((s) => s.trim()).filter(Boolean))];
+      toolsUsed = [...new Set([...web, ...fs.readFileSync(logFile, "utf8").split("\n").map((s) => s.trim()).filter(Boolean)])];
     } catch {
       // no tool was called
     }

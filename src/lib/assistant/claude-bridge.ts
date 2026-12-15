@@ -3,7 +3,7 @@ import type { Attachment } from "@/lib/assistant/attachments";
 
 // Server-only: asks the assistant service (assistant-bridge/) a question. That service runs the Claude CLI on
 // this machine under the account that is signed in there, and the CLI reaches back into the app only through
-// read-only tools, with the token handed over here. The secret never reaches the browser.
+// its tools (which read, and make files for the asker), with the token handed over here. The secret never reaches the browser.
 
 export interface HistoryTurn {
   role: "user" | "assistant";
@@ -21,11 +21,11 @@ export interface BridgeContext {
 /** What the service tells us while it answers: a piece of the text, a lookup starting, and finally the whole answer. */
 export type BridgeEvent =
   | { type: "delta"; text: string }
-  | { type: "tool" }
+  | { type: "tool"; name?: string }
   | { type: "done"; answer: string; toolsUsed: string[] };
 
 /** Longer than the service's own limit, so that its clearer error arrives first. */
-const REQUEST_TIMEOUT_MS = 170_000;
+const REQUEST_TIMEOUT_MS = 500_000;
 
 const CODES: AssistantErrorCode[] = ["not_configured", "auth", "rate_limited", "unavailable", "timeout", "bad_response", "busy"];
 
@@ -86,14 +86,14 @@ export async function* streamClaude(opts: {
 
     const parse = (line: string): BridgeEvent | null => {
       if (!line.trim()) return null;
-      let ev: { type?: unknown; text?: unknown; answer?: unknown; toolsUsed?: unknown; code?: unknown; message?: unknown };
+      let ev: { type?: unknown; name?: unknown; text?: unknown; answer?: unknown; toolsUsed?: unknown; code?: unknown; message?: unknown };
       try {
         ev = JSON.parse(line);
       } catch {
         return null;
       }
       if (ev.type === "delta" && typeof ev.text === "string") return { type: "delta", text: ev.text };
-      if (ev.type === "tool") return { type: "tool" };
+      if (ev.type === "tool") return typeof ev.name === "string" ? { type: "tool", name: ev.name } : { type: "tool" };
       if (ev.type === "done") {
         if (typeof ev.answer !== "string" || !ev.answer.trim()) throw new AssistantError("bad_response", "The assistant service returned an empty answer");
         return { type: "done", answer: ev.answer.trim(), toolsUsed: Array.isArray(ev.toolsUsed) ? ev.toolsUsed.filter((x): x is string => typeof x === "string") : [] };

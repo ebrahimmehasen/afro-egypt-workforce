@@ -1439,6 +1439,15 @@ export interface Dictionary {
     thinking: string;
     lookingUp: string;
     stop: string;
+    searchingWeb: string;
+    makingFile: string;
+    readingDocument: string;
+    drawingChart: string;
+    chartFailed: string;
+    chartNumbers: string;
+    chartSave: string;
+    copy: string;
+    fileGone: string;
     draftExpired: string;
     draftNotice: string;
     clear: string;

@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { getT } from "@/lib/i18n";
 import { canUseAssistant } from "@/lib/permissions";
 import { toDTO, type AssistantMessageDTO } from "@/lib/assistant/dto";
+import { deleteGeneratedFiles } from "@/lib/assistant/generated-files";
 import { HISTORY_SHOWN } from "@/lib/assistant/state";
 
 // Asking a question is not here: answers stream in through /api/assistant/stream.
@@ -32,5 +33,7 @@ export async function clearAssistantHistory(): Promise<{ success: true } | { err
   const user = await authorised();
   if (!user) return { error: t.assistant.notAllowed };
   await prisma.assistantMessage.deleteMany({ where: { userId: user.id } });
+  // the files made in that conversation go with it
+  await deleteGeneratedFiles(user.id).catch((e) => console.error("[assistant] files not deleted:", e instanceof Error ? e.message : e));
   return { success: true };
 }

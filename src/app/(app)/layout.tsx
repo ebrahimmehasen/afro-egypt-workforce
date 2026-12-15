@@ -13,13 +13,13 @@ export default async function AppGroupLayout({ children }: { children: React.Rea
   const user = await getSession();
   if (!user) redirect("/login");
 
+  // admin only, on every page; and only where the assistant service has been set up (not on the training site)
+  const assistant = canUseAssistant(user) && Boolean(process.env.ASSISTANT_BRIDGE_SECRET);
   const shell = (
-    <AppShell user={user} allowedPaths={allowedNavPaths(user)}>
+    <AppShell user={user} allowedPaths={allowedNavPaths(user)} assistant={assistant}>
       {children}
     </AppShell>
   );
-  // admin only, on every page; and only where the assistant service has been set up (not on the training site)
-  const assistant = canUseAssistant(user) && Boolean(process.env.ASSISTANT_BRIDGE_SECRET);
 
   if (!assistant) return shell;
   return (

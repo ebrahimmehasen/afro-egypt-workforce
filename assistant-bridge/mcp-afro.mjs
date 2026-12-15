@@ -56,7 +56,8 @@ async function handle(msg) {
       remember(name);
       try {
         const out = await callApp({ op: "call", name, args: params?.arguments ?? {} });
-        return ok({ content: [{ type: "text", text: String(out.result ?? "") }], isError: Boolean(out.isError) });
+        // a picture comes as ready content blocks; everything else is text
+        return ok({ content: Array.isArray(out.content) ? out.content : [{ type: "text", text: String(out.result ?? "") }], isError: Boolean(out.isError) });
       } catch (e) {
         // a failed tool is an answer the model can read and work around, not a broken connection
         return ok({ content: [{ type: "text", text: JSON.stringify({ error: e instanceof Error ? e.message : "The tool failed." }) }], isError: true });

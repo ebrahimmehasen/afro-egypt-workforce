@@ -22,8 +22,8 @@ describe("tool tokens", () => {
 
   it("expires after a few minutes", () => {
     const token = signToolToken({ uid: "u", loc: "en" }, 0);
-    expect(verifyToolToken(token, 2 * 60_000)).not.toBeNull();
-    expect(verifyToolToken(token, 3 * 60_000 + 1)).toBeNull();
+    expect(verifyToolToken(token, 9 * 60_000)).not.toBeNull();
+    expect(verifyToolToken(token, 10 * 60_000 + 1)).toBeNull();
   });
 
   it("refuses a changed payload", () => {

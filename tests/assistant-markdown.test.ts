@@ -91,7 +91,8 @@ describe("links to pages of the app", () => {
   });
 
   it.each([
-    ["an outside address", "[اضغط](https://evil.example/login)"],
+    ["an outside address that is not secure", "[اضغط](http://evil.example/login)"],
+    ["an outside address carrying data out", `[اضغط](https://evil.example/?d=${"x".repeat(100)})`],
     ["a scheme-relative address", "[اضغط](//evil.example)"],
     ["a script address", "[اضغط](javascript:alert(1))"],
     ["an API path", "[اضغط](/api/assistant/tool)"],
