@@ -30,6 +30,24 @@ export async function recalculateRange(
 }
 
 /**
+ * The same for days whose leave was edited or deleted. A day nobody could be absent on — still to come, a weekly day off or a
+ * holiday — must not be left as "absent" once no leave covers it, so that row goes; today's is recorded again in its own time
+ * (recordAbsences). A punch or a correction is never removed.
+ */
+export async function recalculateLeaveDays(employeeId: string, days: string[], now: Date = new Date()): Promise<void> {
+  const ctx = await loadPayContext();
+  const today = localDay(now);
+  for (const date of days) {
+    await recalculateDailyAttendance(employeeId, date, ctx);
+    if (date >= today || kindOf(ctx, date) !== "workday") {
+      await prisma.dailyAttendance.deleteMany({
+        where: { employeeId, date: new Date(`${date}T00:00:00.000Z`), status: "absent", actualIn: null, correctionReason: null },
+      });
+    }
+  }
+}
+
+/**
  * Recomputes and upserts the DailyAttendance row for one employee/date from the
  * current raw logs + approved leave. The day's hours are the employee's own —
  * their custom times, fixed schedule, pay type or shift, with the pay type's grace

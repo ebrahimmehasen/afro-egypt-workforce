@@ -14,7 +14,7 @@ import { viewerScope } from "@/lib/scope";
  * The printable leave paper: what it shows, that a request that is not approved can never pass for one, who may open
  * it, and the print button on every row of the leaves table. Rendered as markup, no database.
  */
-vi.mock("@/lib/actions/leaves", () => ({ decideLeave: async () => ({}), deleteLeave: async () => ({}) }));
+vi.mock("@/lib/actions/leaves", () => ({ decideLeave: async () => ({}), deleteLeave: async () => ({}), updateLeave: async () => ({}) }));
 
 const dictionaries = { ar, en } as const;
 const paper = (locale: "ar" | "en", leave: Leave, days = { calendar: 3, charged: 2 as number | null }) =>

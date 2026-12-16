@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
+import { EditLeaveButton } from "@/components/leaves/edit-leave-button";
 import { DeleteLeaveButton } from "@/components/leaves/delete-leave-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -111,6 +112,8 @@ export function LeavesTable({
                 </TableCell>
                 {(canApprove || canDelete) && (
                   <TableCell className="text-end">
+                    <div className="flex items-center justify-end gap-1">
+                    {canApprove && l.type !== "permission" && l.status !== "rejected" && <EditLeaveButton leave={l} name={employee?.name ?? l.employeeId} />}
                     {/* a permission is decided by the system admin only, the one who can delete */}
                     {l.status === "pending" ? (canApprove && (l.type !== "permission" || canDelete) ? (
                       <div className="flex justify-end gap-1">
@@ -125,9 +128,10 @@ export function LeavesTable({
                       <span className="text-xs text-muted-foreground">—</span>
                     )) : canDelete ? (
                       <DeleteLeaveButton id={l.id} name={employee?.name ?? l.employeeId} />
-                    ) : (
+                    ) : l.type === "permission" || l.status === "rejected" ? (
                       <span className="text-xs text-muted-foreground">—</span>
-                    )}
+                    ) : null}
+                    </div>
                   </TableCell>
                 )}
               </TableRow>

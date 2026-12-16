@@ -404,6 +404,8 @@ export function checkAnnualLeaveRequest(input: {
   annualUnits?: number;
   eligibilityMonths?: number;
   annualNoticeHours?: number;
+  /** when the request was filed, for an edit of a saved leave; now for a new one */
+  noticeFrom?: Date;
 }): AnnualLeaveCheck {
   const { hireDate, leaves, from, to, now } = input;
   const kindOf = input.kindOf ?? everyDayWorks;
@@ -428,7 +430,7 @@ export function checkAnnualLeaveRequest(input: {
   if (!balance.eligible && (input.earnedOffDays ?? 0) < 1) return refuse("not_eligible");
   // The balance is one calendar year's and resets on 1 January, so a leave has to sit inside the current year.
   if (parts(from).y !== balance.year || parts(to).y !== balance.year) return refuse("other_year");
-  if (startOfDayLocal(from) - now.getTime() < (input.annualNoticeHours ?? NOTICE_HOURS) * 3_600_000) return refuse("notice");
+  if (startOfDayLocal(from) - (input.noticeFrom ?? now).getTime() < (input.annualNoticeHours ?? NOTICE_HOURS) * 3_600_000) return refuse("notice");
   const fromBalance = Math.min(days, balance.availableDays);
   return { ok: true, days, fromBalance, fromPay: days - fromBalance, balance };
 }

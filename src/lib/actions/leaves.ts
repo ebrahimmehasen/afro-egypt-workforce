@@ -9,7 +9,7 @@ import { canApprove, hasPermission, isSelfService } from "@/lib/permissions";
 import { canViewEmployee } from "@/lib/scope";
 import { gate } from "@/lib/change-requests";
 import { nextId } from "@/lib/id";
-import { recalculateRange } from "@/lib/attendance-service";
+import { datesInRange, recalculateLeaveDays, recalculateRange } from "@/lib/attendance-service";
 import { queueApprovalSms } from "@/lib/sms/queue-approval";
 import { ActionState } from "@/hooks/use-action-feedback";
 import { getT, format } from "@/lib/i18n";
@@ -23,7 +23,7 @@ import { lockedDayCheck } from "@/lib/attendance-deductions";
 import { checkTimedPermission } from "@/lib/permission-request";
 import { durationFromUntil } from "@/lib/permission-duration";
 import { Dictionary } from "@/lib/i18n/dictionary";
-import { isRetiredLeaveType } from "@/lib/leave-types";
+import { editableLeaveTypes, isRetiredLeaveType } from "@/lib/leave-types";
 
 const leaveSchema = z.object({
   employeeId: z.string().min(1),
@@ -102,6 +102,94 @@ function resolveDuration(
   return { minutes: durationMinutes };
 }
 
+/**
+ * The rules a leave's type and days must pass, the same for filing one and for editing one (`editing`: the saved leave, left out
+ * of its own balance). Its notice counts from the day it was filed, and isn't asked again of an annual leave that doesn't start any
+ * earlier. For annual leave, how its days are paid for.
+ */
+async function leaveRulesCheck(
+  t: Dictionary,
+  p: { employeeId: string; type: string; from: string; to: string; editing?: { id: string; type: string; from: Date; createdAt: Date } },
+): Promise<{ error: string } | { annual?: { days: number; fromBalance: number; fromPay: number } }> {
+  if (p.type === "annual") {
+    const employee = await prisma.employee.findFirst({ where: { id: p.employeeId, deletedAt: null } });
+    if (!employee) return { error: t.validation.employeeNotFound };
+    const year = Number(p.from.slice(0, 4));
+    const [{ leaves, absentDays }, baseKind, switches, accrual] = await Promise.all([
+      loadBalanceInputs(employee.id, year, p.editing?.id),
+      loadDayKindRule(),
+      loadScheduleSwitches(),
+      loadLeaveAccrualSettings(),
+    ]);
+    const attendanceRows = switches.rotating.has(employee.id)
+      ? await prisma.dailyAttendance.findMany({
+          where: { employeeId: employee.id, date: { gte: new Date(`${year}-01-01T00:00:00.000Z`), lte: new Date(`${year}-12-31T00:00:00.000Z`) } },
+          select: { status: true, date: true },
+        })
+      : [];
+    // an edit inside a year that is over is weighed against that year's balance, not the new year's
+    const today = new Date();
+    const now = p.editing && year < today.getFullYear() && dayStr(p.editing.from).startsWith(`${year}-`) ? new Date(year, 11, 31, 12) : today;
+    const asOfDay = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const rule = balanceRule({ rotating: switches.rotating.has(employee.id), ignoreHolidays: switches.ignoreHolidays.has(employee.id), creditHolidays: switches.creditHolidays }, baseKind, {
+      hireDate: dayStr(employee.hireDate),
+      asOf: asOfDay,
+      leaves,
+      attendance: attendanceRows.map((a) => ({ date: dayStr(a.date), status: a.status })),
+    });
+    const kindOf = rule.kindOf;
+    const check = checkAnnualLeaveRequest({
+      hireDate: dayStr(employee.hireDate),
+      leaves,
+      absentDays,
+      from: p.from,
+      to: p.to,
+      now,
+      noticeFrom: p.editing && p.editing.type === "annual" && p.from >= dayStr(p.editing.from) ? new Date(0) : p.editing?.createdAt,
+      kindOf,
+      earnedOffDays: rule.earnedOffDays,
+      annualUnits: accrual.annualUnits,
+      eligibilityMonths: accrual.eligibilityMonths,
+      annualNoticeHours: accrual.annualNoticeHours,
+    });
+    const b = t.leaves.balance;
+    if (!check.ok) {
+      const message = {
+        invalid_days: b.errInvalidDays,
+        no_working_days: b.errNoWorkingDays,
+        not_eligible: format(b.errNotEligible, { date: check.balance.eligibleOn }),
+        other_year: b.errOtherYear,
+        notice: b.errNotice,
+      }[check.reason];
+      return { error: message };
+    }
+    return { annual: { days: check.days, fromBalance: check.fromBalance, fromPay: check.fromPay } };
+  }
+
+  // Casual leave is still taken from the same balance as before (leaveCharges), with no eligibility or notice
+  // rule of its own. The only extra gate is an opt-in yearly cap (Settings, off by default): when it's on, a
+  // request that would push this calendar year's casual days over the cap is refused outright.
+  if (p.type === "casual") {
+    const [{ leaves }, baseKind, accrual] = await Promise.all([
+      loadBalanceInputs(p.employeeId, Number(p.from.slice(0, 4)), p.editing?.id),
+      loadDayKindRule(),
+      loadLeaveAccrualSettings(),
+    ]);
+    const capCheck = checkCasualLeaveCap({
+      leaves,
+      from: p.from,
+      to: p.to,
+      kindOf: baseKind,
+      capEnabled: accrual.casualCapEnabled,
+      casualDaysPerYear: accrual.casualDaysPerYear,
+    });
+    if (!capCheck.ok) {
+      return { error: format(t.leaves.balance.errCasualCap, { taken: capCheck.takenDays, days: capCheck.days, cap: capCheck.capDays }) };
+    }
+  }
+  return {};
+}
+
 export async function createLeave(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const t = await getT();
   const parsed = leaveSchema.safeParse(Object.fromEntries(formData));
@@ -141,83 +229,13 @@ export async function createLeave(_prev: ActionState, formData: FormData): Promi
     if (error) return { error };
   }
 
-  let submittedMessage = t.leaves.submitted;
-  if (parsed.data.type === "annual") {
-    const employee = await prisma.employee.findFirst({ where: { id: parsed.data.employeeId, deletedAt: null } });
-    if (!employee) return { error: t.validation.employeeNotFound };
-    const year = Number(parsed.data.from.slice(0, 4));
-    const [{ leaves, absentDays }, baseKind, switches, accrual] = await Promise.all([
-      loadBalanceInputs(employee.id, year),
-      loadDayKindRule(),
-      loadScheduleSwitches(),
-      loadLeaveAccrualSettings(),
-    ]);
-    const attendanceRows = switches.rotating.has(employee.id)
-      ? await prisma.dailyAttendance.findMany({
-          where: { employeeId: employee.id, date: { gte: new Date(`${year}-01-01T00:00:00.000Z`), lte: new Date(`${year}-12-31T00:00:00.000Z`) } },
-          select: { status: true, date: true },
-        })
-      : [];
-    const now = new Date();
-    const asOfDay = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const rule = balanceRule({ rotating: switches.rotating.has(employee.id), ignoreHolidays: switches.ignoreHolidays.has(employee.id), creditHolidays: switches.creditHolidays }, baseKind, {
-      hireDate: dayStr(employee.hireDate),
-      asOf: asOfDay,
-      leaves,
-      attendance: attendanceRows.map((a) => ({ date: dayStr(a.date), status: a.status })),
-    });
-    const kindOf = rule.kindOf;
-    const check = checkAnnualLeaveRequest({
-      hireDate: dayStr(employee.hireDate),
-      leaves,
-      absentDays,
-      from: parsed.data.from,
-      to: parsed.data.to,
-      now,
-      kindOf,
-      earnedOffDays: rule.earnedOffDays,
-      annualUnits: accrual.annualUnits,
-      eligibilityMonths: accrual.eligibilityMonths,
-      annualNoticeHours: accrual.annualNoticeHours,
-    });
-    const b = t.leaves.balance;
-    if (!check.ok) {
-      const message = {
-        invalid_days: b.errInvalidDays,
-        no_working_days: b.errNoWorkingDays,
-        not_eligible: format(b.errNotEligible, { date: check.balance.eligibleOn }),
-        other_year: b.errOtherYear,
-        notice: b.errNotice,
-      }[check.reason];
-      return { error: message };
-    }
-    submittedMessage =
-      check.fromPay > 0
-        ? format(b.submittedPartlyFromPay, { days: check.days, fromBalance: check.fromBalance, fromPay: check.fromPay })
-        : format(b.submittedFromBalance, { days: check.days });
-  }
-
-  // Casual leave is still taken from the same balance as before (leaveCharges), with no eligibility or notice
-  // rule of its own. The only extra gate is an opt-in yearly cap (Settings, off by default): when it's on, a
-  // request that would push this calendar year's casual days over the cap is refused outright.
-  if (parsed.data.type === "casual") {
-    const [{ leaves }, baseKind, accrual] = await Promise.all([
-      loadBalanceInputs(parsed.data.employeeId, Number(parsed.data.from.slice(0, 4))),
-      loadDayKindRule(),
-      loadLeaveAccrualSettings(),
-    ]);
-    const capCheck = checkCasualLeaveCap({
-      leaves,
-      from: parsed.data.from,
-      to: parsed.data.to,
-      kindOf: baseKind,
-      capEnabled: accrual.casualCapEnabled,
-      casualDaysPerYear: accrual.casualDaysPerYear,
-    });
-    if (!capCheck.ok) {
-      return { error: format(t.leaves.balance.errCasualCap, { taken: capCheck.takenDays, days: capCheck.days, cap: capCheck.capDays }) };
-    }
-  }
+  const checked = await leaveRulesCheck(t, parsed.data);
+  if ("error" in checked) return checked;
+  const submittedMessage = !checked.annual
+    ? t.leaves.submitted
+    : checked.annual.fromPay > 0
+      ? format(t.leaves.balance.submittedPartlyFromPay, checked.annual)
+      : format(t.leaves.balance.submittedFromBalance, { days: checked.annual.days });
 
   await prisma.leave.create({
     data: {
@@ -364,6 +382,82 @@ export async function applyDecideLeave(payload: LeaveDecisionPayload, actorName:
   return { success: true };
 }
 
+const updateLeaveSchema = z.object({
+  id: z.string().min(1),
+  type: leaveSchema.shape.type,
+  from: z.string().date(),
+  to: z.string().date(),
+  reason: leaveSchema.shape.reason,
+});
+
+/**
+ * Correct a leave's type, days or reason: the system admin or HR (holding "leaves") for an employee they can see — the same
+ * people who decide it, so nothing waits for approval. The decision stays. An approved leave already reached attendance and
+ * pay, so the days it gains, loses or changes are worked out again; none of them may be in a closed pay month. A permission
+ * is not edited here (it is decided by the admin on «الطلبات»), and neither is a rejected request.
+ */
+export async function updateLeave(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const t = await getT();
+  const actor = await getSession();
+  if (!actor || !canApprove(actor, "leaves")) return { error: t.validation.notAllowed };
+  const parsed = updateLeaveSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: t.validation.invalidData };
+  const { id, type, from, to, reason } = parsed.data;
+  const leave = await prisma.leave.findUnique({ where: { id }, include: { employee: true } });
+  if (!leave) return { error: t.validation.requestNotFound };
+  if (!(await canViewEmployee(actor, leave.employeeId))) return { error: t.validation.notAllowed };
+  if (leave.type === "permission" || leave.status === "rejected") return { error: t.leaves.errNotEditable };
+  // an old leave may keep a type that is no longer offered, never be moved onto one
+  if (!editableLeaveTypes(leave.type).includes(type)) return { error: t.validation.invalidData, fields: ["type"] };
+  if (to < from) return { error: t.validation.leaveRangeReversed, fields: ["to"] };
+
+  const before = { from: dayStr(leave.from), to: dayStr(leave.to) };
+  const typeChanged = type !== leave.type;
+  const moved = typeChanged || from !== before.from || to !== before.to;
+  if (!moved && reason === leave.reason) return { success: true, message: t.leaves.updated };
+
+  const oldDays = datesInRange(before.from, before.to);
+  const newDays = datesInRange(from, to);
+  const changedDays = typeChanged
+    ? [...new Set([...oldDays, ...newDays])]
+    : [...oldDays.filter((d) => d < from || d > to), ...newDays.filter((d) => d < before.from || d > before.to)];
+
+  let message = t.leaves.updated;
+  if (moved) {
+    if (leave.status === "approved") {
+      const [ctx, periods] = await Promise.all([loadPayContext(), prisma.payrollPeriod.findMany({ where: { status: "closed" } })]);
+      if (changedDays.some(lockedDayCheck(periods, ctx))) return { error: t.leaves.errEditLockedPeriod };
+    }
+    const checked = await leaveRulesCheck(t, { employeeId: leave.employeeId, type, from, to, editing: leave });
+    if ("error" in checked) return checked;
+    if (checked.annual && checked.annual.fromPay > 0) message = format(t.leaves.updatedPartlyFromPay, checked.annual);
+  }
+
+  const describe = (l: { type: typeof type; from: string; to: string; reason: string }) =>
+    `${leaveTypeLabel(l.type, t)} — ${l.from} → ${l.to}${l.reason ? ` — ${l.reason}` : ""}`;
+  await recordChangeAs(
+    actor.name,
+    {
+      module: t.nav.leaves,
+      action: t.auditActions.editLeave,
+      oldValue: describe({ type: leave.type, ...before, reason: leave.reason }),
+      newValue: describe({ type, from, to, reason }),
+      reason: `${leave.employee.name} — ${leave.employee.employeeNumber}`,
+    },
+    (tx) => tx.leave.update({ where: { id }, data: { type, from: dayDate(from), to: dayDate(to), reason } }),
+  );
+
+  if (leave.status === "approved" && moved) {
+    await recalculateLeaveDays(leave.employeeId, changedDays);
+    scheduleAttendanceEffects();
+  }
+  revalidatePath("/leaves");
+  revalidatePath("/attendance");
+  revalidatePath("/dashboard");
+  revalidatePath("/audit-log");
+  return { success: true, message };
+}
+
 /**
  * Admin-only: remove a leave request after it has been decided. Not routed
  * through `gate` — nobody else may delete these, not even by request. An
@@ -389,11 +483,7 @@ export async function deleteLeave(id: string): Promise<ActionState> {
   );
 
   if (leave.status === "approved") {
-    await recalculateRange(
-      leave.employeeId,
-      leave.from.toISOString().slice(0, 10),
-      leave.to.toISOString().slice(0, 10),
-    );
+    await recalculateLeaveDays(leave.employeeId, datesInRange(dayStr(leave.from), dayStr(leave.to)));
   }
 
   revalidatePath("/leaves");

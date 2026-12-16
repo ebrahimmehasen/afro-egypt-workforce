@@ -107,10 +107,10 @@ export function trackedAbsentDays(rows: { status: string; date: string }[]): str
   return rows.filter((r) => r.status === "absent" && r.date >= ABSENCE_TRACKING_FROM).map((r) => r.date);
 }
 
-/** One employee's leaves and tracked absences in the shape leave-balance.ts reads, from the database. */
-export async function loadBalanceInputs(employeeId: string, year: number): Promise<{ leaves: BalanceLeave[]; absentDays: string[] }> {
+/** One employee's leaves and tracked absences in the shape leave-balance.ts reads, from the database (without the leave being edited). */
+export async function loadBalanceInputs(employeeId: string, year: number, excludeLeaveId?: string): Promise<{ leaves: BalanceLeave[]; absentDays: string[] }> {
   const [leaves, absences] = await Promise.all([
-    prisma.leave.findMany({ where: { employeeId }, select: { type: true, status: true, from: true, to: true } }),
+    prisma.leave.findMany({ where: { employeeId, ...(excludeLeaveId ? { id: { not: excludeLeaveId } } : {}) }, select: { type: true, status: true, from: true, to: true } }),
     prisma.dailyAttendance.findMany({
       where: { employeeId, status: "absent", date: { gte: new Date(`${year}-01-01T00:00:00.000Z`), lte: new Date(`${year}-12-31T00:00:00.000Z`) } },
       select: { status: true, date: true },

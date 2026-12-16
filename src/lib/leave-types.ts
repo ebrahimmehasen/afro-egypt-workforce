@@ -11,4 +11,7 @@ export const RETIRED_LEAVE_TYPES: LeaveType[] = ["permission"];
 /** The types a new request may carry, in the order the form lists them. */
 export const NEW_LEAVE_TYPES: LeaveType[] = ["annual", "casual", "sick", "day_by_day"];
 
+/** The types an existing leave may be given: the ones offered now, and the one it already has. */
+export const editableLeaveTypes = (current: LeaveType): LeaveType[] => (NEW_LEAVE_TYPES.includes(current) ? NEW_LEAVE_TYPES : [current, ...NEW_LEAVE_TYPES]);
+
 export const isRetiredLeaveType = (type: string): boolean => (RETIRED_LEAVE_TYPES as string[]).includes(type);

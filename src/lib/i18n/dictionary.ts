@@ -643,6 +643,12 @@ export interface Dictionary {
     };
     colPaper: string;
     printPaper: string;
+    editTitle: string;
+    editApprovedHint: string;
+    updated: string;
+    updatedPartlyFromPay: string;
+    errNotEditable: string;
+    errEditLockedPeriod: string;
     errOutsideHours: string;
     errOverlap: string;
     errDayOff: string;
@@ -1956,6 +1962,7 @@ export interface Dictionary {
     editMission: string;
     deleteMission: string;
     deleteLeave: string;
+    editLeave: string;
     approveLeave: string;
     rejectLeave: string;
     classifyExit: string;
