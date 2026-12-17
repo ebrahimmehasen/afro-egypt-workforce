@@ -307,8 +307,8 @@ export function buildDepartmentReport(input: {
   const leaveRows = deptLeaves
     .map((l) => {
       const e = byId.get(l.employeeId)!;
-      // the days of the leave inside the range, counted the way the balance counts them (working days
-      // only)
+      // the days of the leave inside the range, counted the way the balance counts them (working days, plus a
+      // weekly day off between two of them; never a public holiday)
       const days = requestDays(l.from > from ? l.from : from, l.to < to ? l.to : to, kindOfDay);
       return { employeeNumber: e.employeeNumber, name: e.name, type: l.type, from: l.from, to: l.to, days, status: l.status };
     })

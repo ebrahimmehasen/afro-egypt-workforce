@@ -181,8 +181,8 @@ function reasonFor(item: PayItem, pay?: DayPay, hasPermission = false): string {
  * Zero amounts (e.g. no salary entered yet) are left out rather than posted as empty rows.
  *
  * `charge` is what the annual-leave balance made of the day (see leaveCharges): a day of absence the balance
- * covered costs no pay at all; one it couldn't cover is charged by the pay type's absence table as before. A
- * weekly day off or a holiday is never a day of absence, inside a leave or not.
+ * covered costs no pay at all; one it couldn't cover is charged by the pay type's absence table as before; and a
+ * weekly day off inside a leave (Friday between Thursday and Saturday) is charged like the leave's other days.
  */
 export function systemEntriesFor(
   day: AttendanceDay,
@@ -202,7 +202,8 @@ export function systemEntriesFor(
   const deductions: SystemDeduction[] = [];
   const additions: SystemAddition[] = [];
 
-  const days = kind === "workday" ? absenceDaysCharged(day.status, leave, day.scheduledStart, rules, options) : 0;
+  const chargeable = kind === "workday" || Boolean(charge?.sandwiched);
+  const days = chargeable ? absenceDaysCharged(day.status, leave, day.scheduledStart, rules, options) : 0;
   if (days > 0) {
     // taken from the annual-leave balance: the day off is paid
     if (charge?.coveredByBalance) return { deductions, additions };
@@ -214,7 +215,7 @@ export function systemEntriesFor(
         date: day.date,
         type: "absence",
         amount,
-        reason: `${
+        reason: `${charge?.sandwiched ? "إجازة أسبوعية بين أيام الإجازة — " : ""}${
           days === rules.permittedAbsenceDays && leave ? `غياب بإذن معتمد مسبقاً — اليوم × ${fmt(days)}` : `غياب بدون إذن مسبق — اليوم × ${fmt(days)}`
         } (مفيش رصيد إجازة يغطيه)`,
       });

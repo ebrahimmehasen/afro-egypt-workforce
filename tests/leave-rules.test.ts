@@ -131,8 +131,10 @@ describe.skipIf(!sampleDb)("filing a leave", () => {
     await clear();
   });
 
-  it("a casual leave of more than 2 working days is refused, in one request or joined to the one before it", async () => {
-    const days = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(dayOffset).filter(working);
+  it("a casual leave of more than 2 days is refused, in one request or joined to the one before it", async () => {
+    // three working days with nothing between them, so that the dates are the days counted
+    const first = Array.from({ length: 30 }, (_, i) => i + 1).find((n) => [n, n + 1, n + 2].every((d) => working(dayOffset(d))))!;
+    const days = [first, first + 1, first + 2].map(dayOffset);
     const tooLong = format(ar.leaves.balance.errCasualInARow, { days: 3, cap: 2 });
     expect(await file({ type: "casual", from: days[0], to: days[2] })).toEqual({ error: tooLong });
     expect(await saved()).toEqual([]);

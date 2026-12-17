@@ -150,10 +150,10 @@ describe("the monthly balance", () => {
 });
 
 describe("which days a leave counts", () => {
-  it("Thursday to Saturday is 2 days: the Friday between them doesn't count", () => {
+  it("Thursday to Saturday is 3 days: the Friday between them counts", () => {
     // Thu 22 Oct, Fri 23 Oct, Sat 24 Oct
-    expect(chargedLeaveDays("2026-10-22", "2026-10-24", kindOf)).toEqual(["2026-10-22", "2026-10-24"]);
-    expect(requestDays("2026-10-22", "2026-10-24", kindOf)).toBe(2);
+    expect(chargedLeaveDays("2026-10-22", "2026-10-24", kindOf).map((d) => d.day)).toEqual(["2026-10-22", "2026-10-23", "2026-10-24"]);
+    expect(requestDays("2026-10-22", "2026-10-24", kindOf)).toBe(3);
   });
 
   it("a Friday at the edge of the leave is not counted", () => {
@@ -163,8 +163,8 @@ describe("which days a leave counts", () => {
 
   it("a public holiday is never counted, even between leave days", () => {
     expect(requestDays("2026-10-20", "2026-10-22", kindOf)).toBe(2); // Tue, (Wed holiday), Thu
-    // Tue 20 .. Sat 24: Tue, Thu, Sat — not the Wednesday holiday nor the Friday
-    expect(requestDays("2026-10-20", "2026-10-24", kindOf)).toBe(3);
+    // Tue 20 .. Sat 24: Tue, Thu, Fri (between Thu and Sat), Sat — not the Wednesday holiday
+    expect(requestDays("2026-10-20", "2026-10-24", kindOf)).toBe(4);
   });
 
   it("a period that is nothing but a Friday or a holiday has no day to count", () => {
@@ -178,7 +178,7 @@ describe("any absence takes from the balance first, then from pay", () => {
 
   it("an absent day without leave is covered by the balance while a whole day is left", () => {
     const charges = leaveCharges({ hireDate: hire, leaves: [], absentDays: ["2026-10-05"], year: 2026, upTo: "2026-10-31", kindOf });
-    expect(charges.get("2026-10-05")).toEqual({ coveredByBalance: true });
+    expect(charges.get("2026-10-05")).toEqual({ coveredByBalance: true, sandwiched: false });
   });
 
   it("days are taken oldest first; once the balance is used up the rest fall to pay", () => {
@@ -210,16 +210,17 @@ describe("any absence takes from the balance first, then from pay", () => {
     expect(mission.size).toBe(0);
   });
 
-  it("the Friday inside a Thursday-to-Saturday leave takes nothing", () => {
+  it("the Friday inside a Thursday-to-Saturday leave is charged too, and marked as such", () => {
     const charges = leaveCharges({ hireDate: hire, leaves: [annual("2026-10-22", "2026-10-24")], absentDays: [], year: 2026, upTo: "2026-10-31", kindOf });
-    expect([...charges.keys()]).toEqual(["2026-10-22", "2026-10-24"]);
+    expect(charges.get("2026-10-23")).toEqual({ coveredByBalance: true, sandwiched: true });
+    expect(charges.size).toBe(3);
   });
 
-  it("with no balance at all, a Thursday-to-Saturday leave is 2 days charged to pay", () => {
+  it("with no balance at all, a Thursday-to-Saturday leave is 3 days charged to pay", () => {
     // not yet 6 months: nothing accrued
     const charges = leaveCharges({ hireDate: "2026-06-01", leaves: [annual("2026-10-22", "2026-10-24")], absentDays: [], year: 2026, upTo: "2026-10-31", kindOf });
     expect([...charges.values()].every((c) => !c.coveredByBalance)).toBe(true);
-    expect(charges.size).toBe(2);
+    expect(charges.size).toBe(3);
   });
 
   it("an \"absent\" record on a Friday or a holiday takes nothing from the balance", () => {
@@ -281,16 +282,16 @@ describe("filing an annual leave", () => {
   });
 
   it("accepts more than the balance: what it covers comes from it, the rest is charged to pay", () => {
-    // Sun 18 Oct .. Sat 14 Nov = 28 calendar days; its 4 Fridays and the 21 Oct holiday
-    // don't count -> 23 days, of which the balance covers 17
-    expect(check({ from: "2026-10-18", to: "2026-11-14" })).toMatchObject({ ok: true, days: 23, fromBalance: 17, fromPay: 6 });
+    // Sun 18 Oct .. Sat 14 Nov = 28 calendar days; its 4 Fridays all sit between leave days so they count,
+    // the 21 Oct holiday doesn't -> 27 days, of which the balance covers 17
+    expect(check({ from: "2026-10-18", to: "2026-11-14" })).toMatchObject({ ok: true, days: 27, fromBalance: 17, fromPay: 10 });
   });
 
   it("counts requests already on file, so the split moves as the balance is reserved", () => {
-    // Sun 1 .. Thu 12 Nov is 11 days held (Fri 6 Nov doesn't count) -> 17.5 - 11 = 6.5, 6 available
+    // Sun 1 .. Thu 12 Nov is 12 days held (Fri 6 Nov sits between leave days) -> 17.5 - 12 = 5.5, 5 available
     const leaves = [annual("2026-11-01", "2026-11-12", "pending")];
-    // Sat 24 .. Sat 31 Oct is 7 days (Fri 30 doesn't count): 6 from the balance, 1 charged to pay
-    expect(check({ leaves, from: "2026-10-24", to: "2026-10-31" })).toMatchObject({ ok: true, days: 7, fromBalance: 6, fromPay: 1 });
+    // Sun 25 .. Sat 31 Oct is 7 days (Fri 30 between): 5 from the balance, 2 charged to pay
+    expect(check({ leaves, from: "2026-10-25", to: "2026-10-31" })).toMatchObject({ ok: true, days: 7, fromBalance: 5, fromPay: 2 });
   });
 
   it("needs 48 hours' notice: 36 hours before is refused, 60 hours before is fine, exactly 48 is enough", () => {
@@ -467,8 +468,9 @@ describe("the casual-leave limits (Settings switch, on by default)", () => {
       expect(ask([], "2026-11-01", "2026-11-03")).toEqual({ ok: false, reason: "in_a_row", days: 3, capDays: 2 });
     });
 
-    it("the days off inside or around a request neither count nor break the run", () => {
-      expect(ask([], "2026-11-05", "2026-11-07").ok).toBe(true); // Thu, (Fri), Sat = 2
+    it("a Friday inside a request counts, as in the balance; one between two requests doesn't, nor does it break the run", () => {
+      expect(ask([], "2026-11-05", "2026-11-07")).toMatchObject({ ok: false, reason: "in_a_row", days: 3 }); // Thu, Fri, Sat
+      expect(ask([casual("2026-11-05", "2026-11-05")], "2026-11-07", "2026-11-07").ok).toBe(true); // Thu, then Sat = 2
       expect(ask([casual("2026-11-04", "2026-11-05")], "2026-11-07", "2026-11-07")).toMatchObject({ ok: false, reason: "in_a_row", days: 3 }); // Wed, Thu, (Fri), Sat
       expect(ask([], "2026-11-05", "2026-11-07", () => "workday")).toMatchObject({ ok: false, days: 3 }); // a rotating day off: Friday is worked
     });

@@ -87,12 +87,12 @@ describe("the day-by-day view", () => {
   const kindOf = (d: string) => dayKind(d, [5], [{ from: "2026-12-09", to: "2026-12-10" }]);
   const leave = (over: Record<string, unknown>) => ({ id: "L1", employeeId: "E1", type: "annual", status: "approved", from: "2026-12-02", to: "2026-12-06", ...over });
 
-  it("splits a multi-day leave into its days, in order, without counting the weekly day off inside the range", () => {
-    // Wed 2 → Sun 6: Fri 4 is a day off, so it doesn't count
+  it("splits a multi-day leave into its days, in order, counting the weekly day off inside the range", () => {
+    // Wed 2 → Sun 6: Fri 4 sits between working days, so it counts
     const rows = leaveDayRows(leave({}), kindOf);
     expect(rows.map((r) => r.date)).toEqual(["2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]);
     expect(rows.map((r) => r.kind)).toEqual(["workday", "workday", "weekly_off", "workday", "workday"]);
-    expect(rows.map((r) => r.counted)).toEqual([true, true, false, true, true]);
+    expect(rows.map((r) => r.counted)).toEqual([true, true, true, true, true]);
     expect(rows.every((r) => r.leaveId === "L1" && r.employeeId === "E1")).toBe(true);
   });
   it("a day off at the edge of the range is listed but not counted", () => {
