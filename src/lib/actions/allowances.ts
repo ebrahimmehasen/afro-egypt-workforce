@@ -11,23 +11,24 @@ import { nextId } from "@/lib/id";
 import { ActionState } from "@/hooks/use-action-feedback";
 import { getT } from "@/lib/i18n";
 import { allowanceTypeLabel } from "@/lib/i18n/labels";
+import { scheduleAttendanceEffects } from "@/lib/attendance-effects";
+import type { AllowanceType } from "@/lib/types";
 
-const allowanceSchema = z
-  .object({
-    employeeId: z.string().min(1),
-    type: z.enum(["transport", "meal", "fixed", "incentive", "bonus"]),
-    amount: z.coerce.number().positive(),
-    effectiveYear: z.coerce.number().int().min(2020).max(2100).optional(),
-    effectiveMonth: z.coerce.number().int().min(1).max(12).optional(),
-    notes: z.string().optional(),
-  })
-  // a bonus is paid once — it needs a target month
-  .refine((d) => d.type !== "bonus" || (d.effectiveYear && d.effectiveMonth), {
-    path: ["effectiveMonth"],
-    message: "bonus needs a target month",
-  });
+// recurring allowances only: a bonus goes through the system admin's approval (bonus-requests.ts)
+const allowanceSchema = z.object({
+  employeeId: z.string().min(1),
+  type: z.enum(["transport", "meal", "fixed", "incentive"]),
+  amount: z.coerce.number().positive(),
+  notes: z.string().optional(),
+});
 
-type AllowancePayload = z.infer<typeof allowanceSchema> & { id: string };
+/** A change request filed before bonuses got their own approval can still carry a bonus and its month. */
+type AllowancePayload = Omit<z.infer<typeof allowanceSchema>, "type"> & {
+  id: string;
+  type: AllowanceType;
+  effectiveYear?: number;
+  effectiveMonth?: number;
+};
 
 export async function createAllowance(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const t = await getT();
@@ -105,11 +106,21 @@ export async function applyDeleteAllowance(payload: { id: string }, actorName: s
   const t = await getT();
   const existing = await prisma.allowance.findUnique({ where: { id: payload.id } });
   if (!existing) return { error: t.validation.notFound };
+  // a bonus already paid with a closed month stays on file as it was paid
+  if (existing.type === "bonus" && existing.effectiveYear && existing.effectiveMonth) {
+    const period = await prisma.payrollPeriod.findUnique({ where: { year_month: { year: existing.effectiveYear, month: existing.effectiveMonth } } });
+    if (period?.status === "closed") return { error: t.bonuses.errDeleteClosed };
+  }
   await recordChangeAs(
     actorName,
     { module: t.nav.deductions, action: t.auditActions.deleteAllowance, oldValue: `${allowanceTypeLabel(existing.type, t)} — ${existing.amount} EGP` },
     (tx) => tx.allowance.delete({ where: { id: payload.id } }),
   );
   revalidatePath("/deductions");
+  if (existing.type === "bonus") {
+    revalidatePath("/bonuses");
+    // it leaves any calculated (not yet approved) payroll too
+    scheduleAttendanceEffects({ payrollChanged: true });
+  }
   return { success: true };
 }

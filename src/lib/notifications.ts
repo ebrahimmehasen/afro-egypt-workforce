@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { HR_APPROVALS, canApprove, canReviewRequest, hasPermission, reviewsRequests } from "@/lib/permissions";
+import { HR_APPROVALS, canApprove, canDecideBonuses, canReviewRequest, hasPermission, reviewsRequests } from "@/lib/permissions";
 import { format, getT } from "@/lib/i18n";
 import { leaveTypeLabel } from "@/lib/i18n/labels";
 import { User } from "@/lib/types";
@@ -8,6 +8,7 @@ import { canSeeOverdueReturn, loadOverdueReturns } from "@/lib/overdue-return";
 import { canSeeAbsenceCheck, loadAbsenceCheckDays } from "@/lib/absence-check";
 import { isCaseProofReviewer } from "@/lib/case-proof/audience";
 import { REVIEW_NOTIFY_FROM } from "@/lib/notification-store";
+import { monthKey } from "@/lib/bonus-requests";
 
 export interface AppNotification {
   id: string;
@@ -307,6 +308,31 @@ export async function getNotifications(user: User): Promise<NotificationFeed> {
       actionable: false,
       tone: approved ? "success" : "danger",
     });
+  }
+
+  // a bonus HR made waits on the system admin; whoever made it hears the decision
+  const bonusRows = await prisma.bonusRequest.findMany(
+    canDecideBonuses(user)
+      ? { where: { status: "pending" }, orderBy: { createdAt: "desc" }, take: MAX_PENDING }
+      : { where: { requestedById: user.id, status: { in: ["approved", "rejected"] }, decidedAt: { gte: since } }, orderBy: { decidedAt: "desc" }, take: PER_KIND },
+  );
+  if (bonusRows.length > 0) {
+    const people = await prisma.employee.findMany({ where: { id: { in: bonusRows.map((r) => r.employeeId) } }, select: { id: true, name: true } });
+    const nameOf = new Map(people.map((e) => [e.id, e.name]));
+    for (const r of bonusRows) {
+      const pending = r.status === "pending";
+      const approved = r.status === "approved";
+      if (pending) pendingCount++;
+      items.push({
+        id: pending ? `bonus-pending-${r.id}` : `bonus-decided-${r.id}-${r.status}`,
+        title: pending ? t.notifications.bonusPending : approved ? t.notifications.bonusApproved : t.notifications.bonusRejected,
+        body: `${nameOf.get(r.employeeId) ?? r.employeeId} — ${r.amount} EGP — ${monthKey(r.year, r.month)}${r.status === "rejected" && r.decisionNote ? ` — ${r.decisionNote}` : ""}`,
+        at: (r.decidedAt ?? r.createdAt).toISOString(),
+        href: "/bonuses",
+        actionable: pending,
+        tone: pending ? "info" : approved ? "success" : "danger",
+      });
+    }
   }
 
   items.sort((a, b) => (a.at < b.at ? 1 : -1));

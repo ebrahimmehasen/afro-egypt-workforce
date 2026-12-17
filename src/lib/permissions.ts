@@ -60,9 +60,9 @@ export function hasPermission(user: SessionLike, key: PermissionKey): boolean {
   return Array.isArray(user.permissions) && user.permissions.includes(key);
 }
 
-/** The pages a user can open: their role's pages, plus Case proof for the admin, a department head with the switch on, and an HR account with its view switch on (see canViewCaseProofNav). */
+/** The pages a user can open: their role's pages, plus the bonuses for the admin and HR, plus Case proof for the admin, a department head with the switch on, and an HR account with its view switch on (see canViewCaseProofNav). */
 export function allowedNavPaths(user: SessionLike): string[] {
-  const base = basePaths(user);
+  const base = canFileBonuses(user) ? [...basePaths(user), "/bonuses"] : basePaths(user);
   return canViewCaseProofNav(user) ? [...base, "/case-proof"] : base;
 }
 
@@ -130,6 +130,16 @@ export function canReviewRequest(user: SessionLike, actionKey: string): boolean 
 /** Whether `user` reviews any requests at all (the admin, or HR approving leaves or deductions). */
 export function reviewsRequests(user: SessionLike): boolean {
   return Object.values(HR_APPROVALS).some((p) => canApprove(user, p));
+}
+
+/** Who opens /bonuses and makes a bonus: the system admin, or a working HR account (one granted something), whose bonus waits for the admin. */
+export function canFileBonuses(user: SessionLike): boolean {
+  return user.role === "admin" || (user.role === "hr" && !isSelfService(user));
+}
+
+/** A bonus is approved or rejected by the system admin alone, never by HR. */
+export function canDecideBonuses(user: SessionLike): boolean {
+  return user.role === "admin";
 }
 
 /** Only a true admin manages logins and permission grants — never delegable. */

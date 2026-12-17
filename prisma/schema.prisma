@@ -1322,3 +1322,29 @@ model AdvanceRequest {
   @@index([employeeId])
   @@index([status])
 }
+
+/// «مكافأة»: made by the system admin (approved at once) or by HR, whose bonus reaches pay only once the admin approves it.
+/// Approval posts one one-off `bonus` Allowance for the chosen pay month; until then payroll never reads this row.
+model BonusRequest {
+  id            String        @id @default(cuid())
+  employeeId    String
+  amount        Int
+  /// the pay month it is paid with
+  year          Int
+  month         Int // 1-12
+  reason        String        @db.Text
+  status        RequestStatus @default(pending)
+  requestedById String
+  /// display name at request time
+  requestedBy   String
+  decidedBy     String?
+  decidedAt     DateTime?
+  decisionNote  String?       @db.Text
+  /// the allowance posted on approval; when that row no longer exists, the bonus was removed afterwards
+  allowanceId   String?       @unique
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([employeeId])
+  @@index([status])
+}

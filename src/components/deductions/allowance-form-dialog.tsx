@@ -25,16 +25,10 @@ function SubmitButton() {
   return <Button type="submit" disabled={pending}>{pending ? t.common.saving : t.deductions.submitAllowance}</Button>;
 }
 
-const ALLOWANCE_TYPES: AllowanceType[] = ["transport", "meal", "fixed", "incentive", "bonus"];
-const selectCls = "h-10 rounded-md border border-input bg-background px-3 text-sm";
+// a bonus is made on its own page (/bonuses)
+const ALLOWANCE_TYPES: AllowanceType[] = ["transport", "meal", "fixed", "incentive"];
 
-export function AllowanceFormDialog({
-  employees,
-  currentPeriod,
-}: {
-  employees: Employee[];
-  currentPeriod: { year: number; month: number };
-}) {
+export function AllowanceFormDialog({ employees }: { employees: Employee[] }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<AllowanceType>("incentive");
@@ -48,8 +42,6 @@ export function AllowanceFormDialog({
     incentive: t.allowanceTypes.incentive,
     bonus: t.allowanceTypes.bonus,
   };
-
-  const years = [currentPeriod.year - 1, currentPeriod.year, currentPeriod.year + 1];
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -73,31 +65,8 @@ export function AllowanceFormDialog({
                 ))}
               </SelectContent>
             </Select>
-            {type === "bonus" ? (
-              <p className="text-xs text-muted-foreground">{t.deductions.bonusHint}</p>
-            ) : (
-              <p className="text-xs text-muted-foreground">{t.deductions.recurringHint}</p>
-            )}
+            <p className="text-xs text-muted-foreground">{t.deductions.recurringHint}</p>
           </div>
-
-          {type === "bonus" && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="alw-month">{t.deductions.bonusMonth}</Label>
-                <select id="alw-month" name="effectiveMonth" defaultValue={String(currentPeriod.month)} className={selectCls}>
-                  {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
-                    <option key={m} value={m}>{m}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="alw-year">{t.deductions.bonusYear}</Label>
-                <select id="alw-year" name="effectiveYear" defaultValue={String(currentPeriod.year)} className={selectCls}>
-                  {years.map((y) => <option key={y} value={y}>{y}</option>)}
-                </select>
-              </div>
-            </div>
-          )}
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="amount">{t.deductions.formAmount}</Label>

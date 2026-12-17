@@ -117,6 +117,7 @@ export const NAV_ITEMS = [
   { href: "/requests", key: "requests", icon: "ClipboardList" },
   { href: "/case-proof", key: "caseProof", icon: "Camera" },
   { href: "/deductions", key: "deductions", icon: "MinusCircle" },
+  { href: "/bonuses", key: "bonuses", icon: "Gift" },
   { href: "/payroll", key: "payroll", icon: "Wallet" },
   { href: "/reports", key: "reports", icon: "FileBarChart" },
   { href: "/workforce-cost", key: "workforceCost", icon: "TrendingUp" },

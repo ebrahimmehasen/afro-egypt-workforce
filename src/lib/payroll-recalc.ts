@@ -206,6 +206,7 @@ async function employeeReasons(employeeId: string, approvedAt: Date, from: Date,
   const en = getDictionary("en");
   const deductionModules = [ar.nav.deductions, en.nav.deductions];
   const overtimeModules = [ar.nav.overtime, en.nav.overtime];
+  const bonusModules = [ar.nav.bonuses, en.nav.bonuses, ...deductionModules];
 
   const [deductions, overtimes, allowances] = await Promise.all([
     prisma.deduction.findMany({ where: { employeeId, date: { gte: from, lt: to } } }),
@@ -237,7 +238,7 @@ async function employeeReasons(employeeId: string, approvedAt: Date, from: Date,
   }
   for (const a of allowances) {
     if (a.createdAt > approvedAt) {
-      reasons.push({ source: "allowance", action: "created", type: a.type, amount: a.amount, date: dayStr(a.createdAt), at: a.createdAt.toISOString(), actorName: await findActorName(deductionModules, a.createdAt) });
+      reasons.push({ source: "allowance", action: "created", type: a.type, amount: a.amount, date: dayStr(a.createdAt), at: a.createdAt.toISOString(), actorName: await findActorName(a.type === "bonus" ? bonusModules : deductionModules, a.createdAt) });
     }
   }
   return reasons;

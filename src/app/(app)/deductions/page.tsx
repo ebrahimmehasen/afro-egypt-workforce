@@ -1,7 +1,6 @@
 import { getDb } from "@/lib/data";
 import { loadMidDayInputs, midDayForDay } from "@/lib/mid-day-view";
 import { requireAccess } from "@/lib/auth";
-import { currentYearMonth } from "@/lib/today";
 import { hasPermission } from "@/lib/permissions";
 import { employeesInScope, rowsInScope, viewerScope } from "@/lib/scope";
 import { getT } from "@/lib/i18n";
@@ -56,13 +55,8 @@ export default async function DeductionsPage({
       midDayInputs(employeeId, date),
     );
   });
-  const allowances = rowsInScope(scope, db.allowances);
-
-  // default the bonus month to the open (draft) period, else the real month
-  const openPeriod = db.payrollPeriods.find((p) => p.status === "draft" || p.status === "calculated");
-  const bonusPeriod = openPeriod
-    ? { year: openPeriod.year, month: openPeriod.month }
-    : currentYearMonth();
+  // the recurring ones: a bonus lives on /bonuses
+  const allowances = rowsInScope(scope, db.allowances).filter((a) => a.type !== "bonus");
 
   return (
     <div className="flex flex-col gap-6">
@@ -93,7 +87,7 @@ export default async function DeductionsPage({
         <TabsContent value="allowances" className="flex flex-col gap-4">
           {canManage && (
             <div className="flex justify-end">
-              <AllowanceFormDialog employees={employees} currentPeriod={bonusPeriod} />
+              <AllowanceFormDialog employees={employees} />
             </div>
           )}
           <AllowancesTable allowances={allowances} employees={employees} canManage={canManage} />
