@@ -150,10 +150,10 @@ describe("the monthly balance", () => {
 });
 
 describe("which days a leave counts", () => {
-  it("Thursday to Saturday is 3 days: the Friday between them counts", () => {
+  it("Thursday to Saturday is 2 days: the Friday between them doesn't count", () => {
     // Thu 22 Oct, Fri 23 Oct, Sat 24 Oct
-    expect(chargedLeaveDays("2026-10-22", "2026-10-24", kindOf).map((d) => d.day)).toEqual(["2026-10-22", "2026-10-23", "2026-10-24"]);
-    expect(requestDays("2026-10-22", "2026-10-24", kindOf)).toBe(3);
+    expect(chargedLeaveDays("2026-10-22", "2026-10-24", kindOf)).toEqual(["2026-10-22", "2026-10-24"]);
+    expect(requestDays("2026-10-22", "2026-10-24", kindOf)).toBe(2);
   });
 
   it("a Friday at the edge of the leave is not counted", () => {
@@ -163,8 +163,8 @@ describe("which days a leave counts", () => {
 
   it("a public holiday is never counted, even between leave days", () => {
     expect(requestDays("2026-10-20", "2026-10-22", kindOf)).toBe(2); // Tue, (Wed holiday), Thu
-    // Tue 20 .. Sat 24: Tue, Thu, Fri (between Thu and Sat), Sat — not the Wednesday holiday
-    expect(requestDays("2026-10-20", "2026-10-24", kindOf)).toBe(4);
+    // Tue 20 .. Sat 24: Tue, Thu, Sat — not the Wednesday holiday nor the Friday
+    expect(requestDays("2026-10-20", "2026-10-24", kindOf)).toBe(3);
   });
 
   it("a period that is nothing but a Friday or a holiday has no day to count", () => {
@@ -178,7 +178,7 @@ describe("any absence takes from the balance first, then from pay", () => {
 
   it("an absent day without leave is covered by the balance while a whole day is left", () => {
     const charges = leaveCharges({ hireDate: hire, leaves: [], absentDays: ["2026-10-05"], year: 2026, upTo: "2026-10-31", kindOf });
-    expect(charges.get("2026-10-05")).toEqual({ coveredByBalance: true, sandwiched: false });
+    expect(charges.get("2026-10-05")).toEqual({ coveredByBalance: true });
   });
 
   it("days are taken oldest first; once the balance is used up the rest fall to pay", () => {
@@ -210,17 +210,16 @@ describe("any absence takes from the balance first, then from pay", () => {
     expect(mission.size).toBe(0);
   });
 
-  it("the Friday inside a Thursday-to-Saturday leave is charged too, and marked as such", () => {
+  it("the Friday inside a Thursday-to-Saturday leave takes nothing", () => {
     const charges = leaveCharges({ hireDate: hire, leaves: [annual("2026-10-22", "2026-10-24")], absentDays: [], year: 2026, upTo: "2026-10-31", kindOf });
-    expect(charges.get("2026-10-23")).toEqual({ coveredByBalance: true, sandwiched: true });
-    expect(charges.size).toBe(3);
+    expect([...charges.keys()]).toEqual(["2026-10-22", "2026-10-24"]);
   });
 
-  it("with no balance at all, a Thursday-to-Saturday leave is 3 days charged to pay", () => {
+  it("with no balance at all, a Thursday-to-Saturday leave is 2 days charged to pay", () => {
     // not yet 6 months: nothing accrued
     const charges = leaveCharges({ hireDate: "2026-06-01", leaves: [annual("2026-10-22", "2026-10-24")], absentDays: [], year: 2026, upTo: "2026-10-31", kindOf });
     expect([...charges.values()].every((c) => !c.coveredByBalance)).toBe(true);
-    expect(charges.size).toBe(3);
+    expect(charges.size).toBe(2);
   });
 
   it("an \"absent\" record on a Friday or a holiday takes nothing from the balance", () => {
@@ -282,16 +281,16 @@ describe("filing an annual leave", () => {
   });
 
   it("accepts more than the balance: what it covers comes from it, the rest is charged to pay", () => {
-    // Sun 18 Oct .. Sat 14 Nov = 28 calendar days; its 4 Fridays all sit between leave days so they count,
-    // the 21 Oct holiday doesn't -> 27 days, of which the balance covers 17
-    expect(check({ from: "2026-10-18", to: "2026-11-14" })).toMatchObject({ ok: true, days: 27, fromBalance: 17, fromPay: 10 });
+    // Sun 18 Oct .. Sat 14 Nov = 28 calendar days; its 4 Fridays and the 21 Oct holiday
+    // don't count -> 23 days, of which the balance covers 17
+    expect(check({ from: "2026-10-18", to: "2026-11-14" })).toMatchObject({ ok: true, days: 23, fromBalance: 17, fromPay: 6 });
   });
 
   it("counts requests already on file, so the split moves as the balance is reserved", () => {
-    // Sun 1 .. Thu 12 Nov is 12 days held (Fri 6 Nov sits between leave days) -> 17.5 - 12 = 5.5, 5 available
+    // Sun 1 .. Thu 12 Nov is 11 days held (Fri 6 Nov doesn't count) -> 17.5 - 11 = 6.5, 6 available
     const leaves = [annual("2026-11-01", "2026-11-12", "pending")];
-    // Sun 25 .. Sat 31 Oct is 7 days (Fri 30 between): 5 from the balance, 2 charged to pay
-    expect(check({ leaves, from: "2026-10-25", to: "2026-10-31" })).toMatchObject({ ok: true, days: 7, fromBalance: 5, fromPay: 2 });
+    // Sat 24 .. Sat 31 Oct is 7 days (Fri 30 doesn't count): 6 from the balance, 1 charged to pay
+    expect(check({ leaves, from: "2026-10-24", to: "2026-10-31" })).toMatchObject({ ok: true, days: 7, fromBalance: 6, fromPay: 1 });
   });
 
   it("needs 48 hours' notice: 36 hours before is refused, 60 hours before is fine, exactly 48 is enough", () => {
@@ -424,7 +423,7 @@ describe("annualNoticeHours can be changed (Settings)", () => {
   });
 });
 
-describe("the casual-leave yearly cap (Settings switch, off by default)", () => {
+describe("the casual-leave limits (Settings switch, on by default)", () => {
   const casual = (from: string, to: string, status: BalanceLeave["status"] = "approved"): BalanceLeave => ({ type: "casual", status, from, to });
 
   it("off: any number of casual days is accepted, even far past a would-be cap", () => {
@@ -442,8 +441,8 @@ describe("the casual-leave yearly cap (Settings switch, off by default)", () => 
     const leaves = [casual("2026-01-05", "2026-01-06"), casual("2026-02-05", "2026-02-05"), casual("2026-03-05", "2026-03-05")]; // 4 days already
     const check = checkCasualLeaveCap({ leaves, from: "2026-04-05", to: "2026-04-06", capEnabled: true, casualDaysPerYear: 6 }); // +2 would be 6, fine
     expect(check).toMatchObject({ ok: true, days: 2, takenDays: 4 });
-    const over = checkCasualLeaveCap({ leaves, from: "2026-04-05", to: "2026-04-07", capEnabled: true, casualDaysPerYear: 6 }); // +3 would be 7, over
-    expect(over).toMatchObject({ ok: false, days: 3, takenDays: 4, capDays: 6 });
+    const over = checkCasualLeaveCap({ leaves, from: "2026-04-05", to: "2026-04-06", capEnabled: true, casualDaysPerYear: 5 }); // over 5
+    expect(over).toMatchObject({ ok: false, reason: "year", days: 2, takenDays: 4, capDays: 5 });
   });
 
   it("a rejected casual leave doesn't count against the cap; a different year's casual leave doesn't either", () => {
@@ -457,5 +456,38 @@ describe("the casual-leave yearly cap (Settings switch, off by default)", () => 
       { type: "sick", status: "approved", from: "2026-01-06", to: "2026-01-06" },
     ];
     expect(checkCasualLeaveCap({ leaves, from: "2026-02-05", to: "2026-02-05", capEnabled: true, casualDaysPerYear: 1 })).toMatchObject({ ok: true, takenDays: 0 });
+  });
+
+  describe("no more than 2 days in a row", () => {
+    const ask = (leaves: BalanceLeave[], from: string, to: string, kind: DayKindOf = kindOf) =>
+      checkCasualLeaveCap({ leaves, from, to, kindOf: kind, capEnabled: true, casualDaysPerYear: 7 });
+
+    it("2 days in one request are fine, 3 are refused", () => {
+      expect(ask([], "2026-11-01", "2026-11-02").ok).toBe(true);
+      expect(ask([], "2026-11-01", "2026-11-03")).toEqual({ ok: false, reason: "in_a_row", days: 3, capDays: 2 });
+    });
+
+    it("the days off inside or around a request neither count nor break the run", () => {
+      expect(ask([], "2026-11-05", "2026-11-07").ok).toBe(true); // Thu, (Fri), Sat = 2
+      expect(ask([casual("2026-11-04", "2026-11-05")], "2026-11-07", "2026-11-07")).toMatchObject({ ok: false, reason: "in_a_row", days: 3 }); // Wed, Thu, (Fri), Sat
+      expect(ask([], "2026-11-05", "2026-11-07", () => "workday")).toMatchObject({ ok: false, days: 3 }); // a rotating day off: Friday is worked
+    });
+
+    it("a request joining the casual days before and after it is one run, filed in any order", () => {
+      const around = [casual("2026-11-01", "2026-11-01"), casual("2026-11-03", "2026-11-03", "pending")];
+      expect(ask(around, "2026-11-02", "2026-11-02")).toMatchObject({ ok: false, reason: "in_a_row", days: 3 });
+    });
+
+    it("a working day between them, a rejected request or another type of leave breaks the run", () => {
+      expect(ask([casual("2026-11-01", "2026-11-02")], "2026-11-04", "2026-11-05").ok).toBe(true);
+      expect(ask([casual("2026-11-01", "2026-11-02", "rejected")], "2026-11-03", "2026-11-03").ok).toBe(true);
+      expect(ask([annual("2026-11-01", "2026-11-02")], "2026-11-03", "2026-11-03").ok).toBe(true);
+    });
+  });
+
+  it("over New Year each year is counted on its own", () => {
+    const leaves = [casual("2026-03-01", "2026-03-01")];
+    expect(checkCasualLeaveCap({ leaves, from: "2026-12-31", to: "2027-01-01", capEnabled: true, casualDaysPerYear: 2 }).ok).toBe(true);
+    expect(checkCasualLeaveCap({ leaves, from: "2026-12-31", to: "2027-01-01", capEnabled: true, casualDaysPerYear: 1 })).toMatchObject({ ok: false, reason: "year", takenDays: 1 });
   });
 });

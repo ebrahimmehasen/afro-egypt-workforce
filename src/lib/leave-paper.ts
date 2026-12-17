@@ -9,8 +9,7 @@ const DAY_MS = 86_400_000;
 /**
  * The days a leave covers. `calendar` is every day from the first to the last, inclusive. `charged` is only given for a
  * leave that is a day of absence (annual, casual, sick, unpaid, excused): the days the balance and the pay rules count
- * for it (requestDays: its working days, plus a weekly day off between two of them; never a holiday, and never a weekly
- * day off at either end of the range). A mission or a permission is not a day of absence, so it has no such count.
+ * for it (requestDays: its working days, never a weekly day off or a holiday). A mission or a permission is not a day of absence, so it has no such count.
  */
 export function leavePaperDays(leave: Pick<Leave, "type" | "from" | "to">, kindOf: DayKindOf): { calendar: number; charged: number | null } {
   const start = Date.parse(`${leave.from}T00:00:00Z`);

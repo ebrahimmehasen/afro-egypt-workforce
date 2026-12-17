@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import type { User } from "@/lib/types";
 import { ar } from "@/lib/i18n/dictionaries/ar";
+import { format } from "@/lib/i18n/format";
 import { NOTICE_HOURS, checkAnnualLeaveRequest } from "@/lib/leave-balance";
 
 /**
@@ -127,6 +128,31 @@ describe.skipIf(!sampleDb)("filing a leave", () => {
 
   it("a casual leave for tomorrow is accepted too; it has no notice period", async () => {
     expect(await file({ type: "casual", from: dayOffset(1), to: dayOffset(1) })).toHaveProperty("success", true);
+    await clear();
+  });
+
+  it("a casual leave of more than 2 working days is refused, in one request or joined to the one before it", async () => {
+    const days = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(dayOffset).filter(working);
+    const tooLong = format(ar.leaves.balance.errCasualInARow, { days: 3, cap: 2 });
+    expect(await file({ type: "casual", from: days[0], to: days[2] })).toEqual({ error: tooLong });
+    expect(await saved()).toEqual([]);
+    expect(await file({ type: "casual", from: days[0], to: days[1] })).toHaveProperty("success", true);
+    expect(await file({ type: "casual", from: days[2], to: days[2] })).toEqual({ error: tooLong });
+    expect(await saved()).toHaveLength(1);
+    await clear();
+  });
+
+  it("the 8th casual day of a year is refused", async () => {
+    const year = new Date().getFullYear() + 1;
+    const taken = ["02-01", "03-01", "04-01", "05-01", "06-01", "07-01", "08-01"].map((d) => [0, 1, 2, 3, 4, 5].map((n) => {
+      const day = new Date(`${year}-${d}T00:00:00Z`);
+      day.setUTCDate(day.getUTCDate() + n);
+      return day.toISOString().slice(0, 10);
+    }).find(working)!);
+    for (const day of taken) expect(await file({ type: "casual", from: day, to: day }), day).toHaveProperty("success", true);
+    const eighth = [10, 11, 12, 13, 14, 15].map((n) => `${year}-09-${n}`).find(working)!;
+    expect(await file({ type: "casual", from: eighth, to: eighth })).toEqual({ error: format(ar.leaves.balance.errCasualCap, { cap: 7, taken: 7, days: 1 }) });
+    expect(await saved()).toHaveLength(7);
     await clear();
   });
 

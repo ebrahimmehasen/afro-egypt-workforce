@@ -165,25 +165,37 @@ async function leaveRulesCheck(
     return { annual: { days: check.days, fromBalance: check.fromBalance, fromPay: check.fromPay } };
   }
 
-  // Casual leave is still taken from the same balance as before (leaveCharges), with no eligibility or notice
-  // rule of its own. The only extra gate is an opt-in yearly cap (Settings, off by default): when it's on, a
-  // request that would push this calendar year's casual days over the cap is refused outright.
+  // Casual leave is taken from the same balance (leaveCharges), with no eligibility or notice rule of its own. Its
+  // two limits — days a year and days in a row — refuse the request outright, unless switched off in Settings.
   if (p.type === "casual") {
-    const [{ leaves }, baseKind, accrual] = await Promise.all([
+    const [{ leaves }, baseKind, switches, accrual] = await Promise.all([
       loadBalanceInputs(p.employeeId, Number(p.from.slice(0, 4)), p.editing?.id),
       loadDayKindRule(),
+      loadScheduleSwitches(),
       loadLeaveAccrualSettings(),
     ]);
+    // the employee's own working days: on a rotating day off a Friday is one
+    const { kindOf } = balanceRule({ rotating: switches.rotating.has(p.employeeId), ignoreHolidays: switches.ignoreHolidays.has(p.employeeId) }, baseKind, {
+      hireDate: p.from,
+      asOf: p.from,
+      leaves,
+      attendance: [],
+    });
     const capCheck = checkCasualLeaveCap({
       leaves,
       from: p.from,
       to: p.to,
-      kindOf: baseKind,
+      kindOf,
       capEnabled: accrual.casualCapEnabled,
       casualDaysPerYear: accrual.casualDaysPerYear,
     });
     if (!capCheck.ok) {
-      return { error: format(t.leaves.balance.errCasualCap, { taken: capCheck.takenDays, days: capCheck.days, cap: capCheck.capDays }) };
+      return {
+        error:
+          capCheck.reason === "year"
+            ? format(t.leaves.balance.errCasualCap, { taken: capCheck.takenDays, days: capCheck.days, cap: capCheck.capDays })
+            : format(t.leaves.balance.errCasualInARow, { days: capCheck.days, cap: capCheck.capDays }),
+      };
     }
   }
   return {};

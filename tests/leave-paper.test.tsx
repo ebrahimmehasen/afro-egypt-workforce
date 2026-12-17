@@ -140,8 +140,8 @@ describe("the days a leave covers", () => {
   const fridayOff = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() === 5 ? ("weekly_off" as const) : ("workday" as const));
 
   it("counts every calendar day, and for a day of absence the days the balance charges", () => {
-    // Thu 26 to Sat 28 Nov 2026: Friday sits between two leave days, so it is charged too: 3 of 3
-    expect(leavePaperDays({ type: "annual", from: "2026-11-26", to: "2026-11-28" }, fridayOff)).toEqual({ calendar: 3, charged: 3 });
+    // Thu 26 to Sat 28 Nov 2026: the Friday between is not charged: 2 of 3
+    expect(leavePaperDays({ type: "annual", from: "2026-11-26", to: "2026-11-28" }, fridayOff)).toEqual({ calendar: 3, charged: 2 });
     // Fri 27 to Sun 29: a weekly day off at the start of the range is not charged: 2 of 3
     expect(leavePaperDays({ type: "annual", from: "2026-11-27", to: "2026-11-29" }, fridayOff)).toEqual({ calendar: 3, charged: 2 });
     // a public holiday is never charged

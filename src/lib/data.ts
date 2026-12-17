@@ -47,7 +47,7 @@ const DEFAULT_PAYROLL_SETTINGS = {
   eligibilityMonths: ELIGIBILITY_MONTHS,
   annualNoticeHours: NOTICE_HOURS,
   casualDaysPerYear: DEFAULT_CASUAL_DAYS_PER_YEAR,
-  casualCapEnabled: false,
+  casualCapEnabled: true,
   sickAlwaysPermitted: true,
   excusedNotFromBalance: true,
 };

@@ -11,7 +11,7 @@ export interface LeaveDayRow {
   status: string;
   /** what kind of day it is for this employee: a working day, the weekly day off, or an official holiday */
   kind: DayKind;
-  /** whether this day is one the leave charges (the same rule as the balance: working days, plus a day off inside the range) */
+  /** whether this day is one the leave charges (the same rule as the balance: working days only) */
   counted: boolean;
   startTime?: string;
   durationMinutes?: number;
@@ -38,7 +38,7 @@ const MAX_DAYS = 400;
  */
 export function leaveDayRows(leave: LeaveForDays, kindOf: DayKindOf): LeaveDayRow[] {
   const days = calendarDays(leave.from, leave.to).slice(0, MAX_DAYS);
-  const charged = ABSENCE_LEAVE_TYPES.includes(leave.type) ? new Set(chargedLeaveDays(leave.from, leave.to, kindOf).map((d) => d.day)) : new Set<string>();
+  const charged = ABSENCE_LEAVE_TYPES.includes(leave.type) ? new Set(chargedLeaveDays(leave.from, leave.to, kindOf)) : new Set<string>();
   return days.map((date) => ({
     key: `${leave.id}:${date}`,
     leaveId: leave.id,

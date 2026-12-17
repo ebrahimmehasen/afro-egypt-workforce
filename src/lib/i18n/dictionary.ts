@@ -712,6 +712,7 @@ export interface Dictionary {
       submittedFromBalance: string;
       submittedPartlyFromPay: string;
       errCasualCap: string;
+      errCasualInARow: string;
     };
   };
   missions: {

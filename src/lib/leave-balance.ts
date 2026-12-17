@@ -16,8 +16,9 @@
 //  - The balance resets on 1 January.
 //  - ANY day of absence takes a whole day from the balance first, oldest first, while a whole day is left; once
 //    the balance is used up the day is charged to pay by the pay type's absence table instead.
-//  - A leave counts its working days plus a weekly day off (Friday) that falls between two of its working days
-//    (Thursday → Saturday is 3 days). Public holidays are never counted.
+//  - A leave counts its working days only: a weekly day off (Friday) or a public holiday inside it takes nothing
+//    (Thursday → Saturday is 2 days; the owner's decision, 17 Dec 2026).
+//  - Casual leave: at most 7 days a year and 2 days in a row (see checkCasualLeaveCap).
 
 /** One day, in the integer unit the balance is kept in. */
 export const UNITS_PER_DAY = 4;
@@ -31,6 +32,8 @@ export const NOTICE_HOURS = 48;
 export const DEFAULT_ANNUAL_DAYS_PER_YEAR = 21;
 /** 7 days of it may be casual (Labour Law 14 of 2025; it was 6) — the Settings default for casualDaysPerYear. */
 export const DEFAULT_CASUAL_DAYS_PER_YEAR = 7;
+/** Casual leave may not be taken for more than this many working days in a row (the same law). */
+export const MAX_CASUAL_DAYS_IN_A_ROW = 2;
 /** The first entitlement, from the day the 6 months are completed to 31 December — the Settings default for firstYearLeaveDays. */
 export const DEFAULT_FIRST_YEAR_LEAVE_DAYS = 15;
 /** From age 50, or after 10 years of service — the Settings default for seniorLeaveDays. */
@@ -156,17 +159,9 @@ export function accruedUnits(hireDate: string, asOf: string, rule: AccrualRule =
   return Math.floor((Math.max(senior, rule.annualUnits ?? MONTHLY_ACCRUAL_UNITS * 12) * month) / 12);
 }
 
-/**
- * The days a leave of [from, to] charges: its working days, plus a weekly day off that sits between two of its
- * working days (a Friday inside Thursday → Saturday). A Friday at either end of the range is not counted, and a
- * public holiday never is.
- */
-export function chargedLeaveDays(from: string, to: string, kindOf: DayKindOf = everyDayWorks): { day: string; kind: DayKind }[] {
-  const days = calendarDays(from, to).map((day) => ({ day, kind: kindOf(day) }));
-  const firstWork = days.findIndex((d) => d.kind === "workday");
-  if (firstWork < 0) return [];
-  const lastWork = days.map((d) => d.kind).lastIndexOf("workday");
-  return days.filter((d, i) => d.kind === "workday" || (d.kind === "weekly_off" && i > firstWork && i < lastWork));
+/** The days a leave of [from, to] charges: its working days. A weekly day off or a public holiday never counts. */
+export function chargedLeaveDays(from: string, to: string, kindOf: DayKindOf = everyDayWorks): string[] {
+  return calendarDays(from, to).filter((day) => kindOf(day) === "workday");
 }
 
 /** How many days a request of [from, to] charges (see chargedLeaveDays); 0 when the range is invalid. */
@@ -178,8 +173,6 @@ export function requestDays(from: string, to: string, kindOf: DayKindOf = everyD
 export interface DayCharge {
   /** A whole day of balance was left, so the day comes off the balance and not off pay. */
   coveredByBalance: boolean;
-  /** A weekly day off counted only because it sits inside a leave (not a working day). */
-  sandwiched: boolean;
 }
 
 /**
@@ -203,17 +196,17 @@ export function leaveCharges(input: AccrualRule & {
 }): Map<string, DayCharge> {
   const kindOf = input.kindOf ?? everyDayWorks;
   const inYear = (day: string) => day.startsWith(`${input.year}-`) && day <= input.upTo;
-  const charged = new Map<string, { sandwiched: boolean; fromBalance: boolean }>();
+  const charged = new Map<string, { fromBalance: boolean }>();
   for (const l of input.leaves) {
     if (l.status !== "approved" || !ABSENCE_LEAVE_TYPES.includes(l.type)) continue;
     const fromBalance = !LEAVE_TYPES_NEVER_FROM_BALANCE.includes(l.type) && (input.excusedNotFromBalance === false || !LEAVE_TYPES_NOT_FROM_BALANCE.includes(l.type));
-    for (const { day, kind } of chargedLeaveDays(l.from, l.to, kindOf)) {
-      if (inYear(day)) charged.set(day, { sandwiched: kind === "weekly_off", fromBalance });
+    for (const day of chargedLeaveDays(l.from, l.to, kindOf)) {
+      if (inYear(day)) charged.set(day, { fromBalance });
     }
   }
   // only a working day can be an absence: a stray "absent" record on a Friday or a holiday takes nothing
   for (const day of input.absentDays) {
-    if (inYear(day) && kindOf(day) === "workday" && !charged.has(day)) charged.set(day, { sandwiched: false, fromBalance: true });
+    if (inYear(day) && kindOf(day) === "workday" && !charged.has(day)) charged.set(day, { fromBalance: true });
   }
 
   const out = new Map<string, DayCharge>();
@@ -221,14 +214,14 @@ export function leaveCharges(input: AccrualRule & {
   for (const day of [...charged.keys()].sort()) {
     // a day the balance does not pay for (an excused absence): spoken for, but no unit is taken from the balance
     if (!charged.get(day)!.fromBalance) {
-      out.set(day, { coveredByBalance: false, sandwiched: charged.get(day)!.sandwiched });
+      out.set(day, { coveredByBalance: false });
       continue;
     }
     const covered =
       accruedUnits(input.hireDate, day, input) + (input.earnedOffDays ?? 0) * UNITS_PER_DAY - consumed >=
       UNITS_PER_DAY;
     if (covered) consumed += UNITS_PER_DAY;
-    out.set(day, { coveredByBalance: covered, sandwiched: charged.get(day)!.sandwiched });
+    out.set(day, { coveredByBalance: covered });
   }
   return out;
 }
@@ -353,7 +346,7 @@ export function annualLeaveBalance(input: AccrualRule & {
     if (l.status === "rejected" || !ABSENCE_LEAVE_TYPES.includes(l.type)) continue;
     if (LEAVE_TYPES_NEVER_FROM_BALANCE.includes(l.type)) continue;
     if (LEAVE_TYPES_NOT_FROM_BALANCE.includes(l.type) && input.excusedNotFromBalance !== false) continue;
-    for (const { day } of chargedLeaveDays(l.from, l.to, kindOf)) {
+    for (const day of chargedLeaveDays(l.from, l.to, kindOf)) {
       if (day > asOf && day.startsWith(`${year}-`)) ahead.add(day);
     }
   }
@@ -446,17 +439,17 @@ export function checkAnnualLeaveRequest(input: AccrualRule & {
   return { ok: true, days, fromBalance, fromPay: days - fromBalance, balance };
 }
 
-/** Why a casual-leave request is refused by the yearly cap switch (off by default — see Settings). */
+/** A casual-leave request against its two limits. `takenDays`: the year's other casual days. */
 export type CasualCapCheck =
   | { ok: true; days: number; takenDays: number }
-  | { ok: false; days: number; takenDays: number; capDays: number };
+  | { ok: false; reason: "year"; days: number; takenDays: number; capDays: number }
+  | { ok: false; reason: "in_a_row"; days: number; capDays: number };
 
 /**
- * Whether a casual-leave request stays within the yearly cap (Settings switch `casualCapEnabled`, off by
- * default — casual leave is otherwise unlimited and drawn from the same balance as every other absence type,
- * see leaveCharges). Counts this employee's other casual leaves that are pending or approved in the request's
- * calendar year (a rejected one counts for nothing) plus the days of this request; refuses only when the switch
- * is on and the total would exceed `casualDaysPerYear`.
+ * Whether a casual-leave request stays within the law's two limits: `casualDaysPerYear` in one calendar year, and
+ * MAX_CASUAL_DAYS_IN_A_ROW working days in a row. The employee's other casual leaves count, pending or approved (a
+ * rejected one doesn't), so two requests back to back are one run; a day off between two casual days doesn't break
+ * it. Settings switch `casualCapEnabled` (on by default): off, neither limit applies.
  */
 export function checkCasualLeaveCap(input: {
   leaves: BalanceLeave[];
@@ -467,16 +460,35 @@ export function checkCasualLeaveCap(input: {
   casualDaysPerYear: number;
 }): CasualCapCheck {
   const kindOf = input.kindOf ?? everyDayWorks;
-  const days = requestDays(input.from, input.to, kindOf);
-  if (!input.capEnabled) return { ok: true, days, takenDays: 0 };
-  const year = parts(input.from).y;
-  let takenDays = 0;
-  for (const l of input.leaves) {
-    if (l.type !== "casual" || l.status === "rejected") continue;
-    for (const { day } of chargedLeaveDays(l.from, l.to, kindOf)) {
-      if (day.startsWith(`${year}-`)) takenDays++;
-    }
+  const requested = chargedLeaveDays(input.from, input.to, kindOf);
+  const days = requested.length;
+  if (!input.capEnabled || days === 0) return { ok: true, days, takenDays: 0 };
+
+  const taken = new Set(
+    input.leaves.filter((l) => l.type === "casual" && l.status !== "rejected").flatMap((l) => chargedLeaveDays(l.from, l.to, kindOf)),
+  );
+  // a request over New Year is weighed against each year on its own
+  const inYear = (list: Iterable<string>, year: string) => [...list].filter((d) => d.startsWith(year)).length;
+  for (const year of new Set(requested.map((d) => d.slice(0, 5)))) {
+    const takenDays = inYear(taken, year);
+    const asked = inYear(requested, year);
+    if (takenDays + asked > input.casualDaysPerYear) return { ok: false, reason: "year", days: asked, takenDays, capDays: input.casualDaysPerYear };
   }
-  if (takenDays + days > input.casualDaysPerYear) return { ok: false, days, takenDays, capDays: input.casualDaysPerYear };
-  return { ok: true, days, takenDays };
+
+  const run = days + casualRun(taken, requested[0], -1, kindOf) + casualRun(taken, requested[days - 1], 1, kindOf);
+  if (run > MAX_CASUAL_DAYS_IN_A_ROW) return { ok: false, reason: "in_a_row", days: run, capDays: MAX_CASUAL_DAYS_IN_A_ROW };
+  return { ok: true, days, takenDays: inYear(taken, requested[0].slice(0, 5)) };
+}
+
+/** How many casual days follow `day` without a break, going forward (1) or back (-1) and stepping over days off. */
+function casualRun(casual: Set<string>, day: string, step: 1 | -1, kindOf: DayKindOf): number {
+  let count = 0;
+  for (let t = Date.parse(`${day}T00:00:00Z`) + step * DAY_MS, left = casual.size; left > 0; t += step * DAY_MS) {
+    const next = new Date(t).toISOString().slice(0, 10);
+    if (casual.has(next)) {
+      count++;
+      left--;
+    } else if (kindOf(next) === "workday") break;
+  }
+  return count;
 }

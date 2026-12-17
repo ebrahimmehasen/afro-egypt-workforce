@@ -423,7 +423,7 @@ export interface PayrollSettings {
   eligibilityMonths: number; // no entitlement until this many months from the hire date
   annualNoticeHours: number; // an annual leave must be requested at least this long before its first day
   casualDaysPerYear: number; // 7 of the year's days may be casual
-  casualCapEnabled: boolean; // switch, off by default: enforces casualDaysPerYear in one calendar year
+  casualCapEnabled: boolean; // switch, on by default: enforces casualDaysPerYear in one calendar year, and 2 casual days in a row
   creditWorkedHolidays?: boolean; // switch, default off
   recordedExcuseCountsAnyTime?: boolean; // switch, default off
   sickAlwaysPermitted?: boolean; // switch, default ON: sick leave never takes the late-request rate

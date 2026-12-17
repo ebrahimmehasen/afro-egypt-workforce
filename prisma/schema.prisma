@@ -842,8 +842,8 @@ model PayrollSettings {
   casualDaysPerYear           Int     @default(7)
   firstYearLeaveDays          Int     @default(15)
   seniorLeaveDays             Int     @default(30)
-  /// Switch, off by default: when on, casual leave in one calendar year may not exceed casualDaysPerYear.
-  casualCapEnabled            Boolean @default(false)
+  /// Switch, on by default: casual leave may not exceed casualDaysPerYear in one calendar year, nor 2 days in a row.
+  casualCapEnabled            Boolean @default(true)
   /// Switch, off by default: security staff on a schedule that ignores official holidays (they work them) get each
   /// holiday day credited to their leave balance.
   creditWorkedHolidays        Boolean @default(false)

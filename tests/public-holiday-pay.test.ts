@@ -86,7 +86,7 @@ describe("salaried employee: the holiday is on the factory", () => {
 
   it("a leave over the Eid charges none of its days", () => {
     // Sun 18 – Thu 22: Sun and Thu are working days, the 3 Eid days are not charged
-    expect(chargedLeaveDays("2026-10-18", "2026-10-22", kindOf).map((d) => d.day)).toEqual(["2026-10-18", "2026-10-22"]);
+    expect(chargedLeaveDays("2026-10-18", "2026-10-22", kindOf)).toEqual(["2026-10-18", "2026-10-22"]);
   });
 });
 

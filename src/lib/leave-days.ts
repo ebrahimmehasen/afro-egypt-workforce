@@ -75,7 +75,7 @@ export async function loadLeaveAccrualSettings(): Promise<LeaveAccrualSettings> 
     eligibilityMonths: payroll?.eligibilityMonths ?? ELIGIBILITY_MONTHS,
     annualNoticeHours: payroll?.annualNoticeHours ?? NOTICE_HOURS,
     casualDaysPerYear: payroll?.casualDaysPerYear ?? DEFAULT_CASUAL_DAYS_PER_YEAR,
-    casualCapEnabled: payroll?.casualCapEnabled ?? false,
+    casualCapEnabled: payroll?.casualCapEnabled ?? true,
     excusedNotFromBalance: payroll?.excusedNotFromBalance ?? true,
     annualUnits: annualAccrualUnitsFor(annualDaysPerYear),
     firstYearUnits: annualAccrualUnitsFor(payroll?.firstYearLeaveDays ?? DEFAULT_FIRST_YEAR_LEAVE_DAYS),
