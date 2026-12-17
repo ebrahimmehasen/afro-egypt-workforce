@@ -36,6 +36,7 @@ import { firstPunchDays } from "@/lib/punch-chunks";
 import { prisma } from "@/lib/prisma";
 import { dayStr } from "@/lib/serialize";
 import { annualLeaveBalance } from "@/lib/leave-balance";
+import { accrualRuleFor } from "@/lib/leave-days";
 import { LeaveBalanceCard } from "@/components/leaves/leave-balance-card";
 import { today } from "@/lib/today";
 
@@ -104,8 +105,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
     asOf: todayStr,
     kindOf: dayKindOf,
     earnedOffDays: rule.earnedOffDays,
-    annualUnits: accrual.annualUnits,
-    eligibilityMonths: accrual.eligibilityMonths,
+    ...accrualRuleFor(accrual, employee.nationalId),
     excusedNotFromBalance: accrual.excusedNotFromBalance,
   });
   // The Actions tab holds only the archive / unarchive switch, and only a terminated employee has one.

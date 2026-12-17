@@ -567,10 +567,12 @@ export function GeneralPaySection({ weeklyOffDays, payPeriodStartDay, approveOnl
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Leave accrual (board: 21 days a year, 6 of them casual)
+// Leave accrual (Labour Law 14 of 2025)
 
 export function LeaveAccrualSection({
   annualDaysPerYear,
+  firstYearLeaveDays,
+  seniorLeaveDays,
   eligibilityMonths,
   annualNoticeHours,
   casualDaysPerYear,
@@ -580,6 +582,8 @@ export function LeaveAccrualSection({
   canManage,
 }: {
   annualDaysPerYear: number;
+  firstYearLeaveDays: number;
+  seniorLeaveDays: number;
   eligibilityMonths: number;
   annualNoticeHours: number;
   casualDaysPerYear: number;
@@ -602,8 +606,14 @@ export function LeaveAccrualSection({
         <form action={formAction} className="flex flex-col gap-5">
           <fieldset disabled={!canManage} className="flex flex-col gap-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <Field label={p.firstYearLeaveDays} hint={p.firstYearLeaveDaysHint}>
+                <Input name="firstYearLeaveDays" type="number" min={1} max={365} defaultValue={firstYearLeaveDays} required />
+              </Field>
               <Field label={p.annualDaysPerYear} hint={p.annualDaysPerYearHint}>
                 <Input name="annualDaysPerYear" type="number" min={1} max={365} defaultValue={annualDaysPerYear} required />
+              </Field>
+              <Field label={p.seniorLeaveDays} hint={p.seniorLeaveDaysHint}>
+                <Input name="seniorLeaveDays" type="number" min={1} max={365} defaultValue={seniorLeaveDays} required />
               </Field>
               <Field label={p.eligibilityMonths} hint={p.eligibilityMonthsHint}>
                 <Input name="eligibilityMonths" type="number" min={0} max={60} defaultValue={eligibilityMonths} required />

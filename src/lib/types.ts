@@ -417,10 +417,12 @@ export interface PayrollSettings {
   payPeriodStartDay: number; // the pay month runs from this day of the month before
   approveOnlyAfterPeriodEnd?: boolean; // switch, default off
   autoApproveAtPeriodEnd?: boolean; // switch, default off: a calculated month approves itself when it ends
-  annualDaysPerYear: number; // board: 21 days a year, edited on Settings
+  annualDaysPerYear: number; // 21 days a year from the second year on, edited on Settings
+  firstYearLeaveDays: number; // 15 days from completing the eligibility months to the end of that year
+  seniorLeaveDays: number; // 30 days a year from age 50 or after 10 years of service
   eligibilityMonths: number; // no entitlement until this many months from the hire date
   annualNoticeHours: number; // an annual leave must be requested at least this long before its first day
-  casualDaysPerYear: number; // board: 6 of the 21 are casual
+  casualDaysPerYear: number; // 7 of the year's days may be casual
   casualCapEnabled: boolean; // switch, off by default: enforces casualDaysPerYear in one calendar year
   creditWorkedHolidays?: boolean; // switch, default off
   recordedExcuseCountsAnyTime?: boolean; // switch, default off

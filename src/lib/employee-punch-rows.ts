@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { dayStr } from "@/lib/serialize";
 import { leaveCharges, type DayCharge } from "@/lib/leave-balance";
 import { today } from "@/lib/today";
-import { balanceRule, loadDayKindRule, loadLeaveAccrualSettings, loadScheduleSwitches, trackedAbsentDays } from "@/lib/leave-days";
+import { accrualRuleFor, balanceRule, loadDayKindRule, loadLeaveAccrualSettings, loadScheduleSwitches, trackedAbsentDays } from "@/lib/leave-days";
 import { dayPayRows, type DayPayRow } from "@/lib/day-pay-view";
 import { loadMidDayInputs } from "@/lib/mid-day-view";
 import { rulesVersionForDay } from "@/lib/rules-version";
@@ -50,8 +50,7 @@ export async function leaveContext(db: Store, employee: Emp) {
           upTo: todayStr,
           kindOf: rule.kindOf,
           earnedOffDays: rule.earnedOffDays,
-          annualUnits: accrual.annualUnits,
-          eligibilityMonths: accrual.eligibilityMonths,
+          ...accrualRuleFor(accrual, employee.nationalId),
           excusedNotFromBalance: accrual.excusedNotFromBalance,
         }),
       );

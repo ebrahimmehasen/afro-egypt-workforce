@@ -1144,6 +1144,10 @@ export interface Dictionary {
     autoApproveAtPeriodEndHint: string;
     leaveAccrualTitle: string;
     leaveAccrualDesc: string;
+    firstYearLeaveDays: string;
+    firstYearLeaveDaysHint: string;
+    seniorLeaveDays: string;
+    seniorLeaveDaysHint: string;
     annualDaysPerYear: string;
     annualDaysPerYearHint: string;
     eligibilityMonths: string;

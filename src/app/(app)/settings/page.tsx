@@ -104,6 +104,8 @@ export default async function SettingsPage() {
       <LeaveAccrualSection
         canManage={canManagePay}
         annualDaysPerYear={db.payrollSettings.annualDaysPerYear}
+        firstYearLeaveDays={db.payrollSettings.firstYearLeaveDays}
+        seniorLeaveDays={db.payrollSettings.seniorLeaveDays}
         eligibilityMonths={db.payrollSettings.eligibilityMonths}
         annualNoticeHours={db.payrollSettings.annualNoticeHours}
         casualDaysPerYear={db.payrollSettings.casualDaysPerYear}

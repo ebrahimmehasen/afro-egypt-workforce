@@ -14,7 +14,7 @@ import { ATTENDANCE_STATUS_GROUPS, attendanceSummary, isWorkday } from "@/lib/at
 import { payPeriodOf, payPeriodRange } from "@/lib/pay-rules";
 import { type PayContext, kindOf, loadPayContext, rulesFor } from "@/lib/pay-context";
 import { annualLeaveBalance, requestDays } from "@/lib/leave-balance";
-import { loadLeaveAccrualSettings, trackedAbsentDays, type LeaveAccrualSettings } from "@/lib/leave-days";
+import { accrualRuleFor, loadLeaveAccrualSettings, trackedAbsentDays, type LeaveAccrualSettings } from "@/lib/leave-days";
 import { STATEMENT_KINDS, type StatementKind, buildOvertimeStatement } from "@/lib/overtime-statement";
 import { departmentWorkforceCost } from "@/lib/selectors";
 import { missingDocumentTypes, requiredDocumentTypes } from "@/lib/documents";
@@ -206,8 +206,8 @@ export function buildDepartmentReport(input: {
   sections: ReportSections;
   workRequests: WorkRequestSource[];
   locale: "ar" | "en";
-  /** Settings → leave accrual; defaults to today's hardcoded values when not given. */
-  accrual?: Pick<LeaveAccrualSettings, "annualUnits" | "eligibilityMonths">;
+  /** Settings → leave accrual; the defaults in leave-balance.ts when not given. */
+  accrual?: LeaveAccrualSettings;
 }): DepartmentReport | null {
   const { db, ctx, range, today, sections } = input;
   const dept = db.departments.find((d) => d.id === input.departmentId);
@@ -330,8 +330,7 @@ export function buildDepartmentReport(input: {
       absentDays: trackedAbsentDays(db.dailyAttendance.filter((a) => a.employeeId === e.id)),
       asOf: today,
       kindOf: kindOfDay,
-      annualUnits: input.accrual?.annualUnits,
-      eligibilityMonths: input.accrual?.eligibilityMonths,
+      ...(input.accrual ? accrualRuleFor(input.accrual, e.nationalId) : {}),
     });
     return { employeeNumber: e.employeeNumber, name: e.name, balanceDays: b.balanceDays, availableDays: b.availableDays };
   });

@@ -10,7 +10,7 @@ import { MidDayAnalysis } from "@/lib/mid-day-exits";
 import { payPeriodOf } from "@/lib/pay-rules";
 import { rulesVersionForDay } from "@/lib/rules-version";
 import { DayCharge, leaveCharges } from "@/lib/leave-balance";
-import { trackedAbsentDays } from "@/lib/leave-days";
+import { accrualRuleFor, loadLeaveAccrualSettings, trackedAbsentDays } from "@/lib/leave-days";
 import { withoutQuarantined } from "@/lib/punch-quarantine";
 import { punchEngineSource } from "@/lib/hr-review-punch";
 import { isFullDayMission, missionWindowForDay } from "@/lib/missions";
@@ -334,6 +334,7 @@ export async function postAttendanceDeductions(now: Date = new Date()): Promise<
   ]);
 
   const allPeriods = await prisma.payrollPeriod.findMany({ select: { year: true, month: true, rulesVersion: true } });
+  const accrual = await loadLeaveAccrualSettings();
   const isLocked = lockedDayCheck(periods, ctx);
   const employeeById = new Map(employees.map((e) => [e.id, e]));
   const dayKindOf = (date: string) => kindOf(ctx, date);
@@ -348,6 +349,7 @@ export async function postAttendanceDeductions(now: Date = new Date()): Promise<
       const employee = employeeById.get(employeeId)!;
       charges = leaveCharges({
         hireDate: dayStr(employee.hireDate),
+        ...accrualRuleFor(accrual, employee.nationalId),
         leaves: leaves
           .filter((l) => l.employeeId === employeeId)
           .map((l) => ({ type: l.type, status: l.status, from: dayStr(l.from), to: dayStr(l.to) })),

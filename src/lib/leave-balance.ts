@@ -2,13 +2,18 @@
 // stored — everything is worked out on every read from the hire date, the employee's leaves and the days they
 // were absent, so there is no balance column to drift and no job that has to run on the 1st of the month.
 //
-// All arithmetic is in QUARTER-DAYS (whole numbers), because the monthly accrual is 1.75 days = 7 quarter-days
+// All arithmetic is in QUARTER-DAYS (whole numbers), because 21 days a year is 1.75 days = 7 quarter-days a month
 // and adding fractions of a day in floating point drifts (twelve months must come to exactly 21 days = 84
 // units). Days appear only at the edge, in `unitsToDays`.
 //
 // The rules:
-//  - Entitlement starts once the employee has completed 6 months from the hire date; 1.75 days are added on the
-//    1st of every month from the first 1st on or after that day, and the balance resets on 1 January.
+// (annual leave: Labour Law 14 of 2025, as the owner asked on 17 Dec 2026)
+//  - Nothing until the employee has completed 6 months from the hire date. That day the whole first-year
+//    entitlement (15 days) is added at once, to be used until 31 December of the same year.
+//  - From the next 1 January: 21 days a year, 1.75 added on the 1st of every month.
+//  - 30 days a year instead of 21 from the 50th birthday, or from 10 years after the hire date. In the first year
+//    that is by the months served (15 at 6 months, 2.5 more for each month after), never under the 15 days.
+//  - The balance resets on 1 January.
 //  - ANY day of absence takes a whole day from the balance first, oldest first, while a whole day is left; once
 //    the balance is used up the day is charged to pay by the pay type's absence table instead.
 //  - A leave counts its working days plus a weekly day off (Friday) that falls between two of its working days
@@ -16,16 +21,34 @@
 
 /** One day, in the integer unit the balance is kept in. */
 export const UNITS_PER_DAY = 4;
-/** What one month adds: 1.75 days. The default annualDaysPerYear (21) * UNITS_PER_DAY / 12 = 7, exactly. */
+/** What one month adds from the second year on: 1.75 days. The default annualDaysPerYear (21) * UNITS_PER_DAY / 12 = 7, exactly. */
 export const MONTHLY_ACCRUAL_UNITS = 7;
 /** No entitlement until the employee has completed this many months from the hire date. */
 export const ELIGIBILITY_MONTHS = 6;
 /** An annual leave must be requested at least this long before its first day. */
 export const NOTICE_HOURS = 48;
-/** Board rule: 21 days a year — the Settings default for annualDaysPerYear. */
+/** 21 days a year from the year after the 6 months are completed — the Settings default for annualDaysPerYear. */
 export const DEFAULT_ANNUAL_DAYS_PER_YEAR = 21;
-/** Board rule: 6 of the 21 are casual — the Settings default for casualDaysPerYear. */
-export const DEFAULT_CASUAL_DAYS_PER_YEAR = 6;
+/** 7 days of it may be casual (Labour Law 14 of 2025; it was 6) — the Settings default for casualDaysPerYear. */
+export const DEFAULT_CASUAL_DAYS_PER_YEAR = 7;
+/** The first entitlement, from the day the 6 months are completed to 31 December — the Settings default for firstYearLeaveDays. */
+export const DEFAULT_FIRST_YEAR_LEAVE_DAYS = 15;
+/** From age 50, or after 10 years of service — the Settings default for seniorLeaveDays. */
+export const DEFAULT_SENIOR_LEAVE_DAYS = 30;
+export const SENIOR_AGE = 50;
+export const SENIOR_SERVICE_YEARS = 10;
+
+/** How much leave an employee gets. Everything is optional: what is left out is the law's default. */
+export interface AccrualRule {
+  /** The whole year's entitlement from the second year on, in quarter-days (see annualAccrualUnitsFor). */
+  annualUnits?: number;
+  eligibilityMonths?: number;
+  /** The same for the first year, and for an employee past 50 or with 10 years of service. */
+  firstYearUnits?: number;
+  seniorUnits?: number;
+  /** yyyy-MM-dd; unknown = the age rule can't apply */
+  birthDate?: string | null;
+}
 
 /**
  * The whole year's entitlement, in quarter-day units, for `annualDaysPerYear` days. Exact: both operands are
@@ -98,39 +121,39 @@ export function eligibilityDate(hireDate: string, eligibilityMonths: number = EL
   return `${ty}-${pad(tm)}-${pad(Math.min(d, daysInMonth(ty, tm)))}`;
 }
 
-/** The first day accrual is added: the first 1st-of-the-month that falls on or after the eligibility date. */
-export function firstAccrualDay(hireDate: string, eligibilityMonths: number = ELIGIBILITY_MONTHS): string {
-  const elig = eligibilityDate(hireDate, eligibilityMonths);
-  const { y, m, d } = parts(elig);
-  if (d === 1) return elig;
-  return m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`;
+/** Whole months from the hire date to `asOf`. */
+function monthsServed(hireDate: string, asOf: string): number {
+  const from = parts(hireDate);
+  const to = parts(asOf);
+  const months = (to.y - from.y) * 12 + to.m - from.m;
+  return eligibilityDate(hireDate, months) <= asOf ? months : months - 1;
+}
+
+/** Past the 50th birthday, or 10 years after the hire date, by `asOf`: the higher entitlement. */
+export function isSenior(hireDate: string, birthDate: string | null | undefined, asOf: string): boolean {
+  return eligibilityDate(hireDate, SENIOR_SERVICE_YEARS * 12) <= asOf || (!!birthDate && eligibilityDate(birthDate, SENIOR_AGE * 12) <= asOf);
 }
 
 /**
- * Quarter-days accrued in the calendar year of `asOf`, up to and including `asOf`. Accrual lands on the 1st of
- * each month from the first accrual day on, and starts over every January: the year being counted begins at its
- * own January or at the first accrual day, whichever is later.
+ * Quarter-days accrued in the calendar year of `asOf`, up to and including `asOf`; starts over every January.
  *
- * `annualUnits` is the WHOLE YEAR's entitlement (annualDaysPerYear * UNITS_PER_DAY — see annualAccrualUnitsFor),
- * not a flat monthly rate: the month's cumulative total is `floor(annualUnits * monthsAccrued / 12)`, so any
- * remainder from a non-multiple-of-3 annualDaysPerYear is picked up a month at a time as the year goes on,
- * and December (monthsAccrued = 12) always lands on exactly `annualUnits` — never a day short or over. With
- * the default annualUnits = 84 (21 days) this divides evenly every month, so every month is exactly 7 units,
- * identical to the old hardcoded MONTHLY_ACCRUAL_UNITS behavior.
+ * The year the 6 months are completed in: the whole first-year entitlement, from that very day (a senior gets the
+ * higher entitlement in proportion to the months served, when that is more). Every later year:
+ * the WHOLE YEAR's entitlement (`annualUnits`) a month at a time, on the 1st. The month's cumulative total is
+ * `floor(annualUnits * month / 12)`, so any remainder from a non-multiple-of-3 annualDaysPerYear is picked up as
+ * the year goes on, and December always lands on exactly `annualUnits` — never a day short or over. With the
+ * default 84 units (21 days) every month is exactly 7 units.
  */
-export function accruedUnits(
-  hireDate: string,
-  asOf: string,
-  annualUnits: number = MONTHLY_ACCRUAL_UNITS * 12,
-  eligibilityMonths: number = ELIGIBILITY_MONTHS,
-): number {
+export function accruedUnits(hireDate: string, asOf: string, rule: AccrualRule = {}): number {
+  const eligibleOn = eligibilityDate(hireDate, rule.eligibilityMonths);
+  if (asOf < eligibleOn) return 0;
   const { y: year, m: month } = parts(asOf);
-  const { y: fy, m: fm } = parts(firstAccrualDay(hireDate, eligibilityMonths));
-  if (fy > year) return 0;
-  const startMonth = fy < year ? 1 : fm;
-  if (startMonth > month) return 0;
-  const monthsAccrued = month - startMonth + 1;
-  return Math.floor((annualUnits * monthsAccrued) / 12);
+  const senior = isSenior(hireDate, rule.birthDate, asOf) ? (rule.seniorUnits ?? annualAccrualUnitsFor(DEFAULT_SENIOR_LEAVE_DAYS)) : 0;
+  if (parts(eligibleOn).y === year) {
+    const firstYear = rule.firstYearUnits ?? annualAccrualUnitsFor(DEFAULT_FIRST_YEAR_LEAVE_DAYS);
+    return Math.max(firstYear, Math.floor((senior * Math.min(12, monthsServed(hireDate, asOf))) / 12));
+  }
+  return Math.floor((Math.max(senior, rule.annualUnits ?? MONTHLY_ACCRUAL_UNITS * 12) * month) / 12);
 }
 
 /**
@@ -165,7 +188,7 @@ export interface DayCharge {
  * balance paid for it. Days are taken oldest first: each takes a whole day from the balance accrued by then
  * while one is left, and the rest fall to pay.
  */
-export function leaveCharges(input: {
+export function leaveCharges(input: AccrualRule & {
   hireDate: string;
   leaves: BalanceLeave[];
   /** days recorded absent (no approved leave), yyyy-MM-dd */
@@ -175,9 +198,6 @@ export function leaveCharges(input: {
   kindOf?: DayKindOf;
   /** Whole days earned by a rotating weekly off, usable from the start (see earnedOffDays). */
   earnedOffDays?: number;
-  /** Settings → leave accrual; default to today's hardcoded values. */
-  annualUnits?: number;
-  eligibilityMonths?: number;
   /** Switch (default ON): an excused absence takes no unit from the balance. Off = it is drawn from the balance too. */
   excusedNotFromBalance?: boolean;
 }): Map<string, DayCharge> {
@@ -205,7 +225,7 @@ export function leaveCharges(input: {
       continue;
     }
     const covered =
-      accruedUnits(input.hireDate, day, input.annualUnits, input.eligibilityMonths) + (input.earnedOffDays ?? 0) * UNITS_PER_DAY - consumed >=
+      accruedUnits(input.hireDate, day, input) + (input.earnedOffDays ?? 0) * UNITS_PER_DAY - consumed >=
       UNITS_PER_DAY;
     if (covered) consumed += UNITS_PER_DAY;
     out.set(day, { coveredByBalance: covered, sandwiched: charged.get(day)!.sandwiched });
@@ -273,8 +293,7 @@ export function holidayCredit(input: { hireDate: string; asOf: string; isHoliday
 
 export interface LeaveBalance {
   year: number;
-  /** The first day entitlement is added (see firstAccrualDay) and the day the 6 months are completed. */
-  firstAccrual: string;
+  /** The day the 6 months are completed: the first entitlement is added that day. */
   eligibleOn: string;
   /** Has the employee completed the 6 months by `asOf`? */
   eligible: boolean;
@@ -298,7 +317,7 @@ export interface LeaveBalance {
  * (what the balance paid for); leave days still ahead — pending or approved — are held against it, so several
  * requests can't each count the same days.
  */
-export function annualLeaveBalance(input: {
+export function annualLeaveBalance(input: AccrualRule & {
   hireDate: string;
   leaves: BalanceLeave[];
   absentDays?: string[];
@@ -306,28 +325,21 @@ export function annualLeaveBalance(input: {
   kindOf?: DayKindOf;
   /** Whole days earned by a rotating-weekly-off employee (see earnedOffDays); added to what has accrued. */
   earnedOffDays?: number;
-  /** Settings → leave accrual; default to today's hardcoded values. */
-  annualUnits?: number;
-  eligibilityMonths?: number;
   /** Switch (default ON): an excused absence takes no unit from the balance. */
   excusedNotFromBalance?: boolean;
 }): LeaveBalance {
   const { hireDate, leaves, asOf } = input;
   const kindOf = input.kindOf ?? everyDayWorks;
   const year = parts(asOf).y;
-  const accrued = accruedUnits(hireDate, asOf, input.annualUnits, input.eligibilityMonths) + (input.earnedOffDays ?? 0) * UNITS_PER_DAY;
+  const accrued = accruedUnits(hireDate, asOf, input) + (input.earnedOffDays ?? 0) * UNITS_PER_DAY;
 
   const settled = leaveCharges({
-    hireDate,
+    ...input,
     leaves,
     absentDays: input.absentDays ?? [],
     year,
     upTo: asOf,
     kindOf,
-    earnedOffDays: input.earnedOffDays,
-    annualUnits: input.annualUnits,
-    eligibilityMonths: input.eligibilityMonths,
-    excusedNotFromBalance: input.excusedNotFromBalance,
   });
   let covered = 0;
   let toPay = 0;
@@ -350,7 +362,6 @@ export function annualLeaveBalance(input: {
   const balance = accrued - used;
   return {
     year,
-    firstAccrual: firstAccrualDay(hireDate, input.eligibilityMonths),
     eligibleOn: eligibilityDate(hireDate, input.eligibilityMonths),
     eligible: eligibilityDate(hireDate, input.eligibilityMonths) <= asOf,
     accruedUnits: accrued,
@@ -390,7 +401,7 @@ function startOfDayLocal(day: string): number {
  * whole days can be taken). A request bigger than the balance is accepted: the balance covers what it can and
  * the rest is charged to pay.
  */
-export function checkAnnualLeaveRequest(input: {
+export function checkAnnualLeaveRequest(input: AccrualRule & {
   hireDate: string;
   leaves: BalanceLeave[];
   absentDays?: string[];
@@ -400,9 +411,6 @@ export function checkAnnualLeaveRequest(input: {
   days?: number;
   kindOf?: DayKindOf;
   earnedOffDays?: number;
-  /** Settings → leave accrual; default to today's hardcoded values. */
-  annualUnits?: number;
-  eligibilityMonths?: number;
   annualNoticeHours?: number;
   /** when the request was filed, for an edit of a saved leave; now for a new one */
   noticeFrom?: Date;
@@ -419,6 +427,9 @@ export function checkAnnualLeaveRequest(input: {
     earnedOffDays: input.earnedOffDays,
     annualUnits: input.annualUnits,
     eligibilityMonths: input.eligibilityMonths,
+    firstYearUnits: input.firstYearUnits,
+    seniorUnits: input.seniorUnits,
+    birthDate: input.birthDate,
   });
   const days = input.days ?? requestDays(from, to, kindOf);
   const refuse = (reason: AnnualLeaveRefusal): AnnualLeaveCheck => ({ ok: false, reason, balance, days });

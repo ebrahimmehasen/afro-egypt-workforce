@@ -15,7 +15,7 @@ import { ActionState } from "@/hooks/use-action-feedback";
 import { getT, format } from "@/lib/i18n";
 import { dayStr } from "@/lib/serialize";
 import { checkAnnualLeaveRequest, checkCasualLeaveCap } from "@/lib/leave-balance";
-import { balanceRule, loadBalanceInputs, loadDayKindRule, loadLeaveAccrualSettings, loadScheduleSwitches } from "@/lib/leave-days";
+import { accrualRuleFor, balanceRule, loadBalanceInputs, loadDayKindRule, loadLeaveAccrualSettings, loadScheduleSwitches } from "@/lib/leave-days";
 import { leaveTypeLabel } from "@/lib/i18n/labels";
 import { scheduleAttendanceEffects } from "@/lib/attendance-effects";
 import { kindOf, loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
@@ -148,8 +148,7 @@ async function leaveRulesCheck(
       noticeFrom: p.editing && p.editing.type === "annual" && p.from >= dayStr(p.editing.from) ? new Date(0) : p.editing?.createdAt,
       kindOf,
       earnedOffDays: rule.earnedOffDays,
-      annualUnits: accrual.annualUnits,
-      eligibilityMonths: accrual.eligibilityMonths,
+      ...accrualRuleFor(accrual, employee.nationalId),
       annualNoticeHours: accrual.annualNoticeHours,
     });
     const b = t.leaves.balance;

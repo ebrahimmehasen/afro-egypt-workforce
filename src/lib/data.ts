@@ -1,5 +1,5 @@
 import { FALLBACK_PAY_PERIOD_START_DAY, FALLBACK_WEEKLY_OFF_DAYS } from "@/lib/pay-defaults";
-import { DEFAULT_ANNUAL_DAYS_PER_YEAR, DEFAULT_CASUAL_DAYS_PER_YEAR, ELIGIBILITY_MONTHS, NOTICE_HOURS } from "@/lib/leave-balance";
+import { DEFAULT_ANNUAL_DAYS_PER_YEAR, DEFAULT_CASUAL_DAYS_PER_YEAR, DEFAULT_FIRST_YEAR_LEAVE_DAYS, DEFAULT_SENIOR_LEAVE_DAYS, ELIGIBILITY_MONTHS, NOTICE_HOURS } from "@/lib/leave-balance";
 import { prisma } from "@/lib/prisma";
 import { Store } from "@/lib/store";
 import { withOpenShift } from "@/lib/attendance-engine";
@@ -42,6 +42,8 @@ const DEFAULT_PAYROLL_SETTINGS = {
   workingHoursPerDay: 8,
   payPeriodStartDay: FALLBACK_PAY_PERIOD_START_DAY,
   annualDaysPerYear: DEFAULT_ANNUAL_DAYS_PER_YEAR,
+  firstYearLeaveDays: DEFAULT_FIRST_YEAR_LEAVE_DAYS,
+  seniorLeaveDays: DEFAULT_SENIOR_LEAVE_DAYS,
   eligibilityMonths: ELIGIBILITY_MONTHS,
   annualNoticeHours: NOTICE_HOURS,
   casualDaysPerYear: DEFAULT_CASUAL_DAYS_PER_YEAR,
@@ -141,6 +143,8 @@ export async function getDb(): Promise<Store> {
           approveOnlyAfterPeriodEnd: payrollSettings.approveOnlyAfterPeriodEnd,
           autoApproveAtPeriodEnd: payrollSettings.autoApproveAtPeriodEnd,
           annualDaysPerYear: payrollSettings.annualDaysPerYear,
+          firstYearLeaveDays: payrollSettings.firstYearLeaveDays,
+          seniorLeaveDays: payrollSettings.seniorLeaveDays,
           eligibilityMonths: payrollSettings.eligibilityMonths,
           annualNoticeHours: payrollSettings.annualNoticeHours,
           casualDaysPerYear: payrollSettings.casualDaysPerYear,

@@ -3,14 +3,18 @@ import { dayKind, parseWeeklyOffDays } from "@/lib/pay-engine";
 import { FALLBACK_WEEKLY_OFF_DAYS } from "@/lib/pay-defaults";
 import { ABSENCE_TRACKING_FROM } from "@/lib/attendance-engine";
 import { dayStr } from "@/lib/serialize";
+import { parseNationalId } from "@/lib/national-id";
 import {
   DEFAULT_ANNUAL_DAYS_PER_YEAR,
   DEFAULT_CASUAL_DAYS_PER_YEAR,
+  DEFAULT_FIRST_YEAR_LEAVE_DAYS,
+  DEFAULT_SENIOR_LEAVE_DAYS,
   ELIGIBILITY_MONTHS,
   NOTICE_HOURS,
   annualAccrualUnitsFor,
   holidayCredit,
   rotatingOffCredit,
+  type AccrualRule,
   type BalanceLeave,
   type DayKindOf,
 } from "@/lib/leave-balance";
@@ -44,8 +48,8 @@ export async function loadScheduleSwitches(): Promise<{ rotating: Set<string>; i
   };
 }
 
-/** The four leave-accrual rules (board: 21 days a year, 6 casual), edited on Settings. Defaults equal today's
- * hardcoded values (leave-balance.ts), so nothing changes until an admin edits them. */
+/** The leave-accrual rules (Labour Law 14 of 2025: 15 days in the first year, then 21, or 30 past 50 / 10 years;
+ * 7 casual), edited on Settings. Defaults are the constants in leave-balance.ts. */
 export interface LeaveAccrualSettings {
   annualDaysPerYear: number;
   eligibilityMonths: number;
@@ -57,6 +61,9 @@ export interface LeaveAccrualSettings {
   /** The whole year's entitlement in quarter-day units, derived from annualDaysPerYear (exact — see annualAccrualUnitsFor).
    * accruedUnits() spends this cumulatively month by month, so December always lands on exactly this total. */
   annualUnits: number;
+  /** The first year's and the 50-years-old / 10-years-of-service entitlement, in quarter-days. */
+  firstYearUnits: number;
+  seniorUnits: number;
 }
 
 /** Reads the leave-accrual settings (Settings → leave accrual), falling back to today's hardcoded values when no row exists yet. */
@@ -71,6 +78,23 @@ export async function loadLeaveAccrualSettings(): Promise<LeaveAccrualSettings> 
     casualCapEnabled: payroll?.casualCapEnabled ?? false,
     excusedNotFromBalance: payroll?.excusedNotFromBalance ?? true,
     annualUnits: annualAccrualUnitsFor(annualDaysPerYear),
+    firstYearUnits: annualAccrualUnitsFor(payroll?.firstYearLeaveDays ?? DEFAULT_FIRST_YEAR_LEAVE_DAYS),
+    seniorUnits: annualAccrualUnitsFor(payroll?.seniorLeaveDays ?? DEFAULT_SENIOR_LEAVE_DAYS),
+  };
+}
+
+/** One employee's entitlement: the settings, and their birth date (read off the national ID) for the age rule. */
+export function accrualRuleFor(
+  accrual: Pick<LeaveAccrualSettings, "annualUnits" | "eligibilityMonths" | "firstYearUnits" | "seniorUnits">,
+  nationalId: string | null | undefined,
+): AccrualRule {
+  const id = parseNationalId(nationalId ?? "");
+  return {
+    annualUnits: accrual.annualUnits,
+    eligibilityMonths: accrual.eligibilityMonths,
+    firstYearUnits: accrual.firstYearUnits,
+    seniorUnits: accrual.seniorUnits,
+    birthDate: id.ok ? id.info.birthDate : null,
   };
 }
 

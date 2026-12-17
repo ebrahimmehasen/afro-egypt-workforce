@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_ANNUAL_DAYS_PER_YEAR,
   DEFAULT_CASUAL_DAYS_PER_YEAR,
+  DEFAULT_FIRST_YEAR_LEAVE_DAYS,
+  DEFAULT_SENIOR_LEAVE_DAYS,
   MONTHLY_ACCRUAL_UNITS,
   UNITS_PER_DAY,
   accruedUnits,
@@ -11,7 +13,6 @@ import {
   checkAnnualLeaveRequest,
   checkCasualLeaveCap,
   eligibilityDate,
-  firstAccrualDay,
   leaveCharges,
   requestDays,
   type BalanceLeave,
@@ -21,7 +22,7 @@ import {
 const annual = (from: string, to: string, status: BalanceLeave["status"] = "approved"): BalanceLeave => ({
   type: "annual", status, from, to,
 });
-const balanceOf = (hireDate: string, leaves: BalanceLeave[], asOf: string, extra: { absentDays?: string[]; kindOf?: DayKindOf } = {}) =>
+const balanceOf = (hireDate: string, leaves: BalanceLeave[], asOf: string, extra: { absentDays?: string[]; kindOf?: DayKindOf; birthDate?: string } = {}) =>
   annualLeaveBalance({ hireDate, leaves, asOf, ...extra });
 
 // Friday is the weekly day off; 21 Oct 2026 (a Wednesday) is a public holiday.
@@ -37,47 +38,93 @@ describe("when entitlement starts", () => {
     expect(balanceOf(hire, [], "2026-09-09").eligible).toBe(false);
   });
 
-  it("the day the 6 months are completed they are eligible, but nothing has accrued until the next 1st", () => {
+  it("the very day the 6 months are completed, the whole 15 days are there", () => {
     const hire = "2026-01-15";
     expect(eligibilityDate(hire)).toBe("2026-07-15");
-    expect(firstAccrualDay(hire)).toBe("2026-08-01");
-    expect(balanceOf(hire, [], "2026-07-15")).toMatchObject({ eligible: true, accruedUnits: 0, availableDays: 0 });
-    expect(balanceOf(hire, [], "2026-07-31").accruedUnits).toBe(0);
+    expect(balanceOf(hire, [], "2026-07-14")).toMatchObject({ eligible: false, accruedDays: 0, availableDays: 0 });
+    expect(balanceOf(hire, [], "2026-07-15")).toMatchObject({ eligible: true, accruedDays: 15, availableDays: 15 });
   });
 
-  it("completing the 6 months exactly on a 1st accrues that very day", () => {
-    expect(firstAccrualDay("2026-01-01")).toBe("2026-07-01");
-    expect(balanceOf("2026-01-01", [], "2026-07-01")).toMatchObject({ accruedUnits: 7, accruedDays: 1.75, availableDays: 1 });
-  });
-
-  it("clamps to the end of a short month, and rolls into January when the 6 months end in December", () => {
+  it("clamps to the end of a short month", () => {
     expect(eligibilityDate("2025-08-31")).toBe("2026-02-28");
-    expect(firstAccrualDay("2025-08-31")).toBe("2026-03-01");
-    expect(firstAccrualDay("2026-06-20")).toBe("2027-01-01");
+    expect(accruedUnits("2025-08-31", "2026-02-27")).toBe(0);
+    expect(accruedUnits("2025-08-31", "2026-02-28")).toBe(15 * UNITS_PER_DAY);
+  });
+});
+
+describe("the first year: 15 days until 31 December", () => {
+  it("stays 15 whatever the month, and what is taken comes off it", () => {
+    const hire = "2026-01-15";
+    const leaves = [annual("2026-08-20", "2026-08-20")];
+    expect(balanceOf(hire, leaves, "2026-08-25")).toMatchObject({ accruedDays: 15, usedDays: 1, balanceDays: 14 });
+    expect(balanceOf(hire, leaves, "2026-12-31")).toMatchObject({ accruedDays: 15, usedDays: 1, balanceDays: 14 });
+  });
+
+  it("from 1 January it is the ordinary 21 a year, by the month, whenever in the year before the 6 months ended", () => {
+    for (const hire of ["2025-08-10", "2026-01-15", "2026-06-20"]) {
+      expect(accruedUnits(hire, "2026-12-31")).toBe(15 * UNITS_PER_DAY);
+      expect(accruedUnits(hire, "2027-01-01")).toBe(7);
+      expect(accruedUnits(hire, "2027-12-01")).toBe(84);
+    }
+  });
+
+  it("the number comes from Settings", () => {
+    expect(accruedUnits("2026-01-15", "2026-07-15", { firstYearUnits: annualAccrualUnitsFor(18) })).toBe(72);
+  });
+});
+
+describe("30 days from age 50, or after 10 years of service", () => {
+  const born1970 = { birthDate: "1970-05-20" };
+
+  it("past 50: 2.5 days a month, 30 by December", () => {
+    expect(accruedUnits("2024-01-01", "2026-01-01", born1970)).toBe(10);
+    expect(accruedUnits("2024-01-01", "2026-12-01", born1970)).toBe(120);
+  });
+
+  it("starts on the 50th birthday, not before", () => {
+    const rule = { birthDate: "1976-09-15" };
+    expect(accruedUnits("2024-01-01", "2026-09-14", rule)).toBe(9 * 7);
+    expect(accruedUnits("2024-01-01", "2026-09-15", rule)).toBe(9 * 10);
+  });
+
+  it("starts 10 years after the hire date, with no birth date needed", () => {
+    expect(accruedUnits("2016-09-15", "2026-09-14")).toBe(9 * 7);
+    expect(accruedUnits("2016-09-15", "2026-09-15")).toBe(9 * 10);
+  });
+
+  it("in the first year it follows the months served: nothing before 6, 15 at 6, then 2.5 more a month", () => {
+    const hire = "2026-01-15";
+    expect(accruedUnits(hire, "2026-07-14", born1970)).toBe(0);
+    expect(accruedUnits(hire, "2026-07-15", born1970)).toBe(60);
+    expect(accruedUnits(hire, "2026-08-14", born1970)).toBe(60);
+    expect(accruedUnits(hire, "2026-08-15", born1970)).toBe(70);
+    expect(accruedUnits(hire, "2026-12-31", born1970)).toBe(110); // 11 months
+    expect(accruedUnits("2025-08-10", "2026-12-31", born1970)).toBe(120); // never more than the year's 30
+  });
+
+  it("reaches the balance, the days charged and the request check", () => {
+    expect(balanceOf("2024-01-01", [], "2026-12-17", born1970).accruedDays).toBe(30);
+    const absentDays = Array.from({ length: 25 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
+    const covered = (birthDate: string | null) =>
+      [...leaveCharges({ hireDate: "2024-01-01", leaves: [], absentDays, year: 2026, upTo: "2026-12-31", birthDate }).values()].filter((c) => c.coveredByBalance).length;
+    expect(covered(null)).toBe(21);
+    expect(covered("1970-05-20")).toBe(25);
+    const check = checkAnnualLeaveRequest({ hireDate: "2024-01-01", leaves: [], from: "2026-12-30", to: "2026-12-30", now: new Date(2026, 11, 17, 12), ...born1970 });
+    expect(check.balance.accruedDays).toBe(30);
   });
 });
 
 describe("the monthly balance", () => {
-  const hire = "2026-01-15"; // first accrual 2026-08-01
-
-  it("first accrual month: 1.75 days, 1 available", () => {
-    expect(balanceOf(hire, [], "2026-08-01")).toMatchObject({ accruedDays: 1.75, balanceDays: 1.75, availableDays: 1 });
-  });
+  const hire = "2024-01-01";
 
   it("two months without taking any: 3.5 days, 3 available", () => {
-    expect(balanceOf(hire, [], "2026-09-10")).toMatchObject({ accruedDays: 3.5, balanceDays: 3.5, availableDays: 3 });
-  });
-
-  it("two months after taking one day: 2.5 days, 2 available", () => {
-    const leaves = [annual("2026-08-20", "2026-08-20")];
-    expect(balanceOf(hire, leaves, "2026-08-25")).toMatchObject({ balanceDays: 0.75, availableDays: 0 });
-    expect(balanceOf(hire, leaves, "2026-09-10")).toMatchObject({ accruedDays: 3.5, usedDays: 1, balanceDays: 2.5, availableDays: 2 });
+    expect(balanceOf(hire, [], "2026-02-10")).toMatchObject({ accruedDays: 3.5, balanceDays: 3.5, availableDays: 3 });
   });
 
   it("the unspent fraction stays in the balance and joins the next month's accrual", () => {
-    const leaves = [annual("2026-08-20", "2026-08-20")];
-    expect(balanceOf(hire, leaves, "2026-08-25").balanceUnits).toBe(3); // 0.75 day
-    expect(balanceOf(hire, leaves, "2026-09-01").balanceUnits).toBe(10); // + 1.75 = 2.5
+    const leaves = [annual("2026-01-20", "2026-01-20")];
+    expect(balanceOf(hire, leaves, "2026-01-25")).toMatchObject({ balanceDays: 0.75, availableDays: 0 });
+    expect(balanceOf(hire, leaves, "2026-02-01")).toMatchObject({ usedDays: 1, balanceDays: 2.5, availableDays: 2 });
   });
 
   it("twelve consecutive months of accrual, none taken, come to exactly 21 days (84 units) with no fraction error", () => {
@@ -91,11 +138,6 @@ describe("the monthly balance", () => {
       expect(units).toBe(m * 7);
       expect(Number.isInteger(units)).toBe(true);
     }
-  });
-
-  it("an employee who becomes eligible mid-year accrues only from their first accrual month", () => {
-    expect(accruedUnits("2026-03-10", "2026-12-15")).toBe(3 * 7);
-    expect(accruedUnits("2026-03-10", "2026-09-30")).toBe(0);
   });
 
   it("resets on 1 January: last year's leaves and unspent days don't carry over", () => {
@@ -140,20 +182,20 @@ describe("any absence takes from the balance first, then from pay", () => {
   });
 
   it("days are taken oldest first; once the balance is used up the rest fall to pay", () => {
-    // hired 2026-01-01 -> first accrual 2026-07-01: by 2 July only 1.75 days exist
+    // by the end of January only 1.75 days exist
     const charges = leaveCharges({
-      hireDate: "2026-01-01",
+      hireDate: "2024-01-01",
       leaves: [],
-      absentDays: ["2026-07-02", "2026-07-06"],
+      absentDays: ["2026-01-05", "2026-01-06"],
       year: 2026,
-      upTo: "2026-07-31",
+      upTo: "2026-01-31",
       kindOf,
     });
-    expect(charges.get("2026-07-02")!.coveredByBalance).toBe(true); // 1.75 -> 0.75 left
-    expect(charges.get("2026-07-06")!.coveredByBalance).toBe(false); // 0.75 is not a whole day -> pay
+    expect(charges.get("2026-01-05")!.coveredByBalance).toBe(true); // 1.75 -> 0.75 left
+    expect(charges.get("2026-01-06")!.coveredByBalance).toBe(false); // 0.75 is not a whole day -> pay
     // next month's accrual (0.75 + 1.75 = 2.5) covers again
-    const later = leaveCharges({ hireDate: "2026-01-01", leaves: [], absentDays: ["2026-07-02", "2026-07-06", "2026-08-03"], year: 2026, upTo: "2026-08-31", kindOf });
-    expect(later.get("2026-08-03")!.coveredByBalance).toBe(true);
+    const later = leaveCharges({ hireDate: "2024-01-01", leaves: [], absentDays: ["2026-01-05", "2026-01-06", "2026-02-03"], year: 2026, upTo: "2026-02-28", kindOf });
+    expect(later.get("2026-02-03")!.coveredByBalance).toBe(true);
   });
 
   it("sick, casual, unpaid and annual leave all take from the same balance; a mission and an excused absence don't", () => {
@@ -199,7 +241,7 @@ describe("any absence takes from the balance first, then from pay", () => {
   });
 
   it("the balance shows days charged to pay", () => {
-    const b = balanceOf("2026-01-01", [], "2026-07-31", { absentDays: ["2026-07-02", "2026-07-06"], kindOf });
+    const b = balanceOf("2024-01-01", [], "2026-01-31", { absentDays: ["2026-01-05", "2026-01-06"], kindOf });
     expect(b).toMatchObject({ usedDays: 1, chargedToPayDays: 1, availableDays: 0 });
   });
 });
@@ -274,13 +316,11 @@ describe("filing an annual leave", () => {
 });
 
 // -------------------------------------------------------------------------------------- configurable leave rules
-// (Settings → leave accrual; board: 21 days a year, 6 of them casual). Every pure function above defaults to
-// today's hardcoded constants, so every test up to this point is unaffected and still passes unchanged.
+// (Settings → leave accrual; Labour Law 14 of 2025)
 
-describe("the board defaults match today's hardcoded values", () => {
-  it("21 days a year, 6 of them casual", () => {
-    expect(DEFAULT_ANNUAL_DAYS_PER_YEAR).toBe(21);
-    expect(DEFAULT_CASUAL_DAYS_PER_YEAR).toBe(6);
+describe("the defaults are the law's", () => {
+  it("15 days in the first year, then 21, or 30; 7 casual", () => {
+    expect([DEFAULT_FIRST_YEAR_LEAVE_DAYS, DEFAULT_ANNUAL_DAYS_PER_YEAR, DEFAULT_SENIOR_LEAVE_DAYS, DEFAULT_CASUAL_DAYS_PER_YEAR]).toEqual([15, 21, 30, 7]);
   });
 });
 
@@ -299,7 +339,7 @@ describe("annualAccrualUnitsFor: the whole year's entitlement, exact (no roundin
 /** Every month's cumulative accruedUnits (hire well before the year, so a full 12-month year is counted),
  * and the delta each month adds — the actual remainder-handling this fix is about. */
 function monthByMonth(annualUnits: number): { cumulative: number[]; deltas: number[] } {
-  const cumulative = Array.from({ length: 12 }, (_, i) => accruedUnits("2024-01-01", `2026-${String(i + 1).padStart(2, "0")}-15`, annualUnits));
+  const cumulative = Array.from({ length: 12 }, (_, i) => accruedUnits("2024-01-01", `2026-${String(i + 1).padStart(2, "0")}-15`, { annualUnits }));
   const deltas = cumulative.map((c, i) => c - (i === 0 ? 0 : cumulative[i - 1]));
   return { cumulative, deltas };
 }
@@ -309,7 +349,7 @@ describe("accruedUnits: cumulative floor division spends the remainder a month a
     const { cumulative, deltas } = monthByMonth(annualAccrualUnitsFor(21));
     expect(deltas).toEqual(Array(12).fill(MONTHLY_ACCRUAL_UNITS));
     expect(cumulative.at(-1)).toBe(84);
-    // and matches accruedUnits with no third argument at all (the real default)
+    // and matches accruedUnits with no rule given at all (the real default)
     for (let m = 1; m <= 12; m++) expect(accruedUnits("2024-01-01", `2026-${String(m).padStart(2, "0")}-15`)).toBe(m * 7);
   });
 
@@ -335,13 +375,6 @@ describe("accruedUnits: cumulative floor division spends the remainder a month a
     expect(cumulative.at(-1)).toBe(23 * UNITS_PER_DAY);
   });
 
-  it("an employee who becomes eligible mid-year still only accrues from their first accrual month, with the changed unit", () => {
-    const annualUnits = annualAccrualUnitsFor(22);
-    // hired 2026-03-10 -> first accrual 2026-10-01 (6-month eligibility): by 15 Dec, 3 months have accrued
-    // (Oct, Nov, Dec) regardless of which calendar months they are — floor(88 * 3 / 12) = 22
-    expect(accruedUnits("2026-03-10", "2026-12-15", annualUnits)).toBe(22);
-    expect(accruedUnits("2026-03-10", "2026-09-30", annualUnits)).toBe(0);
-  });
 });
 
 describe("accruedUnits and the balance with a changed annualDaysPerYear (22 days a year, the defect case)", () => {
@@ -366,7 +399,7 @@ describe("accruedUnits and the balance with a changed annualDaysPerYear (22 days
 describe("eligibilityMonths can be shortened or lengthened (Settings)", () => {
   it("3 months instead of 6: eligible sooner", () => {
     expect(eligibilityDate("2026-01-15", 3)).toBe("2026-04-15");
-    expect(firstAccrualDay("2026-01-15", 3)).toBe("2026-05-01");
+    expect(accruedUnits("2026-01-15", "2026-04-15", { eligibilityMonths: 3 })).toBe(60);
     expect(annualLeaveBalance({ hireDate: "2026-01-15", leaves: [], asOf: "2026-04-15", eligibilityMonths: 3 }).eligible).toBe(true);
   });
   it("12 months instead of 6: not yet eligible at the old 6-month mark", () => {
