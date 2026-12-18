@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { KeyRound, LogOut, Menu } from "lucide-react";
+import { useRef, useState } from "react";
+import { Camera, KeyRound, LogOut, Menu } from "lucide-react";
+import { toast } from "sonner";
 import { User } from "@/lib/types";
 import { roleLabel, displayUserName } from "@/lib/i18n/labels";
 import { APP_TIME_ZONE, intlLocale } from "@/lib/i18n/format";
@@ -10,7 +11,8 @@ import { NotificationBell } from "@/components/layout/notification-bell";
 import { ChangePasswordDialog } from "@/components/layout/change-password-dialog";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { USER_PHOTO_ACCEPT_ATTR, canUploadOwnPhoto } from "@/lib/user-photo";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,6 +40,22 @@ export function Topbar({ user, onMenuClick }: { user: User; onMenuClick?: () => 
   const locale = useLocale();
   const name = displayUserName(user, t);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  // the picture beside the name: the account's photo, or the linked employee's (404 = none, the initial is shown)
+  const [photoVersion, setPhotoVersion] = useState(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  async function uploadPhoto(file: File) {
+    const body = new FormData();
+    body.set("file", file);
+    const res = await fetch("/api/me/photo", { method: "POST", body }).catch(() => null);
+    if (res?.ok) {
+      setPhotoVersion(Date.now());
+      toast.success(t.topbar.photoSaved);
+      return;
+    }
+    const error = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : undefined;
+    toast.error(error === "type" ? t.topbar.photoErrType : error === "size" ? t.topbar.photoErrSize : t.topbar.photoErrFailed);
+  }
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-border bg-background/95 px-4 backdrop-blur sm:px-6">
@@ -64,6 +82,7 @@ export function Topbar({ user, onMenuClick }: { user: User; onMenuClick?: () => 
                 <span className="text-xs text-muted-foreground leading-tight">{roleLabel(user.role, t)}</span>
               </div>
               <Avatar>
+                <AvatarImage key={photoVersion} src={`/api/me/photo${photoVersion ? `?v=${photoVersion}` : ""}`} alt="" className="object-cover" />
                 <AvatarFallback>{name.slice(0, 1)}</AvatarFallback>
               </Avatar>
             </button>
@@ -75,6 +94,12 @@ export function Topbar({ user, onMenuClick }: { user: User; onMenuClick?: () => 
               <KeyRound className="h-4 w-4" />
               {t.users.changePassword}
             </DropdownMenuItem>
+            {canUploadOwnPhoto(user) && (
+              <DropdownMenuItem className="gap-2" onSelect={() => fileInput.current?.click()}>
+                <Camera className="h-4 w-4" />
+                {t.topbar.uploadPhoto}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               className="gap-2 text-destructive"
               onClick={() => {
@@ -87,6 +112,19 @@ export function Topbar({ user, onMenuClick }: { user: User; onMenuClick?: () => 
           </DropdownMenuContent>
         </DropdownMenu>
         <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
+        {canUploadOwnPhoto(user) && (
+          <input
+            ref={fileInput}
+            type="file"
+            accept={USER_PHOTO_ACCEPT_ATTR}
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void uploadPhoto(file);
+            }}
+          />
+        )}
       </div>
     </header>
   );

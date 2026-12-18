@@ -106,6 +106,11 @@ export interface Dictionary {
     todayLabel: string;
     logout: string;
     language: string;
+    uploadPhoto: string;
+    photoSaved: string;
+    photoErrType: string;
+    photoErrSize: string;
+    photoErrFailed: string;
   };
   /** الطلبات — /requests: requests a supervisor or HR files for workers of their department (a record only) */
   workRequests: {
@@ -1979,6 +1984,7 @@ export interface Dictionary {
     addFormQuestion: string;
     removeFormQuestion: string;
     createCaseProof: string;
+    changeOwnPhoto: string;
     saveCaseProof: string;
     editCaseProof: string;
     discardCaseProof: string;
