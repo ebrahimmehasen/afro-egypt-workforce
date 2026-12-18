@@ -76,7 +76,7 @@ export function Topbar({ user, onMenuClick }: { user: User; onMenuClick?: () => 
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="flex items-center gap-2 rounded-full pe-1 ps-1.5 hover:bg-muted">
+            <button className="flex items-center gap-2 rounded-full pe-1 ps-1.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
               <div className="hidden flex-col text-end sm:flex">
                 <span className="text-sm font-semibold leading-tight">{name}</span>
                 <span className="text-xs text-muted-foreground leading-tight">{roleLabel(user.role, t)}</span>
@@ -87,7 +87,8 @@ export function Topbar({ user, onMenuClick }: { user: User; onMenuClick?: () => 
               </Avatar>
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          {/* focus is not put back on the name when the menu closes: the browser drew a ring around it that stayed there */}
+          <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
             <DropdownMenuLabel>{name}</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="gap-2" onSelect={() => setPasswordOpen(true)}>

@@ -11,6 +11,7 @@ import { ACCEPTED_DOCUMENT_MIME, MAX_DOCUMENT_BYTES } from "@/lib/documents";
 import { DOCUMENT_STORAGE_ROOT } from "@/lib/document-storage";
 import { getDocumentThumbnail, getPortrait, removeDocumentThumbnail, THUMBNAIL_CONTENT_TYPE } from "@/lib/document-thumbnail";
 import { queueFaceDetection } from "@/lib/photo-face";
+import { MAX_PHOTO_UPLOAD_BYTES, shrinkPhoto } from "@/lib/photo-shrink";
 import { EMPLOYEE_DOCUMENT_TYPES, EmployeeDocumentType } from "@/lib/types";
 
 const EXT_BY_MIME: Record<string, string> = {
@@ -109,18 +110,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!ACCEPTED_DOCUMENT_MIME.includes(file.type)) {
     return NextResponse.json({ error: "unsupported file type" }, { status: 415 });
   }
-  if (file.size > MAX_DOCUMENT_BYTES) {
-    return NextResponse.json({ error: "file too large" }, { status: 413 });
+  // a photo bigger than the app keeps is made smaller, not refused; a PDF keeps the 8 MB limit
+  const image = file.type.startsWith("image/");
+  if (file.size > (image ? MAX_PHOTO_UPLOAD_BYTES : MAX_DOCUMENT_BYTES)) {
+    return NextResponse.json({ error: t.documents.fileTooLarge }, { status: 413 });
   }
+  const raw = new Uint8Array(await file.arrayBuffer());
+  const stored = image ? await shrinkPhoto(raw, file.type, EXT_BY_MIME[file.type]).catch(() => null) : { bytes: raw, mime: file.type, ext: EXT_BY_MIME[file.type] };
+  if (!stored) return NextResponse.json({ error: "unsupported file type" }, { status: 415 });
 
   const dir = path.join(DOCUMENT_STORAGE_ROOT, id, "documents");
   await mkdir(dir, { recursive: true });
-  const filename = `${type}-${Date.now()}.${EXT_BY_MIME[file.type]}`;
+  const filename = `${type}-${Date.now()}.${stored.ext}`;
   const absPath = path.join(dir, filename);
   // Stored in the DB as a path relative to DOCUMENT_STORAGE_ROOT — never a public URL.
   const storageKey = path.posix.join(id, "documents", filename);
 
-  await writeFile(absPath, Buffer.from(await file.arrayBuffer()));
+  await writeFile(absPath, stored.bytes);
 
   try {
     await recordChangeAs(
@@ -133,7 +139,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       },
       (tx) =>
         tx.employeeDocument.create({
-          data: { employeeId: id, type, fileUrl: storageKey, fileName: file.name, mimeType: file.type, uploadedBy: user.name },
+          data: { employeeId: id, type, fileUrl: storageKey, fileName: file.name, mimeType: stored.mime, uploadedBy: user.name },
         }),
     );
   } catch {
@@ -142,7 +148,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   // the face is looked for in the background, so the upload does not wait for it
-  if (type === "personal_photo" && file.type.startsWith("image/")) queueFaceDetection(storageKey);
+  if (type === "personal_photo" && image) queueFaceDetection(storageKey);
 
   return NextResponse.json({ ok: true, type });
 }

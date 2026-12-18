@@ -8,6 +8,7 @@ import { getT } from "@/lib/i18n";
 import { DOCUMENT_STORAGE_ROOT } from "@/lib/document-storage";
 import { getDocumentThumbnail, removeDocumentThumbnail, THUMBNAIL_CONTENT_TYPE } from "@/lib/document-thumbnail";
 import { queueFaceDetection } from "@/lib/photo-face";
+import { shrinkPhoto } from "@/lib/photo-shrink";
 import { MAX_USER_PHOTO_BYTES, canUploadOwnPhoto, checkUserPhoto, pickAccountPhoto, userPhotoKey } from "@/lib/user-photo";
 
 /**
@@ -36,7 +37,10 @@ export async function GET() {
   }
 }
 
-/** POST /api/me/photo — multipart { file }: a system admin sets the photo of their own account (it replaces the old one). */
+/**
+ * POST /api/me/photo — multipart { file }: a system admin sets the photo of their own account (it replaces the old one). A
+ * photo bigger than the app keeps is made smaller first, never refused for its size up to MAX_USER_PHOTO_BYTES.
+ */
 export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session || !canUploadOwnPhoto(session)) return NextResponse.json({ error: "not allowed" }, { status: 403 });
@@ -49,11 +53,13 @@ export async function POST(req: NextRequest) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const check = checkUserPhoto(file.type, bytes);
   if (!check.ok) return NextResponse.json({ error: check.error }, { status: check.error === "size" ? 413 : 415 });
+  const photo = await shrinkPhoto(bytes, check.mime, check.ext).catch(() => null);
+  if (!photo) return NextResponse.json({ error: "type" }, { status: 415 });
 
-  const key = userPhotoKey(user.id, check.ext, Date.now());
+  const key = userPhotoKey(user.id, photo.ext, Date.now());
   const absPath = path.join(DOCUMENT_STORAGE_ROOT, key);
   await mkdir(path.dirname(absPath), { recursive: true });
-  await writeFile(absPath, bytes);
+  await writeFile(absPath, photo.bytes);
   const t = await getT();
   try {
     await recordChangeAs(

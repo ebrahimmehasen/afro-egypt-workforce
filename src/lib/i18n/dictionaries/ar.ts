@@ -109,7 +109,7 @@ export const ar: Dictionary = {
     uploadPhoto: "رفع صورتي",
     photoSaved: "تم حفظ صورتك",
     photoErrType: "الصورة لازم تكون JPG أو PNG أو WebP",
-    photoErrSize: "الصورة أكبر من 8 ميجا",
+    photoErrSize: "الصورة أكبر من 30 ميجا",
     photoErrFailed: "ماقدرناش نحفظ الصورة، جرّب تاني",
   },
   workRequests: {
@@ -1457,6 +1457,7 @@ export const ar: Dictionary = {
     replace: "استبدال",
     uploaded: "تم رفع المستند",
     uploadFailed: "فشل رفع المستند",
+    fileTooLarge: "الملف كبير: الصورة لحد 30 ميجا (وبتتصغّر لوحدها)، وملف PDF لحد 8 ميجا",
     deleted: "تم حذف المستند",
     auditUpload: "رفع مستند موظف",
     auditDelete: "حذف مستند موظف",

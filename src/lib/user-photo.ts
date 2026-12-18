@@ -1,13 +1,13 @@
 import { CASE_PHOTO_TYPES } from "@/lib/case-proof/config";
 
-/** The account photo: one picture, at most this big. */
-export const MAX_USER_PHOTO_BYTES = 8 * 1024 * 1024;
+/** The account photo as uploaded, at most this big: a bigger one than the app keeps is made smaller (photo-shrink.ts). */
+export const MAX_USER_PHOTO_BYTES = 30 * 1024 * 1024;
 export const USER_PHOTO_ACCEPT_ATTR = ".jpg,.jpeg,.png,.webp";
 
 /** Who may upload a photo for their own account (the owner's decision, 18 Dec 2026): the system admins. */
 export const canUploadOwnPhoto = (user: { role: string }) => user.role === "admin";
 
-export type UserPhotoCheck = { ok: true; ext: string } | { ok: false; error: "type" | "size" | "empty" };
+export type UserPhotoCheck = { ok: true; ext: string; mime: string } | { ok: false; error: "type" | "size" | "empty" };
 
 /** The declared type must be a JPEG, PNG or WebP AND the file's first bytes must say so (a renamed file is refused). */
 export function checkUserPhoto(declaredMime: string, bytes: Uint8Array): UserPhotoCheck {
@@ -17,7 +17,7 @@ export function checkUserPhoto(declaredMime: string, bytes: Uint8Array): UserPho
   if (!kind) return { ok: false, error: "type" };
   const startsRight = kind.magic.every((b, i) => bytes[i] === b);
   const webpTag = "magicAt8" in kind ? kind.magicAt8.every((b, i) => bytes[8 + i] === b) : true;
-  return startsRight && webpTag ? { ok: true, ext: kind.ext } : { ok: false, error: "type" };
+  return startsRight && webpTag ? { ok: true, ext: kind.ext, mime: kind.mime } : { ok: false, error: "type" };
 }
 
 /**

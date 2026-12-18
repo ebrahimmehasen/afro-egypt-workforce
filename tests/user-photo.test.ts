@@ -36,11 +36,11 @@ describe("which photo an account shows", () => {
   });
 
   it("takes a real JPEG, PNG or WebP, and refuses a renamed file, an empty one or one too big", () => {
-    expect(checkUserPhoto("image/png", png)).toEqual({ ok: true, ext: "png" });
+    expect(checkUserPhoto("image/png", png)).toEqual({ ok: true, ext: "png", mime: "image/png" });
     expect(checkUserPhoto("image/jpeg", png)).toEqual({ ok: false, error: "type" });
     expect(checkUserPhoto("application/pdf", png)).toEqual({ ok: false, error: "type" });
     expect(checkUserPhoto("image/png", new Uint8Array())).toEqual({ ok: false, error: "empty" });
-    expect(checkUserPhoto("image/png", new Uint8Array(8 * 1024 * 1024 + 1))).toEqual({ ok: false, error: "size" });
+    expect(checkUserPhoto("image/png", new Uint8Array(30 * 1024 * 1024 + 1))).toEqual({ ok: false, error: "size" });
   });
 
   it("keeps the photo in its own folder, out of the employee folders, whatever the id holds", () => {
@@ -118,5 +118,27 @@ describe.skipIf(!hasDb)("/api/me/photo", async () => {
     const res = await GET();
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/webp");
+  });
+});
+
+describe("a photo bigger than the app keeps is made smaller, not refused", async () => {
+  const { shrinkPhoto, PHOTO_MAX_SIDE } = await import("@/lib/photo-shrink");
+
+  it("a small photo is kept exactly as it came", async () => {
+    const out = await shrinkPhoto(png, "image/png", "png");
+    expect(out).toMatchObject({ shrunk: false, mime: "image/png", ext: "png" });
+    expect(out.bytes).toBe(png);
+  });
+
+  it("a big one is fitted inside the limit as a JPEG, keeping its shape", async () => {
+    const big = await sharp({ create: { width: 4000, height: 3000, channels: 3, background: "#884422" } }).png().toBuffer();
+    const out = await shrinkPhoto(big, "image/png", "png");
+    expect(out).toMatchObject({ shrunk: true, mime: "image/jpeg", ext: "jpg" });
+    const meta = await sharp(out.bytes).metadata();
+    expect([meta.width, meta.height]).toEqual([PHOTO_MAX_SIDE, 1500]);
+  });
+
+  it("a file that only claims to be a picture is refused", async () => {
+    await expect(shrinkPhoto(new Uint8Array(3 * 1024 * 1024), "image/jpeg", "jpg")).rejects.toThrow();
   });
 });

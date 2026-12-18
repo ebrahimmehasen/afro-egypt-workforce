@@ -1464,6 +1464,7 @@ export interface Dictionary {
     replace: string;
     uploaded: string;
     uploadFailed: string;
+    fileTooLarge: string;
     deleted: string;
     auditUpload: string;
     auditDelete: string;

@@ -109,7 +109,7 @@ export const en: Dictionary = {
     uploadPhoto: "Upload my photo",
     photoSaved: "Your photo is saved",
     photoErrType: "The photo must be a JPG, PNG or WebP",
-    photoErrSize: "The photo is larger than 8 MB",
+    photoErrSize: "The photo is larger than 30 MB",
     photoErrFailed: "The photo could not be saved, try again",
   },
   workRequests: {
@@ -1457,6 +1457,7 @@ export const en: Dictionary = {
     replace: "Replace",
     uploaded: "Document uploaded",
     uploadFailed: "Upload failed",
+    fileTooLarge: "The file is too large: a photo up to 30 MB (it is made smaller by itself), a PDF up to 8 MB",
     deleted: "Document deleted",
     auditUpload: "Upload employee document",
     auditDelete: "Delete employee document",
