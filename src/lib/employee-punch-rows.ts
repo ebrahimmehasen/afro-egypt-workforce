@@ -6,7 +6,7 @@ import { accrualRuleFor, balanceRule, loadDayKindRule, loadLeaveAccrualSettings,
 import { dayPayRows, type DayPayRow } from "@/lib/day-pay-view";
 import { loadMidDayInputs } from "@/lib/mid-day-view";
 import { rulesVersionForDay } from "@/lib/rules-version";
-import { kindOf, loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
+import { kindOfFor, loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
 import type { getDb } from "@/lib/data";
 
 type Store = Awaited<ReturnType<typeof getDb>>;
@@ -28,7 +28,6 @@ export async function leaveContext(db: Store, employee: Emp) {
   const accrual = await loadLeaveAccrualSettings();
   const balanceLeaves = db.leaves.filter((l) => l.employeeId === employee.id);
   const own = db.dailyAttendance.filter((a) => a.employeeId === employee.id);
-  const absentDays = trackedAbsentDays(own);
   const todayStr = today();
   const rule = balanceRule({ rotating: switches.rotating.has(employee.id), ignoreHolidays: switches.ignoreHolidays.has(employee.id), creditHolidays: switches.creditHolidays }, baseDayKind, {
     hireDate: employee.hireDate,
@@ -36,6 +35,7 @@ export async function leaveContext(db: Store, employee: Emp) {
     leaves: balanceLeaves,
     attendance: own,
   });
+  const absentDays = trackedAbsentDays(own, rule.restDays);
   const chargesByYear = new Map<number, Map<string, DayCharge>>();
   const chargeFor = (date: string) => {
     const year = Number(date.slice(0, 4));
@@ -61,7 +61,13 @@ export async function leaveContext(db: Store, employee: Emp) {
 }
 
 /** The daily pay breakdown for just these attendance days (a slice of the employee's history). */
-export async function punchRows(employee: Emp, slice: Att[], chargeFor: (date: string) => DayCharge | undefined): Promise<DayPayRow[]> {
+export async function punchRows(
+  employee: Emp,
+  slice: Att[],
+  chargeFor: (date: string) => DayCharge | undefined,
+  /** a rotating-weekly-off employee's weekly days off (leaveContext → rule.restDays) */
+  restDays: Set<string> = new Set(),
+): Promise<DayPayRow[]> {
   const ctx = await loadPayContext();
   const rules = rulesFor(ctx, employee);
   const schedule = scheduleFor(ctx, employee);
@@ -88,7 +94,7 @@ export async function punchRows(employee: Emp, slice: Att[], chargeFor: (date: s
       actualOut: a.actualOut ? new Date(a.actualOut) : null,
       scheduledStart: new Date(a.scheduledStart),
       corrected: Boolean(a.correctionReason),
-      kind: kindOf(ctx, a.date),
+      kind: restDays.has(a.date) ? ("weekly_off" as const) : kindOfFor(ctx, employee, a.date),
     })),
     // a permission with a time isn't the day's leave: it is read against the punches (midDayFor)
     leaveFor: (date) => leaves.find((l) => dayStr(l.from) <= date && dayStr(l.to) >= date && !(l.type === "permission" && l.startTime)) ?? null,

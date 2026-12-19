@@ -3,7 +3,7 @@ import { punchWindow } from "@/lib/attendance-ingest";
 import { timedPermissions } from "@/lib/attendance-deductions";
 import { MidDayAnalysis, analyzeMidDay } from "@/lib/mid-day-exits";
 import { DayPayInput, at, dayTimes } from "@/lib/pay-engine";
-import { PayContext, PayEmployee, effectiveShift, kindOf, rulesFor, scheduleFor } from "@/lib/pay-context";
+import { PayContext, PayEmployee, effectiveShift, kindOfFor, rulesFor, scheduleFor } from "@/lib/pay-context";
 import { withoutQuarantined } from "@/lib/punch-quarantine";
 import { punchEngineSource } from "@/lib/hr-review-punch";
 import { dayStr } from "@/lib/serialize";
@@ -60,7 +60,7 @@ export function midDayForDay(
   inputs: MidDayInputs | undefined,
   now: Date = new Date(),
 ): MidDayAnalysis | null {
-  if (!inputs || kindOf(ctx, day.date) !== "workday") return null;
+  if (!inputs || kindOfFor(ctx, employee, day.date) !== "workday") return null;
   const rules = rulesFor(ctx, employee);
   const schedule = scheduleFor(ctx, employee);
   const a = analyzeMidDay({

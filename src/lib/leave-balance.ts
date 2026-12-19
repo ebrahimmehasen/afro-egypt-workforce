@@ -283,6 +283,41 @@ export function rotatingOffCredit(input: {
 }
 
 /**
+ * Rotating weekly off (security): the weekly day off itself. In each Saturday-to-Friday week from `from` to
+ * `upTo`, the first day he did not work and no approved leave covers is that week's day off: it is neither an
+ * absence to charge nor a day taken from the balance. A day with no record at all counts as not worked (no one is
+ * marked absent on Friday, so a Friday off has no row). Later days off in the same week are ordinary absences.
+ */
+export function rotatingRestDays(input: {
+  from: string;
+  upTo: string;
+  leaves: BalanceLeave[];
+  attendance: { date: string; status: string }[];
+  /** days that are off for another reason (an official holiday he gets off): never his weekly day off */
+  isOtherDayOff?: (day: string) => boolean;
+}): Set<string> {
+  const rest = new Set<string>();
+  if (input.upTo < input.from) return rest;
+  const worked = new Set(input.attendance.filter((a) => WORKED_STATUSES.includes(a.status)).map((a) => a.date));
+  const onLeave = new Set<string>();
+  for (const l of input.leaves) {
+    if (l.status !== "approved") continue;
+    for (const d of calendarDays(l.from, l.to)) onLeave.add(d);
+  }
+  const weeksDone = new Set<string>();
+  for (const d of calendarDays(input.from, input.upTo)) {
+    const date = new Date(`${d}T00:00:00Z`);
+    // the Saturday that opens this day's week (Saturday = 6)
+    date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 1) % 7));
+    const week = date.toISOString().slice(0, 10);
+    if (weeksDone.has(week) || worked.has(d) || onLeave.has(d) || input.isOtherDayOff?.(d)) continue;
+    rest.add(d);
+    weeksDone.add(week);
+  }
+  return rest;
+}
+
+/**
  * Official-holiday credit for staff who do not get the holiday off (security): every official holiday day in the
  * year of `asOf`, from the later of 1 January, the hire date and `trackedFrom`, up to `asOf`, adds 1 day to the
  * balance. `isHoliday` is the common holiday list as it stands (before any "ignore holidays" switch turns it into a

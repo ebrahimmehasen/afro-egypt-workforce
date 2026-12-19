@@ -3,7 +3,7 @@ import { addDays, localDay } from "@/lib/today";
 import { prisma } from "@/lib/prisma";
 import { dayStr, toDailyAttendance } from "@/lib/serialize";
 import { DailyAttendance } from "@/lib/types";
-import { PayContext, effectiveShift, kindOf, loadPayContext } from "@/lib/pay-context";
+import { PayContext, effectiveShift, kindOf, kindOfFor, loadPayContext } from "@/lib/pay-context";
 import { withoutQuarantined } from "@/lib/punch-quarantine";
 import { isFullDayMission, missionWindowForDay } from "@/lib/missions";
 
@@ -122,7 +122,7 @@ export async function recalculateDailyAttendance(
   });
 
   // Work on the weekly day off or a public holiday has no start to be late for and no end to leave before.
-  if (kindOf(context, date) !== "workday" && (computed.status === "late" || computed.status === "early_leave")) {
+  if (kindOfFor(context, employee, date) !== "workday" && (computed.status === "late" || computed.status === "early_leave")) {
     computed.status = "present";
     computed.lateMinutes = 0;
     computed.deductibleLateMinutes = 0;

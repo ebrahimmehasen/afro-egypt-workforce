@@ -367,9 +367,9 @@ model PayType {
   /// Each counted overtime hour pays this many hours.
   overtimeMultiplier          Float      @default(1.5)
   /// Overtime shorter than this is not counted at all.
-  overtimeMinimumMinutes      Int        @default(60)
+  overtimeMinimumMinutes      Int        @default(30)
   /// Counted overtime is taken in whole steps of this many minutes (60 = whole hours, 30 = half hours).
-  overtimeStepMinutes         Int        @default(30)
+  overtimeStepMinutes         Int        @default(1)
   /// System-calculated overtime is approved straight away; off = it waits for approval.
   overtimeAutoApprove         Boolean    @default(true)
   /// Each hour missed on an approved permission for the rest of the day costs this many hours.

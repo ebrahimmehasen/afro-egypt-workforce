@@ -116,7 +116,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
   const ctx = await loadPayContext();
   const rules = rulesFor(ctx, employee);
   const schedule = scheduleFor(ctx, employee);
-  const dayRows = await punchRows(employee, attendance, chargeFor);
+  const dayRows = await punchRows(employee, attendance, chargeFor, rule.restDays);
   const formOptions = employeeFormOptions(ctx, employee);
 
   return (

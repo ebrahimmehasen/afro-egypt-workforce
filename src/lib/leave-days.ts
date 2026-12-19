@@ -14,6 +14,7 @@ import {
   annualAccrualUnitsFor,
   holidayCredit,
   rotatingOffCredit,
+  rotatingRestDays,
   type AccrualRule,
   type BalanceLeave,
   type DayKindOf,
@@ -107,10 +108,14 @@ export function balanceRule(
   sw: { rotating: boolean; ignoreHolidays: boolean; /** Settings switch (default off): a holiday worked adds a day to the balance */ creditHolidays?: boolean },
   base: DayKindOf,
   e: { hireDate: string; asOf: string; leaves: BalanceLeave[]; attendance: { date: string; status: string }[] },
-): { kindOf: DayKindOf; earnedOffDays: number } {
-  if (!sw.rotating && !sw.ignoreHolidays) return { kindOf: base, earnedOffDays: 0 };
+): { kindOf: DayKindOf; earnedOffDays: number; restDays: Set<string> } {
+  if (!sw.rotating && !sw.ignoreHolidays) return { kindOf: base, earnedOffDays: 0, restDays: new Set() };
+  // rotating: the day he took off that week is his weekly day off (not an absence); Friday is a working day
+  const restDays: Set<string> = sw.rotating ? restDaysFor(e, (d) => !sw.ignoreHolidays && base(d) === "holiday") : new Set();
   const kindOf: DayKindOf = (day) => {
     const k = base(day);
+    if (k === "holiday" && !sw.ignoreHolidays) return k;
+    if (restDays.has(day)) return "weekly_off";
     if (k === "weekly_off" && sw.rotating) return "workday";
     if (k === "holiday" && sw.ignoreHolidays) return "workday";
     return k;
@@ -120,15 +125,26 @@ export function balanceRule(
     sw.ignoreHolidays && sw.creditHolidays
       ? holidayCredit({ hireDate: e.hireDate, asOf: e.asOf, isHoliday: (d) => base(d) === "holiday" })
       : 0;
-  return { kindOf, earnedOffDays: rotatingDays + holidayDays };
+  return { kindOf, earnedOffDays: rotatingDays + holidayDays, restDays };
+}
+
+/** A rotating-weekly-off employee's weekly days off (one a week) since absences are tracked, up to `asOf`. */
+export function restDaysFor(
+  e: { hireDate: string; asOf: string; leaves: BalanceLeave[]; attendance: { date: string; status: string }[] },
+  /** an official holiday he gets off is the holiday, not his weekly day off */
+  isHolidayOff?: (day: string) => boolean,
+): Set<string> {
+  const from = e.hireDate > ABSENCE_TRACKING_FROM ? e.hireDate : ABSENCE_TRACKING_FROM;
+  return rotatingRestDays({ from, upTo: e.asOf, leaves: e.leaves, attendance: e.attendance, isOtherDayOff: isHolidayOff });
 }
 
 /**
  * Days recorded absent without an approved leave, the way the balance reads them: only from the day absences are
  * tracked (before it, a missing record said nothing about being absent, and nothing was charged for it).
  */
-export function trackedAbsentDays(rows: { status: string; date: string }[]): string[] {
-  return rows.filter((r) => r.status === "absent" && r.date >= ABSENCE_TRACKING_FROM).map((r) => r.date);
+export function trackedAbsentDays(rows: { status: string; date: string }[], restDays?: Set<string>): string[] {
+  // a rotating-weekly-off employee's day off for the week is not an absence
+  return rows.filter((r) => r.status === "absent" && r.date >= ABSENCE_TRACKING_FROM && !restDays?.has(r.date)).map((r) => r.date);
 }
 
 /** One employee's leaves and tracked absences in the shape leave-balance.ts reads, from the database (without the leave being edited). */

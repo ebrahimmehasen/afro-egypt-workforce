@@ -42,7 +42,7 @@ export default async function LeavesPage() {
     balances[e.id] = annualLeaveBalance({
       hireDate: e.hireDate,
       leaves: own,
-      absentDays: trackedAbsentDays(att),
+      absentDays: trackedAbsentDays(att, rule.restDays),
       asOf: day,
       kindOf: rule.kindOf,
       earnedOffDays: rule.earnedOffDays,

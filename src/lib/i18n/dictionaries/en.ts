@@ -1119,7 +1119,7 @@ export const en: Dictionary = {
     rules: {
       overtimeMultiplier: { label: "Overtime multiplier", desc: "Each counted overtime hour × this = hours of pay" },
       overtimeMinimumMinutes: { label: "Minimum overtime", desc: "Overtime shorter than this isn't counted at all" },
-      overtimeStepMinutes: { label: "Overtime counting step", desc: "Overtime is counted in whole steps of this length (60 = whole hours, 30 = half hours)" },
+      overtimeStepMinutes: { label: "Overtime counting step", desc: "Overtime is counted in whole steps of this length (1 = to the minute, 30 = half hours, 60 = whole hours)" },
       lateMultiplier: { label: "Late multiplier", desc: "Each late minute × this = minutes of pay deducted" },
       graceMinutes: { label: "Grace period", desc: "Lateness below this isn't counted; only the time beyond it is" },
       permissionMultiplier: { label: "Permission deduction", desc: "Each hour off on a permission (temporary or rest of day) × this = hours of pay deducted" },

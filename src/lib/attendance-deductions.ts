@@ -4,13 +4,13 @@ import { getDictionary } from "@/lib/i18n";
 import { dayStr } from "@/lib/serialize";
 import { addDays, localDay } from "@/lib/today";
 import { DayPay, DayPayInput, LeaveForAbsence, PayItem, PayTypeRules, ScheduleTimes, absenceDaysCharged, computeDayPay, dayRate, DayKind, rulesForVersion } from "@/lib/pay-engine";
-import { PayContext, PayEmployee, effectiveShift, kindOf, kindOfFor, loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
+import { PayContext, PayEmployee, effectiveShift, isRotatingOff, kindOfFor, loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
 import { punchWindow } from "@/lib/attendance-ingest";
 import { MidDayAnalysis } from "@/lib/mid-day-exits";
 import { payPeriodOf } from "@/lib/pay-rules";
 import { rulesVersionForDay } from "@/lib/rules-version";
 import { DayCharge, leaveCharges } from "@/lib/leave-balance";
-import { accrualRuleFor, loadLeaveAccrualSettings, trackedAbsentDays } from "@/lib/leave-days";
+import { accrualRuleFor, loadLeaveAccrualSettings, restDaysFor, trackedAbsentDays } from "@/lib/leave-days";
 import { withoutQuarantined } from "@/lib/punch-quarantine";
 import { punchEngineSource } from "@/lib/hr-review-punch";
 import { isFullDayMission, missionWindowForDay } from "@/lib/missions";
@@ -337,7 +337,31 @@ export async function postAttendanceDeductions(now: Date = new Date()): Promise<
   const accrual = await loadLeaveAccrualSettings();
   const isLocked = lockedDayCheck(periods, ctx);
   const employeeById = new Map(employees.map((e) => [e.id, e]));
-  const dayKindOf = (date: string) => kindOf(ctx, date);
+
+  // Rotating weekly day off (security): the day each one took off that week is his weekly day off — no absence, nothing
+  // from the balance — and Friday is an ordinary working day for him (kindOfFor).
+  const rotatingIds = employees.filter((e) => isRotatingOff(ctx, e)).map((e) => e.id);
+  const rotatingRows = rotatingIds.length
+    ? await prisma.dailyAttendance.findMany({ where: { employeeId: { in: rotatingIds }, date: { gte: yearStart, lte: range.lte } }, select: { employeeId: true, status: true, date: true } })
+    : [];
+  const restDaysOf = new Map<string, Set<string>>();
+  for (const id of rotatingIds) {
+    const e = employeeById.get(id)!;
+    restDaysOf.set(
+      id,
+      restDaysFor(
+        {
+          hireDate: dayStr(e.hireDate),
+          asOf: lastDay,
+          leaves: leaves.filter((l) => l.employeeId === id).map((l) => ({ type: l.type, status: l.status, from: dayStr(l.from), to: dayStr(l.to) })),
+          attendance: rotatingRows.filter((r) => r.employeeId === id).map((r) => ({ status: r.status, date: dayStr(r.date) })),
+        },
+        (d) => kindOfFor(ctx, e, d) === "holiday",
+      ),
+    );
+  }
+  const dayKindFor = (employee: (typeof employees)[number], date: string): DayKind =>
+    restDaysOf.get(employee.id)?.has(date) ? "weekly_off" : kindOfFor(ctx, employee, date);
 
   // employee|year -> what the balance made of each charged day
   const settled = new Map<string, Map<string, DayCharge>>();
@@ -353,10 +377,13 @@ export async function postAttendanceDeductions(now: Date = new Date()): Promise<
         leaves: leaves
           .filter((l) => l.employeeId === employeeId)
           .map((l) => ({ type: l.type, status: l.status, from: dayStr(l.from), to: dayStr(l.to) })),
-        absentDays: trackedAbsentDays(absentRows.filter((a) => a.employeeId === employeeId).map((a) => ({ status: a.status, date: dayStr(a.date) }))),
+        absentDays: trackedAbsentDays(
+          absentRows.filter((a) => a.employeeId === employeeId).map((a) => ({ status: a.status, date: dayStr(a.date) })),
+          restDaysOf.get(employeeId),
+        ),
         year,
         upTo: lastDay,
-        kindOf: dayKindOf,
+        kindOf: (date) => dayKindFor(employee, date),
       });
       settled.set(key, charges);
     }
@@ -395,7 +422,7 @@ export async function postAttendanceDeductions(now: Date = new Date()): Promise<
       // the day's pay month decides the rules version: a month opened before the Thursday rule keeps its old rules
       rulesForVersion(rulesFor(ctx, employee), rulesVersionForDay(date, allPeriods, ctx.payPeriodStartDay)),
       scheduleFor(ctx, employee),
-      kindOfFor(ctx, employee, date),
+      dayKindFor(employee, date),
       leave,
       chargeFor(d.employeeId, date),
       {

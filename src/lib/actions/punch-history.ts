@@ -17,6 +17,6 @@ export async function loadPunchChunk(employeeNumber: string, offset: number): Pr
   const employee = db.employees.find((e) => e.employeeNumber === employeeNumber);
   if (!employee || !inScope(viewerScope(user, db.employees), employee.id)) return { rows: [], hasMore: false };
   const { slice, hasMore } = punchChunk(employeeAttendance(db, employee), offset);
-  const { chargeFor } = await leaveContext(db, employee);
-  return { rows: await punchRows(employee, slice, chargeFor), hasMore };
+  const { chargeFor, rule } = await leaveContext(db, employee);
+  return { rows: await punchRows(employee, slice, chargeFor, rule.restDays), hasMore };
 }

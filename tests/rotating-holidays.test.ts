@@ -16,9 +16,10 @@ const ctx = {
 const K = (rotating: boolean, ignoreHolidays: boolean) => balanceRule({ rotating, ignoreHolidays }, (d: string) => (d === "2026-12-02" ? "holiday" : d === "2026-12-04" ? "weekly_off" : "workday") as never, { hireDate: "2025-01-01", asOf: "2026-12-10", leaves: [], attendance: [] }).kindOf;
 
 describe("holidays and the rotating-off (security) schedule", () => {
-  it("with ignoreHolidays on, a holiday is an ordinary workday for pay; Friday is unchanged", () => {
+  it("with ignoreHolidays on, a holiday is an ordinary workday for pay; on the rotating day off Friday is one too", () => {
     expect(kindOfFor(ctx, { workScheduleId: "sec" }, "2026-12-02")).toBe("workday");
-    expect(kindOfFor(ctx, { workScheduleId: "sec" }, "2026-12-04")).toBe("weekly_off");
+    expect(kindOfFor(ctx, { workScheduleId: "sec" }, "2026-12-04")).toBe("workday");
+    expect(kindOfFor(ctx, { workScheduleId: "day" }, "2026-12-04")).toBe("weekly_off");
   });
   it("the rotating-off switch alone does not touch holidays", () => {
     expect(kindOfFor(ctx, { workScheduleId: "rot" }, "2026-12-02")).toBe("holiday");

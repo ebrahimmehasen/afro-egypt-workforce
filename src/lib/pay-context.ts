@@ -148,12 +148,15 @@ export function ignoresHolidays(ctx: Pick<PayContext, "schedules">, e: Pick<PayE
 }
 
 /**
- * The kind of day for ONE employee's pay: the same as kindOf, except that when the employee's schedule has "ignore
- * official holidays" on, the common holiday list does not apply (a holiday is an ordinary working day, no holiday
- * pay). Nothing else changes for them or for anyone else.
+ * The kind of day for ONE employee's pay: the same as kindOf, except for the two schedule switches. "Ignore official
+ * holidays": the common holiday list does not apply (a holiday is an ordinary working day, no holiday pay). "Rotating
+ * weekly day off" (security): Friday is an ordinary working day, never paid as weekly-day-off work; their day off is
+ * one day of their own each week, and a week without one adds a day to the leave balance instead (leave-balance.ts).
+ * Nothing else changes for them or for anyone else.
  */
 export function kindOfFor(ctx: Pick<PayContext, "weeklyOffDays" | "holidays" | "schedules">, e: Pick<PayEmployee, "workScheduleId">, date: string): DayKind {
-  return ignoresHolidays(ctx, e) ? dayKind(date, ctx.weeklyOffDays, []) : kindOf(ctx, date);
+  const k = ignoresHolidays(ctx, e) ? dayKind(date, ctx.weeklyOffDays, []) : kindOf(ctx, date);
+  return k === "weekly_off" && isRotatingOff(ctx, e) ? "workday" : k;
 }
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;

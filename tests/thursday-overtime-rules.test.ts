@@ -70,7 +70,8 @@ describe("legacy periods keep exactly their results", () => {
   });
 
   it("Ahmed's real days (07:55-17:55 Thursday, a 3-hour Wednesday, a 1-hour Tuesday) come out as posted: no deduction, overtime 43 / 150, and 46 once the unpaid break applies (8 Dec)", () => {
-    const rules = rulesForVersion(thursdayOn, LEGACY_RULES_VERSION);
+    // as they were posted then: the overtime minimum and step of that time (60 / 30; by the minute from 19 Dec)
+    const rules = rulesForVersion({ ...thursdayOn, overtimeMinimumMinutes: 60, overtimeStepMinutes: 30 }, LEGACY_RULES_VERSION);
     const thu = day("2026-11-12", "07:55:30", "17:55:57", rules);
     const wed = day("2026-11-11", "07:55:33", "20:06:59", rules);
     const tue = day("2026-12-08", "07:42:56", "17:52:57", rules);

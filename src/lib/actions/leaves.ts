@@ -141,7 +141,7 @@ async function leaveRulesCheck(
     const check = checkAnnualLeaveRequest({
       hireDate: dayStr(employee.hireDate),
       leaves,
-      absentDays,
+      absentDays: absentDays.filter((d) => !rule.restDays.has(d)),
       from: p.from,
       to: p.to,
       now,
