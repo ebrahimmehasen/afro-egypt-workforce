@@ -131,6 +131,7 @@ async function payload(overtimeEligible: boolean) {
     militaryStatus: null,
     nationalId: null,
     isDriver: false,
+    attendanceExempt: false,
   };
 }
 

@@ -373,6 +373,8 @@ export const en: Dictionary = {
     dailyRateOptional: "Optional — if set, it is used instead of salary ÷ the pay type's divisor",
     isDriver: "Driver",
     isDriverHint: "A driving licence and a vehicle-receipt acknowledgment are asked for as core paperwork",
+    attendanceExempt: "No attendance accounting",
+    attendanceExemptHint: "On the system, but no deduction or addition is worked out from attendance and no absence is recorded",
     sectionPersonal: "Personal Details",
     formGender: "Gender",
     formGenderPlaceholder: "Select gender",

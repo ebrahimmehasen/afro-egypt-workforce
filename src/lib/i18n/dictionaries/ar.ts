@@ -373,6 +373,8 @@ export const ar: Dictionary = {
     dailyRateOptional: "اختياري — لو اتكتب، بيتحسب بيه بدل الراتب ÷ مقسوم نوع الأجر",
     isDriver: "سواق",
     isDriverHint: "بيطلب منه رخصة القيادة وإقرار استلام العربية ضمن الأوراق الأساسية",
+    attendanceExempt: "مالوش حساب حضور",
+    attendanceExemptHint: "موجود على السيستم بس مفيش أي خصم أو إضافي بيتحسب له من الحضور، ومبيتسجلش عليه غياب",
     sectionPersonal: "البيانات الشخصية",
     formGender: "النوع",
     formGenderPlaceholder: "اختر النوع",

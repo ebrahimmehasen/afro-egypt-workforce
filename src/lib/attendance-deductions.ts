@@ -402,7 +402,8 @@ export async function postAttendanceDeductions(now: Date = new Date()): Promise<
   for (const d of days) {
     const date = dayStr(d.date);
     const employee = employeeById.get(d.employeeId);
-    if (!employee || isLocked(date)) continue;
+    // "مالوش حساب حضور": nothing from attendance — what the system posted before goes (planSystemRows)
+    if (!employee || employee.attendanceExempt || isLocked(date)) continue;
     const onDay = leaves.filter((l) => l.employeeId === d.employeeId && dayStr(l.from) <= date && dayStr(l.to) >= date);
     // a permission with a time isn't the day's leave: it is read against the punches (mid-day-exits.ts)
     const leave = onDay.find((l) => !isTimedPermission(l)) ?? null;

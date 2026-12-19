@@ -378,6 +378,8 @@ export interface Dictionary {
     overtimeEligible: string;
     isDriver: string;
     isDriverHint: string;
+    attendanceExempt: string;
+    attendanceExemptHint: string;
     sectionPersonal: string;
     formGender: string;
     formGenderPlaceholder: string;

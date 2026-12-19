@@ -97,6 +97,7 @@ export function EmployeeFormDialog({
   const [overtimeEligible, setOvertimeEligible] = useState(employee?.overtimeEligible ?? true);
   const [gender, setGender] = useState<"male" | "female" | undefined>(employee?.gender);
   const [isDriver, setIsDriver] = useState(employee?.isDriver ?? false);
+  const [attendanceExempt, setAttendanceExempt] = useState(employee?.attendanceExempt ?? false);
   // custom times start from the employee's own, else the pay type's (a daily worker's day, say)
   const customDefaults =
     employee?.customWorkStart && employee.payTypeId === payTypeId
@@ -318,6 +319,14 @@ export function EmployeeFormDialog({
               <p className="text-xs text-muted-foreground">{t.employees.isDriverHint}</p>
             </div>
             <Switch id="isDriver" name="isDriver" checked={isDriver} onCheckedChange={setIsDriver} />
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border border-border p-3 sm:col-span-2">
+            <div className="flex flex-col gap-0.5">
+              <Label htmlFor="attendanceExempt" className="cursor-pointer">{t.employees.attendanceExempt}</Label>
+              <p className="text-xs text-muted-foreground">{t.employees.attendanceExemptHint}</p>
+            </div>
+            <Switch id="attendanceExempt" name="attendanceExempt" checked={attendanceExempt} onCheckedChange={setAttendanceExempt} />
           </div>
 
           <div className="flex flex-col gap-1.5">

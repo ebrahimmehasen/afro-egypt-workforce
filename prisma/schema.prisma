@@ -303,6 +303,9 @@ model Employee {
   /// "سواق" — drives whether the driving licence and the vehicle-receipt acknowledgment are asked for by
   /// default. A plain HR-set flag rather than guessed from the job title, so it survives any title wording.
   isDriver                Boolean         @default(false)
+  /// "مالوش حساب حضور": on the system, but nothing is worked out for him from attendance — no absence, lateness
+  /// or exit deductions, no overtime or Friday/holiday additions, and no absence recorded. Pay stays the salary.
+  attendanceExempt        Boolean         @default(false)
   /// This employee's own list of required document types (a JSON array of
   /// EmployeeDocumentType). null = the company default computed from their gender/isDriver (see
   /// defaultRequiredDocumentTypes in @/lib/documents) — only set once someone moves a document between

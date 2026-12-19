@@ -43,6 +43,8 @@ const employeeSchema = z
     gender: z.enum(["male", "female"]),
     /** "سواق" — drives the driving-licence / vehicle-receipt requirement. */
     isDriver: z.coerce.boolean().default(false),
+    /** "مالوش حساب حضور" — nothing is worked out for him from attendance (attendance-deductions.ts). */
+    attendanceExempt: z.coerce.boolean().default(false),
   })
   // a salary is always needed (a daily worker's day is it over 26); a daily worker's own day rate can stand in
   .refine((d) => d.basicSalary > 0 || (d.salaryType === "daily" && (d.dailyRate ?? 0) > 0), {
@@ -169,6 +171,7 @@ function lenientEmployeePayload(id: string, raw: Record<string, unknown>, before
     gender: str(raw.gender) === "male" || str(raw.gender) === "female" ? (str(raw.gender) as "male" | "female") : (before.gender ?? undefined),
     // the checkbox is always rendered on this form, so its presence in raw always reflects its real state
     isDriver: raw.isDriver === "on",
+    attendanceExempt: raw.attendanceExempt === "on",
   };
 }
 
@@ -190,6 +193,7 @@ export async function createEmployee(_prev: ActionState, formData: FormData): Pr
     ...raw,
     overtimeEligible: formData.get("overtimeEligible") === "on",
     isDriver: formData.get("isDriver") === "on",
+    attendanceExempt: formData.get("attendanceExempt") === "on",
   });
   if (!parsed.success) return invalidFieldsError(t, parsed.error.issues, salaryField(raw));
   const id = await nextEmployeeId();
@@ -276,6 +280,7 @@ export async function updateEmployee(_prev: ActionState, formData: FormData): Pr
       ...raw,
       overtimeEligible: formData.get("overtimeEligible") === "on",
       isDriver: formData.get("isDriver") === "on",
+      attendanceExempt: formData.get("attendanceExempt") === "on",
     });
     if (!parsed.success) return invalidFieldsError(t, parsed.error.issues, salaryField(raw));
     payload = { id, ...parsed.data };

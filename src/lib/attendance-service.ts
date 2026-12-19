@@ -166,7 +166,7 @@ export async function recalculateDailyAttendance(
 export async function recordAbsences(now: Date = new Date()): Promise<number> {
   const todayStr = localDay(now);
   const [employees, rows, ctx] = await Promise.all([
-    prisma.employee.findMany({ where: { deletedAt: null, status: "active", biometricDeviceUserId: { not: null } } }),
+    prisma.employee.findMany({ where: { deletedAt: null, status: "active", attendanceExempt: false, biometricDeviceUserId: { not: null } } }),
     prisma.dailyAttendance.findMany({
       where: { date: { gte: new Date(`${ABSENCE_TRACKING_FROM}T00:00:00.000Z`) } },
       select: { employeeId: true, date: true },

@@ -76,6 +76,7 @@ export function toEmployee(e: PEmployee): Employee {
     nationalId: e.nationalId ?? undefined,
     gender: e.gender ?? undefined,
     isDriver: e.isDriver,
+    attendanceExempt: e.attendanceExempt,
     requiredDocuments: parseRequiredDocuments(e.requiredDocuments),
     requiredAcknowledgments: parseRequiredAcknowledgments(e.requiredAcknowledgments),
     avatarColor: e.avatarColor ?? undefined,

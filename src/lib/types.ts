@@ -71,6 +71,8 @@ export interface Employee {
   gender?: Gender;
   /** "سواق" — drives whether a driving licence and a vehicle-receipt acknowledgment are asked for. */
   isDriver?: boolean;
+  /** "مالوش حساب حضور": nothing is worked out for him from attendance. */
+  attendanceExempt?: boolean;
   /** This employee's own required-document list; unset means the company default (see
    * defaultRequiredDocumentTypes in @/lib/documents). */
   requiredDocuments?: EmployeeDocumentType[];
