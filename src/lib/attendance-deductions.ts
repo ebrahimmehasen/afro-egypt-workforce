@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { ABSENCE_TRACKING_FROM } from "@/lib/attendance-engine";
+import { ABSENCE_TRACKING_FROM, OPEN_SHIFT_GRACE_MS } from "@/lib/attendance-engine";
 import { getDictionary } from "@/lib/i18n";
 import { dayStr } from "@/lib/serialize";
 import { addDays, localDay } from "@/lib/today";
@@ -56,6 +56,20 @@ export interface AttendanceDay {
   scheduledStart: Date;
   /** corrected by HR: their check-in / check-out stand, and the punches in between are not read */
   corrected?: boolean;
+}
+
+/**
+ * A workday with a check-in and no check-out (owner, 22 Dec 2026): a day off without pay — one day's pay comes off,
+ * the leave balance is not touched. From this day on; earlier days are as they were. When HR puts the missing punch
+ * in, the day is no longer a missing punch and the charge goes.
+ */
+export const MISSING_PUNCH_UNPAID_FROM = "2026-12-22";
+
+/** Whether a stored day is a missing punch to charge: from the start date, and only once its shift is really over. */
+export function isUnpaidMissingPunch(day: { date: string; status: string; actualIn: Date | null; actualOut: Date | null; scheduledEnd: Date }, now: Date): boolean {
+  if (day.status !== "missing_punch" || day.date < MISSING_PUNCH_UNPAID_FROM || !day.actualIn || day.actualOut) return false;
+  const end = new Date(day.scheduledEnd).getTime();
+  return !Number.isNaN(end) && now.getTime() >= end + OPEN_SHIFT_GRACE_MS;
 }
 
 export const systemKey = (employeeId: string, date: string, type: string) => `${employeeId}|${date}|${type}`;
@@ -197,7 +211,7 @@ export function systemEntriesFor(
   /** a timed Mission's window that day: only the minutes inside it are not late/exit-charged */
   missionWindow?: { start: Date; end: Date | null } | null,
   /** the "recorded excuse counts whenever recorded" switch (default off) */
-  options?: { recordedExcuseCountsAnyTime?: boolean; sickAlwaysPermitted?: boolean },
+  options?: { recordedExcuseCountsAnyTime?: boolean; sickAlwaysPermitted?: boolean; unpaidMissingPunch?: boolean },
 ): { deductions: SystemDeduction[]; additions: SystemAddition[] } {
   const deductions: SystemDeduction[] = [];
   const additions: SystemAddition[] = [];
@@ -220,6 +234,21 @@ export function systemEntriesFor(
         } (مفيش رصيد إجازة يغطيه)`,
       });
     }
+    return { deductions, additions };
+  }
+
+  // a check-in with no check-out on a workday nothing explains (no leave, no mission): an unpaid day, nothing else on it
+  if (options?.unpaidMissingPunch && kind === "workday" && !leave && !missionWindow) {
+    const amount = Math.round(dayRate(rules, employee));
+    if (amount > 0)
+      deductions.push({
+        systemKey: systemKey(day.employeeId, day.date, "absence"),
+        employeeId: day.employeeId,
+        date: day.date,
+        type: "absence",
+        amount,
+        reason: "بصمة ناقصة (حضور من غير انصراف) — يوم إجازة بدون أجر، مش من الرصيد",
+      });
     return { deductions, additions };
   }
 
@@ -433,7 +462,11 @@ export async function postAttendanceDeductions(now: Date = new Date()): Promise<
         permissions: timedPermissions(onDay),
       },
       missionWindow,
-      { recordedExcuseCountsAnyTime: ctx.recordedExcuseCountsAnyTime, sickAlwaysPermitted: ctx.sickAlwaysPermitted },
+      {
+        recordedExcuseCountsAnyTime: ctx.recordedExcuseCountsAnyTime,
+        sickAlwaysPermitted: ctx.sickAlwaysPermitted,
+        unpaidMissingPunch: isUnpaidMissingPunch({ ...d, date }, now),
+      },
     );
     desiredDeductions.push(...entries.deductions);
     desiredAdditions.push(...entries.additions);
