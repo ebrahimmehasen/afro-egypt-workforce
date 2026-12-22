@@ -143,8 +143,8 @@ export function dayRate(rules: Pick<PayTypeRules, "basis" | "dayDivisor">, pay: 
 
 /** The daily break nobody is paid for (owner, 12 Dec): it comes off everyone's working hours. */
 export const UNPAID_BREAK_MINUTES = 30;
-/** The first day of the December 2026 pay month. Earlier days are calculated as they always were. */
-export const UNPAID_BREAK_FROM = "2026-11-26";
+/** The first day of the November 2026 pay month (owner, 22 Dec: November too). October and earlier are calculated as they always were. */
+export const UNPAID_BREAK_FROM = "2026-10-26";
 
 /**
  * Hours a day's pay covers: the pay type's own number, or the schedule's start → overtime start less the break.

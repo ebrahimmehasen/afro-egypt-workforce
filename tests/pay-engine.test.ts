@@ -69,10 +69,10 @@ describe("rates come from the pay type", () => {
     expect(hourlyRate({ ...monthly, hoursPerDay: null }, regular, salary)).toBeCloseTo(200 / 8, 6);
   });
 
-  it("the break comes off from the December 2026 pay month on, never before, and never off a set number of hours", () => {
+  it("the break comes off from the November 2026 pay month on, never before, and never off a set number of hours", () => {
     const rules = { ...monthly, hoursPerDay: null };
-    expect(hourlyRate(rules, regular, salary, "2026-11-25")).toBeCloseTo(200 / 8.5, 6);
-    expect(hourlyRate(rules, regular, salary, "2026-11-26")).toBeCloseTo(200 / 8, 6);
+    expect(hourlyRate(rules, regular, salary, "2026-10-25")).toBeCloseTo(200 / 8.5, 6);
+    expect(hourlyRate(rules, regular, salary, "2026-10-26")).toBeCloseTo(200 / 8, 6);
     expect(hourlyRate({ ...monthly, hoursPerDay: 9 }, regular, salary, "2026-12-01")).toBeCloseTo(200 / 9, 6);
   });
 });

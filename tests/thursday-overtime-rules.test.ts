@@ -4,8 +4,8 @@ import { computeDayPay, rulesForVersion, type PayTypeRules } from "@/lib/pay-eng
 import { FALLBACK_PAY_TYPES } from "@/lib/pay-defaults";
 import { CURRENT_RULES_VERSION, LEGACY_RULES_VERSION, rulesVersionForDay, versionOf } from "@/lib/rules-version";
 
-const WED = "2026-11-11"; // Wednesday
-const THU = "2026-11-12"; // Thursday
+const WED = "2026-10-14"; // Wednesday, before the unpaid break (from 26 Oct)
+const THU = "2026-10-15"; // Thursday
 const at = (date: string, time: string) => new Date(`${date}T${time}`);
 
 // Ahmed Zain El-Abedin (MNT-002): a monthly employee on 7300 EGP, schedule 08:00-16:30, monthly pay type (÷30, overtime x1.5,
@@ -69,11 +69,11 @@ describe("legacy periods keep exactly their results", () => {
     expect(item(run(daily), "thursday_extra")).toMatchObject({ minutes: 120, multiplier: 1 }); // 16:30-18:30, as before
   });
 
-  it("Ahmed's real days (07:55-17:55 Thursday, a 3-hour Wednesday, a 1-hour Tuesday) come out as posted: no deduction, overtime 43 / 150, and 46 once the unpaid break applies (8 Dec)", () => {
-    // as they were posted then: the overtime minimum and step of that time (60 / 30; by the minute from 19 Dec)
+  it("Ahmed's real days (07:55-17:55 Thursday, a 3-hour Wednesday, a 1-hour Tuesday) come out as posted before the break: no deduction, overtime 43 / 150, and 46 once the unpaid break applies (8 Dec)", () => {
+    // the same clock times on October days (the break comes off from 26 Oct); the overtime minimum and step of that time (60 / 30; by the minute from 19 Dec)
     const rules = rulesForVersion({ ...thursdayOn, overtimeMinimumMinutes: 60, overtimeStepMinutes: 30 }, LEGACY_RULES_VERSION);
-    const thu = day("2026-11-12", "07:55:30", "17:55:57", rules);
-    const wed = day("2026-11-11", "07:55:33", "20:06:59", rules);
+    const thu = day("2026-10-15", "07:55:30", "17:55:57", rules);
+    const wed = day("2026-10-14", "07:55:33", "20:06:59", rules);
     const tue = day("2026-12-08", "07:42:56", "17:52:57", rules);
     for (const p of [thu, wed, tue]) expect(p.items.filter((i) => i.direction === "deduction")).toEqual([]);
     expect(item(thu, "overtime")?.amount).toBe(43);
