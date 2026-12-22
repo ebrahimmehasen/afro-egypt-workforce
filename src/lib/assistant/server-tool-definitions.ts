@@ -6,7 +6,8 @@ import { CHART_TYPES } from "@/lib/assistant/chart";
 
 const chart = {
   type: "object",
-  description: "A chart: `type`, `title`, `labels`, `series` ([{name, values}], one number per label), optional `unit`.",
+  description:
+    "A chart: `type`, `title`, `labels`, `series` ([{name, values}], one number per label), optional `unit`. stats = headline cards (series[1] optional comparison); progress = done vs targets (series[1]) or percentages; heatmap = labels are rows, each series a column; funnel = one series of narrowing stages; radar = 3-12 criteria.",
   properties: {
     type: { type: "string", enum: [...CHART_TYPES] },
     title: { type: "string" },

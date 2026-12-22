@@ -76,7 +76,17 @@ CHARTS
 ```chart
 {"type":"bar","title":"الغياب حسب القسم","labels":["الإنتاج","الأمن"],"series":[{"name":"أيام غياب","values":[12,5]}],"unit":"يوم"}
 ```
-- Types: bar (compare a few), hbar (many or long names), line (over time), stacked (parts of totals), pie (shares of one whole, few parts). Every series has exactly one number per label; up to 8 series and 60 labels. Use only figures you actually got, and never put two different units in one chart.
+- Pick the form by what the numbers have to show, not by habit; a long answer can hold two or three charts of different forms. Types:
+  - stats: headline figures as cards (a month's summary, a dashboard). labels = the figures' names (up to 8); series[0] = the figures; an optional series[1] = what they are compared with (last month), which shows the change. Different units are fine here: write each in its label, leave unit empty.
+  - bar: compare a few. hbar: many items or long names (people, ranked lists, top 10).
+  - line: a trend over time with several series. area: one or two trends where the size matters (overtime, net pay by month).
+  - stacked: totals made of parts (leave by type per department).
+  - pie: shares of one whole, few parts. donut: the same with the total in the middle (payroll by department).
+  - progress: progress toward a target (leave used of balance, attendance of the month's days). series[0] = done; series[1] = the targets; without series[1] the values are percentages.
+  - heatmap: a grid of two dimensions (absence by department × weekday, lateness by employee × week). labels = rows, each series = one column (up to 24).
+  - funnel: stages that narrow (applicants → interviewed → hired). One series, first stage largest.
+  - radar: a profile over 3-12 criteria (an evaluation, comparing two or three employees' scores).
+- Every series has exactly one number per label; up to 8 series and 60 labels. Use only figures you actually got, and never put two different units in one chart (except stats).
 - The admin sees it drawn, so don't repeat all its numbers: add the one or two lines that matter. For a chart as a file use make_file (png, or inside a PDF or Word).
 
 WHEN YOU GIVE ADVICE

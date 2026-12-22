@@ -10,7 +10,11 @@ const tips = (c: unknown) => drawChart(readChart(c)!).elements.map((e) => e.tip)
 
 describe("a chart the model describes", () => {
   it.each([
-    ["an unknown type", { ...base, type: "radar" }],
+    ["an unknown type", { ...base, type: "scatter" }],
+    ["a funnel with a negative stage", { ...base, type: "funnel", series: [{ name: "x", values: [3, -1] }] }],
+    ["a radar with two axes", { ...base, type: "radar" }],
+    ["progress against a zero target", { ...base, type: "progress", series: [base.series[0], { name: "t", values: [10, 0] }] }],
+    ["tiles with three series", { ...base, type: "stats", series: [base.series[0], base.series[0], base.series[0]] }],
     ["fewer values than labels", { ...base, series: [{ name: "x", values: [1] }] }],
     ["a missing number", { ...base, series: [{ name: "x", values: [1, null] }] }],
     ["a number written as text", { ...base, series: [{ name: "x", values: ["1", 2] }] }],
@@ -25,6 +29,27 @@ describe("a chart the model describes", () => {
     const t = tips({ ...base, type });
     expect(t).toHaveLength(2);
     expect(t.join("|")).toContain("الإنتاج: 12 يوم");
+  });
+
+  const three = { title: "x", labels: ["أ", "ب", "ج"], unit: "" };
+  it.each([
+    ["area", { ...base, type: "area" }, "الإنتاج: 12 يوم"],
+    ["donut", { ...base, type: "donut" }, "الإنتاج: 12 يوم"],
+    ["stats", { ...base, type: "stats", series: [base.series[0], { name: "الشهر الفات", values: [10, 5] }] }, "الإنتاج: 12 يوم (الشهر الفات: 10 يوم)"],
+    ["progress", { ...base, type: "progress", series: [base.series[0], { name: "الرصيد", values: [24, 5] }] }, "الإنتاج: 12 يوم / 24 يوم (50%)"],
+    ["heatmap", { ...base, type: "heatmap", series: [{ name: "سبت", values: [1, 2] }, { name: "أحد", values: [3, 4] }] }, "الأمن — أحد: 4 يوم"],
+    ["funnel", { ...base, type: "funnel", series: [{ name: "", values: [20, 5] }] }, "الأمن: 5 يوم (25%)"],
+    ["radar", { ...three, type: "radar", series: [{ name: "أحمد", values: [4, 3, 5] }, { name: "منى", values: [2, 5, 1] }] }, "ب — منى: 5"],
+  ])("draws a %s chart with a tooltip that says the number", (_t, c, want) => {
+    expect(readChart(c)).not.toBeNull();
+    expect(tips(c).some((t) => t!.startsWith(want))).toBe(true);
+    expect(chartSvg(readChart(c)!)).toMatch(/^<svg[\s\S]*<\/svg>$/);
+  });
+
+  it("shows each tile with its change from the figure it is compared with", () => {
+    const texts = drawChart(readChart({ ...base, type: "stats", series: [base.series[0], { name: "نوفمبر", values: [10, 5] }] })!).elements.map((e) => e.text ?? "").join("|");
+    expect(texts).toContain("20%");
+    expect(texts).toContain("نوفمبر");
   });
 
   it("gives a bar a length in proportion to its value", () => {
