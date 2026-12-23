@@ -81,7 +81,7 @@ export async function getDb(): Promise<Store> {
     prisma.department.findMany({
       where: { deletedAt: null },
       orderBy: { id: "asc" },
-      include: { manager: { select: { name: true } } },
+      include: { manager: { select: { name: true } }, supervisors: { select: { employeeId: true } } },
     }),
     prisma.shift.findMany({ where: { deletedAt: null }, orderBy: { id: "asc" } }),
     prisma.dailyAttendance.findMany({ orderBy: { date: "asc" } }),

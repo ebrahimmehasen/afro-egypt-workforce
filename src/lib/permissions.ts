@@ -1,5 +1,6 @@
 import { Role, User } from "@/lib/types";
 import { canViewCaseProofNav } from "@/lib/case-proof/audience";
+import { managesPermissions } from "@/lib/org-rank";
 
 /**
  * Grantable page permissions. admin/employee never consult this list (see
@@ -38,7 +39,13 @@ const ADMIN_NAV = [
 // "/requests": an employee files and follows his own advance («سلفة») there
 const EMPLOYEE_NAV = ["/dashboard", "/attendance", "/leaves", "/payroll", "/requests"];
 
-type SessionLike = Pick<User, "role" | "permissions"> & Partial<Pick<User, "departmentIds" | "headAccess">>;
+type SessionLike = Pick<User, "role" | "permissions"> & Partial<Pick<User, "departmentIds" | "headAccess" | "payHidden" | "orgRank">>;
+
+/**
+ * The pages that are all about money: an account whose pay view is hidden (owner, 23 Dec 2026: by rank or by person)
+ * loses them even when granted, so no salary, total or cost reaches it through a page, a report or an export.
+ */
+export const PAY_PERMISSIONS: readonly PermissionKey[] = ["payroll", "workforce_cost"];
 
 /**
  * Self-service accounts see only their own data (own attendance, leaves,
@@ -57,6 +64,7 @@ export function isSelfService(user: SessionLike): boolean {
 export function hasPermission(user: SessionLike, key: PermissionKey): boolean {
   if (user.role === "admin") return true;
   if (isSelfService(user)) return false;
+  if (user.payHidden && PAY_PERMISSIONS.includes(key)) return false;
   return Array.isArray(user.permissions) && user.permissions.includes(key);
 }
 
@@ -71,7 +79,8 @@ function basePaths(user: SessionLike): string[] {
   if (isSelfService(user)) return EMPLOYEE_NAV;
   const granted = PERMISSION_DEFS.filter((p) => hasPermission(user, p.key)).map((p) => p.path);
   // HR approving leaves or deductions reviews those requests on /change-requests (only those — see the page)
-  return ["/dashboard", ...granted, ...(reviewsRequests(user) ? ["/change-requests"] : [])];
+  // an executive or a department manager manages the permissions of the accounts below him (src/lib/org-rank.ts)
+  return ["/dashboard", ...granted, ...(reviewsRequests(user) ? ["/change-requests"] : []), ...(managesPermissions(user) ? ["/users"] : [])];
 }
 
 export function canAccess(user: SessionLike, path: string): boolean {
@@ -134,7 +143,7 @@ export function reviewsRequests(user: SessionLike): boolean {
 
 /** Who opens /bonuses and makes a bonus: the system admin, or a working HR account (one granted something), whose bonus waits for the admin. */
 export function canFileBonuses(user: SessionLike): boolean {
-  return user.role === "admin" || (user.role === "hr" && !isSelfService(user));
+  return user.role === "admin" || (user.role === "hr" && !isSelfService(user) && !user.payHidden);
 }
 
 /** A bonus is approved or rejected by the system admin alone, never by HR. */

@@ -22,11 +22,14 @@ export type Scope = ({ all: true } | { all: false; ids: ReadonlySet<string> }) &
 
 export function viewerScope(user: User, allEmployees: Pick<Employee, "id" | "departmentId">[]): Scope {
   const base = baseScope(user, allEmployees);
+  // pay hidden by the owner (rank or person): the same pay switch a department head has, turned off. It hides other
+  // people's pay; an employee's own self-service scope is only himself, so it stays as it is.
+  if (user.payHidden && user.role !== "supervisor" && !isSelfService(user)) return { ...base, flags: { pay: false, attendance: true } };
   if (user.role !== "supervisor") return base;
   // a department head: the per-account switches only narrow what he already reached, never widen it
   const head = resolveHeadAccess(user);
   const narrowed: Scope = head.canViewEmployees ? base : { all: false, ids: new Set() };
-  return { ...narrowed, flags: { pay: head.canViewPay, attendance: head.canViewAttendance } };
+  return { ...narrowed, flags: { pay: head.canViewPay && !user.payHidden, attendance: head.canViewAttendance } };
 }
 
 function baseScope(user: User, allEmployees: Pick<Employee, "id" | "departmentId">[]): Scope {

@@ -4,7 +4,8 @@ import { getT } from "@/lib/i18n";
 import { getLocale } from "@/lib/i18n/locale";
 import { translateLabel } from "@/lib/i18n/data-labels";
 import { currentYearMonth } from "@/lib/today";
-import { employeesInScope, viewerScope } from "@/lib/scope";
+import { employeesInScope, seesPay, viewerScope } from "@/lib/scope";
+import { redirect } from "next/navigation";
 import { statementParams } from "@/lib/overtime-statement";
 import { loadOvertimeStatement } from "@/lib/overtime-statement-data";
 import { PageHeader } from "@/components/shared/page-header";
@@ -22,6 +23,8 @@ export default async function OvertimeStatementPage({
 }) {
   const user = await requireAccess("/overtime/statement");
   const [t, locale, db] = await Promise.all([getT(), getLocale(), getDb()]);
+  // the statement is hours AND money: nobody whose pay view is hidden opens it
+  if (!seesPay(viewerScope(user, db.employees))) redirect("/overtime");
   const params = statementParams(await searchParams, currentYearMonth());
   const statement = params.invalidRange ? null : await loadOvertimeStatement(user, params.from, params.to, locale);
 

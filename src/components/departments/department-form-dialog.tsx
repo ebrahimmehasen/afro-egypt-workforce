@@ -65,12 +65,24 @@ export function DepartmentFormDialog({
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="managerId">{t.departments.formManager}</Label>
-            <select id="managerId" name="managerId" defaultValue={currentManager} className={selectCls} required>
-              <option value="">— {t.departments.selectManager} —</option>
+            <select id="managerId" name="managerId" defaultValue={currentManager} className={selectCls}>
+              <option value="">{t.org.managerVacant}</option>
               {employees.map((e) => (
                 <option key={e.id} value={e.id}>{e.name} — {e.employeeNumber}</option>
               ))}
             </select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label>{t.org.supervisorsField}</Label>
+            <p className="text-xs text-muted-foreground">{t.org.supervisorsHint}</p>
+            <div className="flex max-h-48 flex-col gap-2 overflow-y-auto rounded-md border border-input p-2">
+              {employees.map((e) => (
+                <label key={e.id} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="supervisorIds" value={e.id} defaultChecked={department?.supervisorIds?.includes(e.id)} className="h-4 w-4 accent-primary" />
+                  <span>{e.name} — {e.employeeNumber}</span>
+                </label>
+              ))}
+            </div>
           </div>
           <DialogFooter>
             <SubmitButton label={department ? t.common.save : t.common.add} />

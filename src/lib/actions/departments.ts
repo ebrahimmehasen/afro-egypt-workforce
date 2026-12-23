@@ -11,10 +11,22 @@ import { ActionState } from "@/hooks/use-action-feedback";
 import { nextId } from "@/lib/id";
 import { getT } from "@/lib/i18n";
 
+// the manager's seat may stay vacant (شاغر, owner 23 Dec 2026); the supervisors sit under it
 const departmentSchema = z.object({
   name: z.string().min(2),
-  managerId: z.string().min(1),
+  managerId: z.string().optional().transform((v) => (v ? v : null)),
 });
+
+/** The supervisors ticked on the form: current employees only, each once. */
+async function supervisorsFrom(formData: FormData): Promise<string[]> {
+  const ids = [...new Set(formData.getAll("supervisorIds").map(String).filter(Boolean))];
+  if (ids.length === 0) return [];
+  const found = await prisma.employee.findMany({ where: { id: { in: ids }, deletedAt: null, status: { not: "terminated" } }, select: { id: true } });
+  return found.map((e) => e.id);
+}
+
+const names = async (ids: string[]) =>
+  ids.length ? (await prisma.employee.findMany({ where: { id: { in: ids } }, select: { name: true } })).map((e) => e.name).join("، ") : "-";
 
 /** The head must be a real, current employee — the form offers a list, this enforces it server-side. */
 function activeEmployee(id: string) {
@@ -24,17 +36,18 @@ function activeEmployee(id: string) {
   });
 }
 
-type DepartmentPayload = { id: string; name: string; managerId: string };
+/** supervisorIds missing (a request filed before supervisors existed) keeps the department's current ones. */
+type DepartmentPayload = { id: string; name: string; managerId: string | null; supervisorIds?: string[] };
 
 export async function createDepartment(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const t = await getT();
   const parsed = departmentSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: t.validation.invalidData };
-  if (!(await activeEmployee(parsed.data.managerId))) return { error: t.validation.managerRequired };
+  if (parsed.data.managerId && !(await activeEmployee(parsed.data.managerId))) return { error: t.validation.managerRequired };
   const actor = await getSession();
   // a department-scoped manager can look, never change: departments are managed company-wide only (server-side, not just UI)
   if (!actor || !isCompanyWideScope(actor)) return { error: t.validation.notAllowed };
-  const payload = { id: nextId("DEP"), ...parsed.data };
+  const payload = { id: nextId("DEP"), ...parsed.data, supervisorIds: await supervisorsFrom(formData) };
 
   return gate(
     { actionKey: "departments.create", module: t.nav.departments, actionLabel: t.auditActions.addDepartment, summary: payload.name },
@@ -45,12 +58,16 @@ export async function createDepartment(_prev: ActionState, formData: FormData): 
 
 export async function applyCreateDepartment(payload: DepartmentPayload, actorName: string): Promise<ActionState> {
   const t = await getT();
-  const manager = await activeEmployee(payload.managerId);
-  if (!manager) return { error: t.validation.managerRequired };
+  const manager = payload.managerId ? await activeEmployee(payload.managerId) : null;
+  if (payload.managerId && !manager) return { error: t.validation.managerRequired };
+  const supervisorIds = payload.supervisorIds ?? [];
   await recordChangeAs(
     actorName,
-    { module: t.nav.departments, action: t.auditActions.addDepartment, newValue: `${payload.name} — ${manager.name}` },
-    (tx) => tx.department.create({ data: payload }),
+    { module: t.nav.departments, action: t.auditActions.addDepartment, newValue: `${payload.name} — ${manager?.name ?? t.org.vacant} — ${t.org.supervisors}: ${await names(supervisorIds)}` },
+    (tx) =>
+      tx.department.create({
+        data: { id: payload.id, name: payload.name, managerId: payload.managerId, supervisors: { create: supervisorIds.map((employeeId) => ({ employeeId })) } },
+      }),
   );
   revalidatePath("/departments");
   return { success: true, message: t.departments.saved };
@@ -61,8 +78,8 @@ export async function updateDepartment(_prev: ActionState, formData: FormData): 
   const id = String(formData.get("id") ?? "");
   const parsed = departmentSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: t.validation.invalidData };
-  const manager = await activeEmployee(parsed.data.managerId);
-  if (!manager) return { error: t.validation.managerRequired };
+  const manager = parsed.data.managerId ? await activeEmployee(parsed.data.managerId) : null;
+  if (parsed.data.managerId && !manager) return { error: t.validation.managerRequired };
   const before = await prisma.department.findFirst({
     where: { id, deletedAt: null },
     include: { manager: { select: { name: true } } },
@@ -71,14 +88,14 @@ export async function updateDepartment(_prev: ActionState, formData: FormData): 
   const actor = await getSession();
   // a department-scoped manager can look, never change: departments are managed company-wide only (server-side, not just UI)
   if (!actor || !isCompanyWideScope(actor)) return { error: t.validation.notAllowed };
-  const payload = { id, ...parsed.data };
+  const payload = { id, ...parsed.data, supervisorIds: await supervisorsFrom(formData) };
 
   return gate(
     {
       actionKey: "departments.update",
       module: t.nav.departments,
       actionLabel: t.auditActions.editDepartment,
-      summary: `${before.name} — ${before.manager?.name ?? "-"} → ${payload.name} — ${manager.name}`,
+      summary: `${before.name} — ${before.manager?.name ?? "-"} → ${payload.name} — ${manager?.name ?? t.org.vacant}`,
       targetId: id,
     },
     payload,
@@ -93,17 +110,26 @@ export async function applyUpdateDepartment(payload: DepartmentPayload, actorNam
     include: { manager: { select: { name: true } } },
   });
   if (!before) return { error: t.validation.departmentNotFound };
-  const manager = await activeEmployee(payload.managerId);
-  if (!manager) return { error: t.validation.managerRequired };
+  const manager = payload.managerId ? await activeEmployee(payload.managerId) : null;
+  if (payload.managerId && !manager) return { error: t.validation.managerRequired };
+  const oldSupervisors = (await prisma.departmentSupervisor.findMany({ where: { departmentId: payload.id }, select: { employeeId: true } })).map((s) => s.employeeId);
+  const supervisorIds = payload.supervisorIds ?? oldSupervisors;
+
   await recordChangeAs(
     actorName,
     {
       module: t.nav.departments,
       action: t.auditActions.editDepartment,
-      oldValue: `${before.name} — ${before.manager?.name ?? "-"}`,
-      newValue: `${payload.name} — ${manager.name}`,
+      oldValue: `${before.name} — ${before.manager?.name ?? t.org.vacant} — ${t.org.supervisors}: ${await names(oldSupervisors)}`,
+      newValue: `${payload.name} — ${manager?.name ?? t.org.vacant} — ${t.org.supervisors}: ${await names(supervisorIds)}`,
     },
-    (tx) => tx.department.update({ where: { id: payload.id }, data: { name: payload.name, managerId: payload.managerId } }),
+    async (tx) => {
+      await tx.departmentSupervisor.deleteMany({ where: { departmentId: payload.id, employeeId: { notIn: supervisorIds } } });
+      for (const employeeId of supervisorIds) {
+        await tx.departmentSupervisor.upsert({ where: { departmentId_employeeId: { departmentId: payload.id, employeeId } }, create: { departmentId: payload.id, employeeId }, update: {} });
+      }
+      return tx.department.update({ where: { id: payload.id }, data: { name: payload.name, managerId: payload.managerId } });
+    },
   );
   revalidatePath("/departments");
   return { success: true, message: t.departments.savedEdits };

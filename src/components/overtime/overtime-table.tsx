@@ -27,6 +27,7 @@ export function OvertimeTable({
   employees,
   canApprove,
   canManage = false,
+  showPay = true,
   initialStatus = "all",
   context = {},
 }: {
@@ -35,6 +36,8 @@ export function OvertimeTable({
   canApprove: boolean;
   /** may edit or remove entries (the overtime permission) */
   canManage?: boolean;
+  /** false: the rate and amount columns are left out (the page sends no amounts then). */
+  showPay?: boolean;
   /** Status filter to pre-select, e.g. from a dashboard KPI link (`?status=approved`). */
   initialStatus?: string;
   /** per-row extras for the details popup: department, pay type and that day's attendance */
@@ -85,8 +88,8 @@ export function OvertimeTable({
             <TableHead>{t.overtime.colDate}</TableHead>
             <TableHead>{t.overtime.colKind}</TableHead>
             <TableHead>{t.overtime.colHours}</TableHead>
-            <TableHead>{t.overtime.colRate}</TableHead>
-            <TableHead>{t.overtime.colAmount}</TableHead>
+            {showPay && <TableHead>{t.overtime.colRate}</TableHead>}
+            {showPay && <TableHead>{t.overtime.colAmount}</TableHead>}
             <TableHead>{t.overtime.colStatus}</TableHead>
             {(canApprove || canManage) && <TableHead className="text-end">{t.overtime.colActions}</TableHead>}
           </TableRow>
@@ -112,15 +115,15 @@ export function OvertimeTable({
                   </div>
                 </TableCell>
                 <TableCell className="tabular-nums">{o.hours}</TableCell>
-                <TableCell className="tabular-nums">{formatEGP(o.hourlyRate, locale)}</TableCell>
-                <TableCell className="tabular-nums font-medium">
+                {showPay && <TableCell className="tabular-nums">{formatEGP(o.hourlyRate, locale)}</TableCell>}
+                {showPay && <TableCell className="tabular-nums font-medium">
                   {formatEGP(o.amount, locale)}
                   {o.editedBy && o.originalAmount != null && (
                     <div className="text-xs font-normal text-muted-foreground">
                       {format(t.overtime.original, { hours: o.originalHours ?? "—", amount: formatEGP(o.originalAmount, locale) })}
                     </div>
                   )}
-                </TableCell>
+                </TableCell>}
                 <TableCell><RequestStatusBadge status={o.status} /></TableCell>
                 {(canApprove || canManage) && (
                   <TableCell className="text-end" onClick={(e) => e.stopPropagation()}>

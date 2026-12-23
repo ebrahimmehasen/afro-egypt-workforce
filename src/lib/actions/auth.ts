@@ -67,6 +67,7 @@ export async function loginAction(_prevState: LoginState, formData: FormData): P
     departmentIds: Array.isArray(user.departmentIds) ? (user.departmentIds as string[]) : [],
     permissions: Array.isArray(user.permissions) ? (user.permissions as string[]) : [],
     headAccess: user.headAccess as HeadAccessSettings | null,
+    orgRank: user.orgRank,
   });
   redirect(publicFront ? "/assistant" : "/dashboard");
 }

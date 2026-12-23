@@ -19,17 +19,23 @@ import { ResetPasswordDialog } from "@/components/users/reset-password-dialog";
 import { DeleteUserButton } from "@/components/users/delete-user-button";
 import { PermissionsEditor } from "@/components/permissions/permissions-editor";
 import { CaseProofGrantEditor } from "@/components/permissions/case-proof-grant-editor";
+import { OrgPlacementForm } from "@/components/users/org-placement-forms";
+import { RANK_LABEL_KEY, assignableRanks, canManageAccount, grantableKeys, rankOf } from "@/lib/org-rank";
 
 const stamp = (d: Date | null) => (d ? d.toISOString().slice(0, 16).replace("T", " ") : "—");
 
 export default async function UserDetailsPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireAccess("/users");
+  const actor = await requireAccess("/users");
   const { id } = await params;
   const t = await getT();
   const locale = await getLocale();
 
   const user = await prisma.user.findUnique({ where: { id } });
   if (!user) notFound();
+  // below the owner, only an account under one's own rank opens here, and only its page permissions can change
+  const owner = rankOf(actor) === "owner";
+  if (!owner && !canManageAccount(actor, user)) notFound();
+  const editable = canManageAccount(actor, user);
 
   const [db, departments, allUsers] = await Promise.all([
     getDb(),
@@ -54,6 +60,7 @@ export default async function UserDetailsPage({ params }: { params: Promise<{ id
     { label: t.users.name, value: user.name },
     { label: t.users.email, value: <span dir="ltr">{user.email}</span> },
     { label: t.users.role, value: <Badge variant="secondary">{roleLabel(user.role, t)}</Badge> },
+    { label: t.org.rankLabel, value: t.org[RANK_LABEL_KEY[rankOf(user)]] },
     {
       label: t.users.status,
       value: <Badge variant={user.active ? "success" : "destructive"}>{user.active ? t.users.active : t.users.inactive}</Badge>,
@@ -83,7 +90,7 @@ export default async function UserDetailsPage({ params }: { params: Promise<{ id
         title={user.name}
         description={t.users.detailsTitle}
         actions={
-          <>
+          owner && <>
             <UserFormDialog
               labeled
               user={{ id: user.id, name: user.name, email: user.email, role: user.role, active: user.active, employeeId: user.employeeId }}
@@ -111,12 +118,19 @@ export default async function UserDetailsPage({ params }: { params: Promise<{ id
         </CardContent>
       </Card>
 
+      {owner && editable && <OrgPlacementForm userId={user.id} rank={rankOf(user)} hidePay={user.hidePay} ranks={assignableRanks(actor)} />}
+      {rankOf(user) === "owner" && (
+        <Card>
+          <CardContent className="p-5 text-sm text-muted-foreground">{t.org.ownerFixed}</CardContent>
+        </Card>
+      )}
+
       <section className="flex flex-col gap-3">
         <h2 className="flex items-center gap-2 text-base font-semibold">
           <KeyRound className="h-4 w-4 text-muted-foreground" />
           {t.users.permissionsSection}
         </h2>
-        {isStaffRole(user.role) ? (
+        {isStaffRole(user.role) && editable ? (
           <PermissionsEditor
             // remount when the saved data changes — the checkbox state is seeded once on mount
             key={`${user.id}:${user.active}:${user.directEdit}:${permissions.join(",")}:${departmentIds.join(",")}:${JSON.stringify(headAccessJson)}`}
@@ -135,8 +149,10 @@ export default async function UserDetailsPage({ params }: { params: Promise<{ id
             keys={PERMISSION_KEYS}
             departments={departmentOpts}
             hrViewCaseProofs={hrViewCases}
+            grantable={grantableKeys(actor, PERMISSION_KEYS)}
+            limited={!owner}
           />
-        ) : user.role === "employee" ? (
+        ) : user.role === "employee" && owner ? (
           <CaseProofGrantEditor
             key={`${user.id}:${departmentIds.join(",")}:${JSON.stringify(headAccessJson)}`}
             userId={user.id}

@@ -1,8 +1,11 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
-import { useActionState, useState } from "react";
-import { updateUserPermissions } from "@/lib/actions/permissions";
+import { useActionState, useRef, useState } from "react";
+import { previewPermissionCascade, updateUserPermissions } from "@/lib/actions/permissions";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useActionFeedback } from "@/hooks/use-action-feedback";
 import { useT } from "@/components/providers/locale-provider";
 import { roleLabel } from "@/lib/i18n/labels";
@@ -40,9 +43,15 @@ export function PermissionsEditor({
   keys,
   departments,
   hrViewCaseProofs,
+  grantable,
+  limited = false,
 }: {
   user: StaffUser;
   keys: PermissionKey[];
+  /** The permissions the person editing may give or take (he holds them himself); the others show but can't change. */
+  grantable?: string[];
+  /** Someone below the owner is editing: only the page permissions he holds, nothing else on the account. */
+  limited?: boolean;
   departments: { id: string; name: string }[];
   /** Only meaningful for an hr account — the "view raised case-proofs" switch. */
   hrViewCaseProofs: boolean;
@@ -62,6 +71,25 @@ export function PermissionsEditor({
   const [basicFields, setBasicFields] = useState<Set<string>>(new Set(user.headAccess.basicFields));
   const [hrViewCases, setHrViewCases] = useState(hrViewCaseProofs);
   const [caseProof, setCaseProof] = useState(user.caseProofGrant);
+  const canChange = (key: string) => !grantable || grantable.includes(key);
+  // taking a permission away also takes it from everyone this person gave it to: ask first, naming them
+  const formRef = useRef<HTMLFormElement>(null);
+  const confirmed = useRef(false);
+  const [cascade, setCascade] = useState<{ name: string; keys: string[] }[] | null>(null);
+  const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    if (confirmed.current) {
+      confirmed.current = false;
+      return;
+    }
+    const removed = user.permissions.filter((k) => !granted.has(k));
+    if (removed.length === 0) return;
+    e.preventDefault();
+    const affected = await previewPermissionCascade(user.id, removed);
+    if (affected.length === 0) {
+      confirmed.current = true;
+      formRef.current?.requestSubmit();
+    } else setCascade(affected);
+  };
 
   const toggle = (set: React.Dispatch<React.SetStateAction<Set<string>>>) => (key: string) =>
     set((prev) => {
@@ -89,7 +117,7 @@ export function PermissionsEditor({
         </div>
       </CardHeader>
       <CardContent>
-        <form action={formAction} className="flex flex-col gap-4">
+        <form ref={formRef} action={formAction} onSubmit={onSubmit} className="flex flex-col gap-4">
           <input type="hidden" name="id" value={user.id} />
 
           <div className="flex flex-col gap-2">
@@ -98,7 +126,7 @@ export function PermissionsEditor({
               <button
                 type="button"
                 className="text-xs font-medium text-primary hover:underline"
-                onClick={() => setGranted(allPages ? new Set() : new Set(keys))}
+                onClick={() => setGranted(allPages ? new Set([...granted].filter((k) => !canChange(k))) : new Set([...granted, ...keys.filter(canChange)]))}
               >
                 {allPages ? t.common.clearAll : t.common.selectAll}
               </button>
@@ -109,13 +137,14 @@ export function PermissionsEditor({
                   <Checkbox
                     name={`perm_${key}`}
                     checked={granted.has(key)}
+                    disabled={!canChange(key)}
                     onCheckedChange={() => togglePerm(key)}
                   />
                   <span>{t.permissions.keys[key]}</span>
                 </label>
               ))}
               {/* a department head has this switch in his own section below */}
-              {user.role !== "supervisor" && (
+              {user.role !== "supervisor" && !limited && (
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox name="caseProofGrant" checked={caseProof} onCheckedChange={(v) => setCaseProof(v === true)} />
                   <span>{t.permissions.caseProofLabel}</span>
@@ -128,6 +157,7 @@ export function PermissionsEditor({
             )}
           </div>
 
+          {!limited && (<>
           <div className="flex flex-col gap-2 border-t border-border pt-3">
             <div className="flex items-center justify-between">
               <Label className="text-xs text-muted-foreground">{t.permissions.departmentsLabel}</Label>
@@ -241,9 +271,10 @@ export function PermissionsEditor({
               <span className="text-xs text-muted-foreground">{t.permissions.directEditHint}</span>
             </span>
           </label>
+          </>)}
 
           <div className="flex items-center justify-between border-t border-border pt-3">
-            <div className="flex items-center gap-2">
+            <div className={limited ? "hidden" : "flex items-center gap-2"}>
               <Checkbox
                 id={`active-${user.id}`}
                 name="active"
@@ -256,6 +287,33 @@ export function PermissionsEditor({
           </div>
           <p className="text-xs text-muted-foreground">{t.permissions.grantHint}</p>
         </form>
+        <AlertDialog open={cascade !== null} onOpenChange={(open) => !open && setCascade(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t.permissions.cascadeTitle}</AlertDialogTitle>
+              <AlertDialogDescription>{t.permissions.cascadeBody}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <ul className="list-disc space-y-1 ps-5 text-sm">
+              {(cascade ?? []).map((c) => (
+                <li key={c.name}>
+                  {c.name}: {c.keys.map((k) => t.permissions.keys[k as PermissionKey] ?? k).join("، ")}
+                </li>
+              ))}
+            </ul>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t.common.cancel}</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setCascade(null);
+                  confirmed.current = true;
+                  formRef.current?.requestSubmit();
+                }}
+              >
+                {t.permissions.cascadeConfirm}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </CardContent>
     </Card>
   );

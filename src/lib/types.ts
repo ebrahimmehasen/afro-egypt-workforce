@@ -1,5 +1,8 @@
 export type Role = "admin" | "hr" | "supervisor" | "staff" | "employee";
 
+/** The rank in the company structure (see src/lib/org-rank.ts). */
+export type OrgRank = "owner" | "executive" | "department_manager" | "department_supervisor" | "employee";
+
 /**
  * Department-head (role supervisor) per-account switches, plus HR's own case-proof view switch — one JSON blob,
  * null/missing keys all defaulting to today's behaviour (see resolveHeadAccess in src/lib/department-head/access.ts).
@@ -28,6 +31,8 @@ export interface User {
   departmentIds?: string[]; // scope for hr/supervisor "اداري" accounts; empty = all departments
   permissions?: string[]; // granular page grants for hr/supervisor "اداري" accounts; ignored for admin/employee
   headAccess?: HeadAccessSettings | null; // department-head switches / HR case-proof view switch; see HeadAccessSettings
+  orgRank?: OrgRank | null; // rank in the company structure, read fresh on every request (see getSession)
+  payHidden?: boolean; // employees' pay hidden from this account (rank or personal setting), read fresh on every request
 }
 
 export type EmployeeStatus = "active" | "on_leave" | "terminated";
@@ -87,6 +92,8 @@ export interface Department {
   name: string;
   /** The head's employee id; unset until one is chosen. */
   managerId?: string;
+  /** The department's supervisors (مشرفو القسم): employee ids, below the manager in the structure. */
+  supervisorIds?: string[];
   /** The head's current name, read from the linked employee — never stored on the department. */
   managerName?: string;
 }

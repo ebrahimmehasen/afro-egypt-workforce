@@ -27,6 +27,17 @@ enum Role {
   staff
 }
 
+/// The rank in the company structure (owner, 23 Dec 2026), apart from the account's role and page grants:
+/// مالك المصنع ← المدير التنفيذي ← مدير القسم ← مشرف القسم ← موظف. Every system-admin account is an owner. The rank
+/// decides who may manage whose permissions (only someone of a higher rank) and whose pay is hidden (OrgRankSetting).
+enum OrgRank {
+  owner
+  executive
+  department_manager
+  department_supervisor
+  employee
+}
+
 enum ChangeRequestStatus {
   pending
   approved
@@ -183,6 +194,14 @@ model User {
   /// The photo this user uploaded for their own account (system admins), relative to the employee-files root; null =
   /// the linked employee's personal photo, if any (see src/lib/user-photo.ts).
   photoKey      String?
+  /// The rank in the company structure (see OrgRank). Null reads as owner for a system admin and employee otherwise.
+  orgRank       OrgRank?
+  /// Hide every employee's pay from this account: true hides, false shows, null follows the rank (OrgRankSetting).
+  /// Set by the owner only; never applies to an owner.
+  hidePay       Boolean?
+  /// Who granted each page permission: { "<permission key>": "<granting user id>" }. Taking a permission from someone
+  /// also takes it from everyone they gave it to, and on down (src/lib/org-permissions.ts).
+  permissionGrants Json?
   lastLoginAt   DateTime?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
@@ -209,10 +228,32 @@ model Department {
   updatedAt DateTime  @updatedAt
 
   employees  Employee[]  @relation("DepartmentMembers")
+  /// The department's supervisors (مشرفو القسم), below its manager.
+  supervisors DepartmentSupervisor[]
   users      User[]
   caseProofs CaseProof[]
 
   @@index([managerId])
+}
+
+/// A department's supervisor (مشرف القسم): an employee placed under the department's manager in the structure.
+model DepartmentSupervisor {
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  employeeId   String
+  employee     Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@id([departmentId, employeeId])
+  @@index([employeeId])
+}
+
+/// Company-wide switches for one rank, set by the owner: today whether that rank's accounts see employees' pay.
+/// A person's own User.hidePay wins over this.
+model OrgRankSetting {
+  rank      OrgRank  @id
+  hidePay   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
 }
 
 /// Per-department atomic counter backing Employee.employeeNumber generation
@@ -332,6 +373,7 @@ model Employee {
   acknowledgments    EmployeeAcknowledgment[]
   users              User[]
   managedDepartments Department[]             @relation("DepartmentManager")
+  supervisedDepartments DepartmentSupervisor[]
   caseProofs         CaseProof[]
   caseProofLinks     CaseProofEmployee[]
   absenceReviews     AbsenceReview[]

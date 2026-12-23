@@ -36,7 +36,9 @@ export default async function PayslipPage({ params }: { params: Promise<{ record
   const record = db.payrollRecords.find((r) => r.id === recordId);
   if (!record) notFound();
   const viewScope = viewerScope(user, db.employees);
-  if (!inScope(viewScope, record.employeeId) || (viewScope.flags && !viewScope.flags.pay)) notFound();
+  // one's own payslip always opens (hiding employees' pay is about other people's)
+  const own = Boolean(user.employeeId) && record.employeeId === user.employeeId;
+  if (!own && (!inScope(viewScope, record.employeeId) || (viewScope.flags && !viewScope.flags.pay))) notFound();
 
   const employee = db.employees.find((e) => e.id === record.employeeId);
   const department = db.departments.find((d) => d.id === employee?.departmentId);

@@ -1,6 +1,6 @@
 import { getDb } from "@/lib/data";
 import { requireAccess } from "@/lib/auth";
-import { employeesInScope, rowsInScope, viewerScope } from "@/lib/scope";
+import { employeesInScope, rowsInScope, seesPay, viewerScope } from "@/lib/scope";
 import { getT } from "@/lib/i18n";
 import { getLocale } from "@/lib/i18n/locale";
 import { translateLabel } from "@/lib/i18n/data-labels";
@@ -28,7 +28,9 @@ export default async function ReportsPage({
   const scope = viewerScope(user, db.employees);
   const employees = employeesInScope(scope, db.employees);
   const dailyAttendance = rowsInScope(scope, db.dailyAttendance);
-  const overtime = rowsInScope(scope, db.overtime);
+  // hidden pay: the money tabs are left out, and overtime keeps its hours without amounts
+  const showPay = seesPay(scope);
+  const overtime = rowsInScope(scope, db.overtime).map((o) => (showPay ? o : { ...o, hourlyRate: 0, amount: 0, originalAmount: undefined }));
   const deductions = rowsInScope(scope, db.deductions);
   const payrollRecords = rowsInScope(
     scope,
@@ -36,7 +38,7 @@ export default async function ReportsPage({
   );
 
   const sp = await searchParams;
-  const initialTab = sp.tab ?? "attendance";
+  const initialTab = !showPay && (sp.tab === "payroll" || sp.tab === "deductions") ? "attendance" : (sp.tab ?? "attendance");
 
   return (
     <div className="flex flex-col gap-6">
@@ -46,8 +48,8 @@ export default async function ReportsPage({
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="attendance">{t.reports.tabAttendance}</TabsTrigger>
           <TabsTrigger value="overtime">{t.reports.tabOvertime}</TabsTrigger>
-          <TabsTrigger value="deductions">{t.reports.tabDeductions}</TabsTrigger>
-          <TabsTrigger value="payroll">{t.reports.tabPayroll}</TabsTrigger>
+          {showPay && <TabsTrigger value="deductions">{t.reports.tabDeductions}</TabsTrigger>}
+          {showPay && <TabsTrigger value="payroll">{t.reports.tabPayroll}</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="attendance">
@@ -64,12 +66,12 @@ export default async function ReportsPage({
         <TabsContent value="overtime">
           <OvertimeReport records={overtime} employees={employees} />
         </TabsContent>
-        <TabsContent value="deductions">
+        {showPay && <TabsContent value="deductions">
           <DeductionsReport deductions={deductions} employees={employees} />
-        </TabsContent>
-        <TabsContent value="payroll">
+        </TabsContent>}
+        {showPay && <TabsContent value="payroll">
           <PayrollReport records={payrollRecords} employees={employees} periodLabel={translateLabel(period?.label ?? "-", locale)} />
-        </TabsContent>
+        </TabsContent>}
       </Tabs>
     </div>
   );

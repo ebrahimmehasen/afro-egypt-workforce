@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Clock3 } from "lucide-react";
 import { getDb } from "@/lib/data";
 import { requireAccess } from "@/lib/auth";
-import { employeesInScope, rowsInScope, viewerScope } from "@/lib/scope";
+import { employeesInScope, rowsInScope, seesPay, viewerScope } from "@/lib/scope";
 import { hasPermission } from "@/lib/permissions";
 import { getT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,9 @@ export default async function OvertimePage({
 
   const scope = viewerScope(user, db.employees);
   const employees = employeesInScope(scope, db.employees);
-  const records = rowsInScope(scope, db.overtime);
+  // hidden pay (a department head without the pay switch, or an account the owner hid pay from): hours only, no money
+  const showPay = seesPay(scope);
+  const records = rowsInScope(scope, db.overtime).map((o) => (showPay ? o : { ...o, hourlyRate: 0, amount: 0, originalAmount: undefined }));
 
   const sorted = [...records].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 
@@ -50,7 +52,7 @@ export default async function OvertimePage({
         actions={
           <>
             {/* the monthly statement (and its Excel export) is the same page the employees screen links to */}
-            {hasPermission(user, "overtime") && (
+            {hasPermission(user, "overtime") && showPay && (
               <Button asChild variant="outline" className="gap-2">
                 <Link href="/overtime/statement">
                   <Clock3 className="h-4 w-4" />
@@ -58,7 +60,7 @@ export default async function OvertimePage({
                 </Link>
               </Button>
             )}
-            <OvertimeFormDialog employees={employees.filter((e) => e.overtimeEligible !== false)} defaultRates={defaultRates} />
+            {showPay && <OvertimeFormDialog employees={employees.filter((e) => e.overtimeEligible !== false)} defaultRates={defaultRates} />}
           </>
         }
       />
@@ -67,7 +69,8 @@ export default async function OvertimePage({
         records={sorted}
         employees={db.employees}
         canApprove={hasPermission(user, "overtime")}
-        canManage={hasPermission(user, "overtime")}
+        canManage={hasPermission(user, "overtime") && showPay}
+        showPay={showPay}
         initialStatus={initialStatus}
         context={entryContext}
       />

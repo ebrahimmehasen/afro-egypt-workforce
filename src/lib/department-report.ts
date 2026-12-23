@@ -27,7 +27,11 @@ import { type ReportRange, reportRangeDates } from "@/lib/department-report-rang
 export { REPORT_RANGES, WEEK_DAYS, parseReportRange, reportRangeDates, type ReportRange } from "@/lib/department-report-range";
 import { dayStr } from "@/lib/serialize";
 
-/** Which sections the viewer may see: each follows the page permission it belongs to. */
+/**
+ * Which sections the viewer may see: each follows the page permission it belongs to. The overtime statement and the
+ * deductions are money, so an account whose employees' pay is hidden (the owner's setting) gets neither, like payroll
+ * and cost (hasPermission already refuses those two).
+ */
 export interface ReportSections {
   overtime: boolean;
   deductions: boolean;
@@ -37,10 +41,10 @@ export interface ReportSections {
   documents: boolean;
 }
 
-export function reportSections(user: Pick<User, "role" | "permissions">): ReportSections {
+export function reportSections(user: Pick<User, "role" | "permissions" | "payHidden">): ReportSections {
   return {
-    overtime: hasPermission(user, "overtime"),
-    deductions: hasPermission(user, "deductions"),
+    overtime: hasPermission(user, "overtime") && !user.payHidden,
+    deductions: hasPermission(user, "deductions") && !user.payHidden,
     payroll: hasPermission(user, "payroll"),
     cost: hasPermission(user, "workforce_cost"),
     requests: hasPermission(user, "requests"),

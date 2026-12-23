@@ -1,7 +1,7 @@
 import { getDb } from "@/lib/data";
 import { requireAccess } from "@/lib/auth";
 import Link from "next/link";
-import { viewerScope } from "@/lib/scope";
+import { seesPay, viewerScope } from "@/lib/scope";
 import { hasPermission } from "@/lib/permissions";
 import { formatEGP } from "@/lib/constants";
 import { getAttendanceByDepartment } from "@/lib/selectors";
@@ -23,7 +23,7 @@ export default async function DepartmentsPage() {
   const locale = await getLocale();
   const scope = viewerScope(user, db.employees);
   // a scoped account (a department manager with assigned departments) reads only: no edit, no payroll cost
-  const scoped = !scope.all;
+  const scoped = !scope.all || !seesPay(scope);
   const canEdit = hasPermission(user, "departments") && scope.all;
   const rates = await getAttendanceByDepartment(scope);
 

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Clock3, MessageSquare, UserPlus } from "lucide-react";
+import { Clock3, MessageSquare, Network, UserPlus } from "lucide-react";
 import { getDb } from "@/lib/data";
 import { getT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
@@ -66,8 +66,14 @@ export default async function EmployeesPage() {
         photoUrls={photoUrls}
         view={view}
         headerActions={
-          canEdit || canSeeOvertime || canSeeApplications || canManageEmployeeFiles(user) ? (
-            <>
+          <>
+              {/* the company structure as a tree, for everyone who opens this page (cut to what each may see) */}
+              <Button asChild variant="outline" className="gap-2">
+                <Link href="/employees/org-chart">
+                  <Network className="h-4 w-4" />
+                  {t.org.title}
+                </Link>
+              </Button>
               {canSeeApplications && (
                 <Button asChild variant="outline" className="gap-2">
                   <Link href="/employees/applications">
@@ -94,8 +100,7 @@ export default async function EmployeesPage() {
                 </Button>
               )}
               {canEdit && <EmployeeFormDialog departments={db.departments} shifts={db.shifts} {...formOptions} />}
-            </>
-          ) : null
+          </>
         }
       />
     </div>

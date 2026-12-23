@@ -4,7 +4,7 @@ import { isPublicPath } from "@/lib/public-paths";
 import { isLandingHost } from "@/lib/landing-host";
 import { isAllowedOnPublicFront } from "@/lib/public-front-gate";
 import { isAllowedOnApplyHost, isApplyOnlyHost } from "@/lib/apply-host-gate";
-import { HeadAccessSettings, Role } from "@/lib/types";
+import { HeadAccessSettings, OrgRank, Role } from "@/lib/types";
 
 const SESSION_COOKIE = "afro_egypt_session";
 const ALWAYS_ALLOWED = ["/dashboard", "/payslip", "/leave-paper", "/document-paper"];
@@ -38,7 +38,7 @@ function withApplyHostSecurityHeaders(res: NextResponse, pathname: string): Next
  * this middleware never runs on them at all — they carry their own session +
  * per-record scope check (canViewEmployee).
  */
-function userFromCookie(raw: string): { role: Role; permissions: string[]; departmentIds: string[]; headAccess: HeadAccessSettings | null } | null {
+function userFromCookie(raw: string): { role: Role; permissions: string[]; departmentIds: string[]; headAccess: HeadAccessSettings | null; orgRank: OrgRank | null } | null {
   try {
     const body = raw.slice(0, raw.lastIndexOf("."));
     const json = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
@@ -48,6 +48,8 @@ function userFromCookie(raw: string): { role: Role; permissions: string[]; depar
       permissions: Array.isArray(json.permissions) ? json.permissions : [],
       departmentIds: Array.isArray(json.departmentIds) ? json.departmentIds : [],
       headAccess: json.headAccess ?? null,
+      // the rank as of sign-in, for this fast redirect only; the pages check the fresh one
+      orgRank: typeof json.orgRank === "string" ? json.orgRank : null,
     };
   } catch {
     return null;

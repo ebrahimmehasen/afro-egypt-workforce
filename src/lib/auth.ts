@@ -3,12 +3,36 @@ import { redirect } from "next/navigation";
 import { User } from "@/lib/types";
 import { decodeSession, encodeSession } from "@/lib/session";
 import { canAccess } from "@/lib/permissions";
+import * as React from "react";
+import { prisma } from "@/lib/prisma";
+import { resolvePayHidden } from "@/lib/org-rank";
+import type { OrgRank } from "@/lib/types";
 
 const SESSION_COOKIE = "afro_egypt_session";
 const MAX_AGE = 60 * 60 * 8; // 8 hours
 
+/**
+ * The rank and the hidden-pay switch, read from the database once per request rather than from the cookie: the owner
+ * hiding someone's pay, or changing a rank, takes effect on that person's next click, not at his next sign-in.
+ */
+// one read per request on the server; outside React's server runtime (tests, scripts) a plain call
+const cache: <F extends (...args: never[]) => unknown>(f: F) => F = (React as { cache?: <F>(f: F) => F }).cache ?? ((f) => f);
+const freshRank = cache(async (id: string): Promise<{ orgRank: OrgRank | null; payHidden: boolean } | null> => {
+  const [u, settings] = await Promise.all([
+    prisma.user.findUnique({ where: { id }, select: { role: true, orgRank: true, hidePay: true } }),
+    prisma.orgRankSetting.findMany(),
+  ]);
+  if (!u) return null;
+  const rankHides = Object.fromEntries(settings.map((s) => [s.rank, s.hidePay]));
+  return { orgRank: u.orgRank, payHidden: resolvePayHidden(u, rankHides) };
+});
+
 export async function getSession(): Promise<User | null> {
-  return decodeSession((await cookies()).get(SESSION_COOKIE)?.value);
+  const user = decodeSession((await cookies()).get(SESSION_COOKIE)?.value);
+  if (!user) return null;
+  const fresh = await freshRank(user.id);
+  // an account deleted since it signed in keeps its cookie only until it expires; it sees no pay meanwhile
+  return fresh ? { ...user, ...fresh } : { ...user, payHidden: user.role !== "admin" };
 }
 
 /** Use in server components that must have a session — redirects to /login if not. */

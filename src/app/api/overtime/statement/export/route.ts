@@ -7,6 +7,8 @@ import { getLocale } from "@/lib/i18n/locale";
 import { currentYearMonth } from "@/lib/today";
 import { overtimeStatementFileName, overtimeStatementSheet, statementParams } from "@/lib/overtime-statement";
 import { loadOvertimeStatement } from "@/lib/overtime-statement-data";
+import { getDb } from "@/lib/data";
+import { seesPay, viewerScope } from "@/lib/scope";
 
 /**
  * GET /api/overtime/statement/export?month=yyyy-MM&from=yyyy-MM-dd&to=yyyy-MM-dd — the "كشف الإضافي" workbook.
@@ -17,6 +19,7 @@ export async function GET(req: NextRequest) {
   const user = await requireAccess("/overtime/statement");
   const t = await getT();
   if (!hasPermission(user, "overtime")) return NextResponse.json({ error: t.validation.notAllowed }, { status: 403 });
+  if (!seesPay(viewerScope(user, (await getDb()).employees))) return NextResponse.json({ error: t.validation.notAllowed }, { status: 403 });
 
   const q = req.nextUrl.searchParams;
   const { year, month, from, to, invalidRange } = statementParams({ month: q.get("month"), from: q.get("from"), to: q.get("to") }, currentYearMonth());

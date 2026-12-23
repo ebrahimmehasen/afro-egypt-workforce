@@ -77,7 +77,8 @@ const FULL_VISIBILITY: ProfileFieldVisibility = {
  * pay and attendance are gated by their own switches regardless of data level; the rest of the fixed field list
  * is gated by HEAD_BASIC_FIELD_KEYS only when the level is "basic" ("full" sees them exactly like today).
  */
-export function employeeFieldVisibility(user: Pick<User, "role" | "headAccess">): ProfileFieldVisibility {
+export function employeeFieldVisibility(user: Pick<User, "role" | "headAccess"> & Partial<Pick<User, "payHidden">>): ProfileFieldVisibility {
+  if (user.payHidden && user.role !== "supervisor") return { ...FULL_VISIBILITY, showPay: false };
   if (user.role !== "supervisor") return FULL_VISIBILITY;
   const access = resolveHeadAccess(user);
   const basic = access.employeeDataLevel === "basic";
@@ -90,7 +91,7 @@ export function employeeFieldVisibility(user: Pick<User, "role" | "headAccess">)
     showStatus: has("status"),
     showPhone: has("phone"),
     showPersonalSection: !basic,
-    showPay: access.canViewPay,
+    showPay: access.canViewPay && !user.payHidden,
     showAttendance: access.canViewAttendance,
   };
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { rankForRole } from "@/lib/org-rank";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
@@ -81,6 +82,8 @@ export async function createUser(_prev: ActionState, formData: FormData): Promis
           email: email.toLowerCase(),
           passwordHash,
           role,
+          // every system admin is an owner of the structure; the rest start at their role's rank
+          orgRank: rankForRole(role),
           employeeId,
           permissions: [], // granted from the user details page right after creation (n/a for role=admin/employee)
           departmentIds: [],
@@ -119,7 +122,7 @@ export async function updateUser(_prev: ActionState, formData: FormData): Promis
     (tx) =>
       tx.user.update({
         where: { id },
-        data: { name, role, active, employeeId: clean(employeeId) },
+        data: { name, role, active, employeeId: clean(employeeId), orgRank: rankForRole(role, before.role === "admin" ? null : before.orgRank) },
       }),
   );
 

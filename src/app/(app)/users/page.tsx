@@ -14,15 +14,20 @@ import {
 import { UserFormDialog } from "@/components/users/user-form-dialog";
 import { ClickableRow } from "@/components/shared/clickable-row";
 import { isStaffRole } from "@/lib/permissions";
+import { RANK_LABEL_KEY, canManageAccount, rankOf } from "@/lib/org-rank";
+import { RankPayForm } from "@/components/users/org-placement-forms";
 
 export default async function UsersPage() {
-  await requireAccess("/users");
+  const actor = await requireAccess("/users");
+  // the owner sees every account; an executive or a department manager only the ones below him
+  const owner = rankOf(actor) === "owner";
 
   const t = await getT();
   const locale = await getLocale();
   const db = await getDb();
 
-  const users = await prisma.user.findMany({ orderBy: { createdAt: "asc" } });
+  const users = (await prisma.user.findMany({ orderBy: { createdAt: "asc" } })).filter((u) => owner || canManageAccount(actor, u));
+  const rankPay = owner ? Object.fromEntries((await prisma.orgRankSetting.findMany()).map((s) => [s.rank, s.hidePay])) : {};
   const empNumber = new Map(db.employees.map((e) => [e.id, e.employeeNumber]));
   const depName = new Map(db.departments.map((d) => [d.id, translateLabel(d.name, locale)]));
 
@@ -44,7 +49,7 @@ export default async function UsersPage() {
       <PageHeader
         title={t.nav.users}
         description={t.users.description}
-        actions={<UserFormDialog employees={availableEmployeeOpts} jobTitles={jobTitles} />}
+        actions={owner ? <UserFormDialog employees={availableEmployeeOpts} jobTitles={jobTitles} /> : undefined}
       />
 
       <div className="overflow-hidden rounded-xl border border-border">
@@ -54,6 +59,7 @@ export default async function UsersPage() {
               <TableHead>{t.users.name}</TableHead>
               <TableHead>{t.users.email}</TableHead>
               <TableHead>{t.users.role}</TableHead>
+              <TableHead>{t.org.rankLabel}</TableHead>
               <TableHead>{t.users.scope}</TableHead>
               <TableHead>{t.users.status}</TableHead>
               <TableHead>{t.users.lastLogin}</TableHead>
@@ -68,6 +74,7 @@ export default async function UsersPage() {
                 </TableCell>
                 <TableCell dir="ltr">{u.email}</TableCell>
                 <TableCell><Badge variant={roleVariant[u.role]}>{t.roles[u.role]}</Badge></TableCell>
+                <TableCell className="text-sm">{t.org[RANK_LABEL_KEY[rankOf(u)]]}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">
                   {(() => {
                     const ids = Array.isArray(u.departmentIds) ? (u.departmentIds as string[]) : [];
@@ -96,6 +103,7 @@ export default async function UsersPage() {
           </TableBody>
         </Table>
       </div>
+      {owner && <RankPayForm hidden={rankPay} />}
     </div>
   );
 }
