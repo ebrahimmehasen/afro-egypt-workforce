@@ -428,9 +428,17 @@ export type AnnualLeaveCheck =
   | { ok: false; reason: AnnualLeaveRefusal; balance: LeaveBalance; days: number };
 
 /** The first moment of a leave's first day, in local time (the server runs on factory time). */
-function startOfDayLocal(day: string): number {
+export function startOfDayLocal(day: string): number {
   const { y, m, d } = parts(day);
   return new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+}
+
+/**
+ * Whether a leave is asked for early enough: its first day starts at least `hours` after it was filed (`noticeFrom`,
+ * or now). The annual leave's rule, also used for «يوم بيوم» (owner, 23 Dec 2026).
+ */
+export function hasLeaveNotice(from: string, now: Date, hours: number = NOTICE_HOURS, noticeFrom?: Date): boolean {
+  return startOfDayLocal(from) - (noticeFrom ?? now).getTime() >= hours * 3_600_000;
 }
 
 /**

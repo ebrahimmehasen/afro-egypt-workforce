@@ -7,6 +7,7 @@ import { requireSession } from "@/lib/auth";
 import { getDb } from "@/lib/data";
 import { viewerScope } from "@/lib/scope";
 import { isSelfService } from "@/lib/permissions";
+import { employeeFieldVisibility } from "@/lib/department-head/access";
 import { formatEGP } from "@/lib/constants";
 import { today as todayDate, currentYearMonth } from "@/lib/today";
 import { getT, format } from "@/lib/i18n";
@@ -96,7 +97,9 @@ export default async function DashboardPage() {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* pay figures: hidden from a supervisor without the pay switch (owner, 23 Dec) */}
+      {employeeFieldVisibility(user).showPay && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label={format(t.dashboard.totalPayrollMonth, { month: monthName(ym.month, locale) })}
           value={formatEGP(monthly.totalPayroll, locale)}
@@ -126,7 +129,8 @@ export default async function DashboardPage() {
           tone="warning"
           href={`/reports?tab=attendance&from=${monthPrefix}-01&to=${monthPrefix}-28&status=absent_late`}
         />
-      </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card>

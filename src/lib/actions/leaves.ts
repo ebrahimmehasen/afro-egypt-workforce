@@ -14,7 +14,7 @@ import { queueApprovalSms } from "@/lib/sms/queue-approval";
 import { ActionState } from "@/hooks/use-action-feedback";
 import { getT, format } from "@/lib/i18n";
 import { dayStr } from "@/lib/serialize";
-import { checkAnnualLeaveRequest, checkCasualLeaveCap } from "@/lib/leave-balance";
+import { checkAnnualLeaveRequest, checkCasualLeaveCap, hasLeaveNotice } from "@/lib/leave-balance";
 import { accrualRuleFor, balanceRule, loadBalanceInputs, loadDayKindRule, loadLeaveAccrualSettings, loadScheduleSwitches } from "@/lib/leave-days";
 import { leaveTypeLabel } from "@/lib/i18n/labels";
 import { scheduleAttendanceEffects } from "@/lib/attendance-effects";
@@ -163,6 +163,14 @@ async function leaveRulesCheck(
       return { error: message };
     }
     return { annual: { days: check.days, fromBalance: check.fromBalance, fromPay: check.fromPay } };
+  }
+
+  // «يوم بيوم» needs the annual leave's notice (owner, 23 Dec 2026): filed at least 48 hours before its first day.
+  // An edit keeps the day it was filed, and isn't asked again when it doesn't start any earlier.
+  if (p.type === "day_by_day") {
+    const accrual = await loadLeaveAccrualSettings();
+    const noticeFrom = p.editing && p.editing.type === "day_by_day" && p.from >= dayStr(p.editing.from) ? new Date(0) : p.editing?.createdAt;
+    if (!hasLeaveNotice(p.from, new Date(), accrual.annualNoticeHours, noticeFrom)) return { error: t.leaves.balance.errNoticeDayByDay };
   }
 
   // Casual leave is taken from the same balance (leaveCharges), with no eligibility or notice rule of its own. Its

@@ -393,6 +393,9 @@ model PayType {
   /// Thursday only, under pay rules version 2 and later: overtime starts here (e.g. "19:30"), and the time between
   /// thursdayWorkEnd and this pays thursdayExtraMultiplier. Null = the usual overtime start. Needs the Thursday rule on.
   thursdayOvertimeStart       String?
+  /// Thursday is a normal day: leaving after thursdayWorkEnd costs the missed time as a permission (hour for hour),
+  /// and no Thursday time is paid. Needs the Thursday rule on. From the December 2026 pay month (pay-engine.ts).
+  thursdayLeaveAsPermission   Boolean    @default(false)
   /// Days of pay a day off costs: on approved leave asked for leaveNoticeHours ahead, and otherwise.
   permittedAbsenceDays        Float      @default(1)
   unpermittedAbsenceDays      Float      @default(2)

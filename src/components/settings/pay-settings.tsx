@@ -199,6 +199,13 @@ function PayTypeDialog({ payType }: { payType?: PayTypeRow }) {
                 <p className="text-xs text-muted-foreground">{t.paySettings.thursdayOvertimeHint}</p>
               </Field>
             </div>
+            <label className="flex items-start gap-2 text-sm">
+              <Switch name="thursdayLeaveAsPermission" defaultChecked={payType?.thursdayLeaveAsPermission ?? false} disabled={!thursday} />
+              <span className="flex flex-col gap-0.5">
+                {t.paySettings.fieldThursdayAsPermission}
+                <span className="text-xs text-muted-foreground">{t.paySettings.thursdayAsPermissionHint}</span>
+              </span>
+            </label>
           </section>
 
           <section className="flex flex-col gap-3">

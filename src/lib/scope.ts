@@ -86,7 +86,18 @@ export async function canLinkDeviceEmployee(user: User, employeeId: string): Pro
 }
 
 export function employeesInScope(scope: Scope, employees: Employee[]): Employee[] {
-  return scope.all ? employees : employees.filter((e) => scope.ids.has(e.id));
+  const list = scope.all ? employees : employees.filter((e) => scope.ids.has(e.id));
+  return seesPay(scope) ? list : list.map(withoutPay);
+}
+
+/** Whether pay figures may reach this viewer at all: everyone but a department head without the pay switch. */
+export function seesPay(scope: Scope): boolean {
+  return !scope.flags || scope.flags.pay;
+}
+
+/** An employee without his pay (owner, 23 Dec: workers' pay never reaches a supervisor's browser). */
+function withoutPay(e: Employee): Employee {
+  return { ...e, basicSalary: 0, dailyRate: undefined, allowances: 0 };
 }
 
 /** Narrow any list of employee-keyed rows to the scope. */
@@ -100,7 +111,11 @@ export function scopedSnapshot(scope: Scope, db: Store): Store {
   const f = scope.flags;
   if (!f) return narrowed;
   // department-head switches: pay and attendance are read-only views, pay OFF unless the admin turned it on
-  return { ...narrowed, ...(f.pay ? {} : { payrollRecords: [] }), ...(f.attendance ? {} : { dailyAttendance: [] }) };
+  return {
+    ...narrowed,
+    ...(f.pay ? {} : { payrollRecords: [], allowances: [], employees: narrowed.employees.map(withoutPay) }),
+    ...(f.attendance ? {} : { dailyAttendance: [] }),
+  };
 }
 
 function narrowSnapshot(scope: Scope, db: Store): Store {

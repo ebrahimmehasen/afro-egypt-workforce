@@ -83,6 +83,7 @@ export function toPayTypeRules(p: Awaited<ReturnType<typeof prisma.payType.findM
     thursdayWorkEnd: p.thursdayWorkEnd,
     thursdayExtraMultiplier: p.thursdayExtraMultiplier,
     thursdayOvertimeStart: p.thursdayOvertimeStart,
+    thursdayLeaveAsPermission: p.thursdayLeaveAsPermission,
     permittedAbsenceDays: p.permittedAbsenceDays,
     unpermittedAbsenceDays: p.unpermittedAbsenceDays,
     leaveNoticeHours: p.leaveNoticeHours,

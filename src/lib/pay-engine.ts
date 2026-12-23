@@ -36,6 +36,12 @@ export interface PayTypeRules {
   thursdayExtraMultiplier: number;
   /** Thursday overtime start (rules version 2+), "HH:mm"; null = the usual overtime start. */
   thursdayOvertimeStart: string | null;
+  /**
+   * Thursday is a normal day (owner, 23 Dec, daily workers): it ends at the usual time, and leaving after
+   * thursdayWorkEnd costs the missed time hour for hour at the permission multiplier, as if a permission was taken.
+   * No Thursday time is paid. From THURSDAY_AS_PERMISSION_FROM on; needs the Thursday rule on.
+   */
+  thursdayLeaveAsPermission?: boolean;
   permittedAbsenceDays: number;
   unpermittedAbsenceDays: number;
   leaveNoticeHours: number;
@@ -101,7 +107,14 @@ export interface DayTimes {
   overtimeStart: Date;
   /** Thursday only: the stretch between the short end and the usual overtime start. */
   thursdayExtra: { from: Date; to: Date } | null;
+  /** Thursday as a normal day: leaving from this time to the end is charged as a permission. */
+  thursdayPermissionFrom?: Date;
 }
+
+/** The first day of the December 2026 pay month: Thursday as a normal day starts here (owner, 23 Dec). */
+export const THURSDAY_AS_PERMISSION_FROM = "2026-11-26";
+/** Thursday time counts only past the overtime minimum, then all of it (owner, 23 Dec), from the November 2026 pay month. */
+export const THURSDAY_MINIMUM_FROM = "2026-10-26";
 
 /** The day's actual start / end / overtime start, with the Thursday rule applied. */
 export function dayTimes(date: string, schedule: ScheduleTimes, rules: PayTypeRules): DayTimes {
@@ -110,6 +123,9 @@ export function dayTimes(date: string, schedule: ScheduleTimes, rules: PayTypeRu
   const overtimeStart = at(date, schedule.overtimeStart, schedule.start);
   if (rules.thursdayRuleEnabled && isTime(rules.thursdayWorkEnd) && weekday(date) === 4) {
     const thursdayEnd = at(date, rules.thursdayWorkEnd, schedule.start);
+    if (rules.thursdayLeaveAsPermission && date >= THURSDAY_AS_PERMISSION_FROM) {
+      return { start, end: regularEnd, overtimeStart, thursdayExtra: null, ...(thursdayEnd < regularEnd ? { thursdayPermissionFrom: thursdayEnd } : {}) };
+    }
     // a configured Thursday overtime start (only reaches here under the current rules version, see rulesForVersion):
     // time up to it pays the Thursday multiplier, time after it is overtime
     if (isTime(rules.thursdayOvertimeStart) && thursdayEnd <= regularEnd) {
@@ -284,8 +300,15 @@ export function computeDayPay(input: DayPayInput): DayPay {
     : null;
   const final = midDay?.finalExit;
   // the check-out: by the timed permission that covers it, else the rule for the rest of the day as before
-  const endPermission = final ? final.permissionMinutes : input.hasPermission ? earlyMinutes : 0;
-  const endUnauthorized = final ? final.beforeCharged + final.afterMinutes : input.hasPermission ? 0 : earlyMinutes;
+  let endPermission = final ? final.permissionMinutes : input.hasPermission ? earlyMinutes : 0;
+  let endUnauthorized = final ? final.beforeCharged + final.afterMinutes : input.hasPermission ? 0 : earlyMinutes;
+  // Thursday as a normal day: the time missed after Thursday's end is charged as if a permission was taken
+  if (times.thursdayPermissionFrom && endUnauthorized > 0) {
+    const from = Math.max(actualOut.getTime(), times.thursdayPermissionFrom.getTime());
+    const covered = Math.min(endUnauthorized, Math.max(0, (times.end.getTime() - from) / MS_PER_MIN));
+    endUnauthorized -= covered;
+    endPermission += covered;
+  }
   item("permission", "deduction", endPermission + (midDay?.totals.permissionMinutes ?? 0), rules.permissionMultiplier);
   item("unauthorized_exit", "deduction", endUnauthorized + (midDay?.totals.unauthorizedCharged ?? 0), rules.unauthorizedExitMultiplier);
   item("permission_overrun", "deduction", midDay?.totals.overrunCharged ?? 0, rules.permissionOverrunMultiplier);
@@ -293,7 +316,10 @@ export function computeDayPay(input: DayPayInput): DayPay {
   if (times.thursdayExtra && additions) {
     const from = Math.max(times.thursdayExtra.from.getTime(), actualIn.getTime());
     const to = Math.min(times.thursdayExtra.to.getTime(), actualOut.getTime());
-    item("thursday_extra", "addition", Math.max(0, (to - from) / MS_PER_MIN), rules.thursdayExtraMultiplier);
+    const minutes = Math.max(0, (to - from) / MS_PER_MIN);
+    // like overtime: nothing under the minimum, then all of it
+    const counted = input.date >= THURSDAY_MINIMUM_FROM && minutes < rules.overtimeMinimumMinutes ? 0 : minutes;
+    item("thursday_extra", "addition", counted, rules.thursdayExtraMultiplier);
   }
 
   const overtimeFrom = Math.max(times.overtimeStart.getTime(), actualIn.getTime());

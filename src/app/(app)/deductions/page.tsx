@@ -2,7 +2,7 @@ import { getDb } from "@/lib/data";
 import { loadMidDayInputs, midDayForDay } from "@/lib/mid-day-view";
 import { requireAccess } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import { employeesInScope, rowsInScope, viewerScope } from "@/lib/scope";
+import { employeesInScope, rowsInScope, seesPay, viewerScope } from "@/lib/scope";
 import { getT } from "@/lib/i18n";
 import { getLocale } from "@/lib/i18n/locale";
 import { translateLabel } from "@/lib/i18n/data-labels";
@@ -35,7 +35,11 @@ export default async function DeductionsPage({
   // only the viewer's own employees: a department supervisor sees — and files for — their department only
   const scope = viewerScope(user, db.employees);
   const employees = employeesInScope(scope, db.employees);
-  const deductions = rowsInScope(scope, db.deductions).sort((a, b) => (a.date < b.date ? 1 : -1));
+  // a department head without the pay switch sees what was deducted and why, never how much (owner, 23 Dec)
+  const showPay = seesPay(scope);
+  const deductions = rowsInScope(scope, db.deductions)
+    .map((d) => (showPay ? d : { ...d, amount: 0, originalAmount: undefined }))
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
   // what the details popup shows for each row: department, pay type and that day's attendance
   // and, for a permission / leaving-without-permission / time-past-a-permission row, the day's exits and permissions
   const payContext = await loadPayContext();
@@ -56,7 +60,7 @@ export default async function DeductionsPage({
     );
   });
   // the recurring ones: a bonus lives on /bonuses
-  const allowances = rowsInScope(scope, db.allowances).filter((a) => a.type !== "bonus");
+  const allowances = showPay ? rowsInScope(scope, db.allowances).filter((a) => a.type !== "bonus") : [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -66,7 +70,7 @@ export default async function DeductionsPage({
         <div className="flex items-center justify-between">
           <TabsList>
             <TabsTrigger value="deductions">{t.deductions.tabDeductions}</TabsTrigger>
-            <TabsTrigger value="allowances">{t.deductions.tabAllowances}</TabsTrigger>
+            {showPay && <TabsTrigger value="allowances">{t.deductions.tabAllowances}</TabsTrigger>}
           </TabsList>
         </div>
 
@@ -76,14 +80,16 @@ export default async function DeductionsPage({
             key={initialMonth ?? "all"}
             deductions={deductions}
             employees={employees}
-            canManage={canManage}
+            canManage={canManage && showPay}
             canDelete={user.role !== "supervisor"}
+            showPay={showPay}
             initialMonth={initialMonth}
             monthLabel={monthLabel}
             context={entryContext}
           />
         </TabsContent>
 
+        {showPay && (
         <TabsContent value="allowances" className="flex flex-col gap-4">
           {canManage && (
             <div className="flex justify-end">
@@ -92,6 +98,7 @@ export default async function DeductionsPage({
           )}
           <AllowancesTable allowances={allowances} employees={employees} canManage={canManage} />
         </TabsContent>
+        )}
       </Tabs>
     </div>
   );

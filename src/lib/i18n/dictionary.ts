@@ -715,6 +715,7 @@ export interface Dictionary {
       errNotEligible: string;
       errOtherYear: string;
       errNotice: string;
+      errNoticeDayByDay: string;
       chargedToPay: string;
       submittedFromBalance: string;
       submittedPartlyFromPay: string;
@@ -1086,6 +1087,8 @@ export interface Dictionary {
     fieldThursdayEnabled: string;
     fieldThursdayEnd: string;
     fieldThursdayOvertimeStart: string;
+    fieldThursdayAsPermission: string;
+    thursdayAsPermissionHint: string;
     thursdayOvertimeHint: string;
     thursdayOvertimeInvalid: string;
     sectionTimes: string;

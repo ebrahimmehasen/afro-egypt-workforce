@@ -73,6 +73,7 @@ const payTypeSchema = z.object({
   thursdayWorkEnd: optionalTime,
   thursdayExtraMultiplier: multiplier,
   thursdayOvertimeStart: optionalTime,
+  thursdayLeaveAsPermission: bool,
   permittedAbsenceDays: z.coerce.number().min(0).max(30),
   unpermittedAbsenceDays: z.coerce.number().min(0).max(30),
   leaveNoticeHours: z.coerce.number().int().min(0).max(24 * 30),

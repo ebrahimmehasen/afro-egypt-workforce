@@ -130,10 +130,12 @@ export function DeductionDetailsDialog({
   deduction,
   ctx,
   onClose,
+  showPay = true,
 }: {
   deduction: Deduction | null;
   ctx: EntryContext;
   onClose: () => void;
+  showPay?: boolean;
 }) {
   const { t, locale, stampFmt, employee, day } = useParts(ctx);
   if (!deduction) return null;
@@ -147,10 +149,12 @@ export function DeductionDetailsDialog({
         <div className="flex flex-col gap-4">
           <Section title={t.entryDetails.sectionEntry}>
             <Row label={t.entryDetails.type}><Badge variant="destructive">{deductionTypeLabel(deduction.type, t)}</Badge></Row>
-            <Row label={t.entryDetails.amount}>
-              <span className="font-semibold text-destructive">-{formatEGP(deduction.amount, locale)}</span>
-            </Row>
-            {deduction.originalAmount != null && deduction.originalAmount !== deduction.amount && (
+            {showPay && (
+              <Row label={t.entryDetails.amount}>
+                <span className="font-semibold text-destructive">-{formatEGP(deduction.amount, locale)}</span>
+              </Row>
+            )}
+            {showPay && deduction.originalAmount != null && deduction.originalAmount !== deduction.amount && (
               <Row label={t.entryDetails.originalAmount}>{formatEGP(deduction.originalAmount, locale)}</Row>
             )}
             <Row label={t.entryDetails.date}>{deduction.date}</Row>

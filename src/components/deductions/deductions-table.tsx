@@ -27,6 +27,7 @@ export function DeductionsTable({
   initialMonth = null,
   monthLabel,
   context = {},
+  showPay = true,
 }: {
   deductions: Deduction[];
   employees: Employee[];
@@ -38,6 +39,8 @@ export function DeductionsTable({
   monthLabel?: string | null;
   /** per-row extras for the details popup: department, pay type and that day's attendance */
   context?: Record<string, EntryContext>;
+  /** false: the amounts are not shown (a department head without the pay switch; the server sends none) */
+  showPay?: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -83,7 +86,7 @@ export function DeductionsTable({
           <TableRow>
             <TableHead>{t.deductions.colEmployee}</TableHead>
             <TableHead>{t.deductions.colType}</TableHead>
-            <TableHead>{t.deductions.colAmount}</TableHead>
+            {showPay && <TableHead>{t.deductions.colAmount}</TableHead>}
             <TableHead>{t.deductions.colDate}</TableHead>
             <TableHead>{t.deductions.colReason}</TableHead>
             {canManage && <TableHead className="text-end">{t.deductions.colActions}</TableHead>}
@@ -113,12 +116,14 @@ export function DeductionsTable({
                     )}
                   </div>
                 </TableCell>
+                {showPay && (
                 <TableCell className="tabular-nums font-medium text-destructive">
                   -{formatEGP(d.amount, locale)}
                   {d.editedBy && d.originalAmount != null && (
                     <div className="text-xs font-normal text-muted-foreground">{format(t.dayPay.original, { value: formatEGP(d.originalAmount, locale) })}</div>
                   )}
                 </TableCell>
+                )}
                 <TableCell>{d.date}</TableCell>
                 <TableCell className="max-w-[220px] truncate text-muted-foreground" title={d.reason}>
                   {shortDeductionReason(d.reason)}
@@ -153,7 +158,7 @@ export function DeductionsTable({
     </div>
       )}
 
-      <DeductionDetailsDialog deduction={details} ctx={details ? context[details.id] ?? {} : {}} onClose={() => setDetails(null)} />
+      <DeductionDetailsDialog deduction={details} ctx={details ? context[details.id] ?? {} : {}} onClose={() => setDetails(null)} showPay={showPay} />
     </div>
   );
 }

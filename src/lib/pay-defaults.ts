@@ -51,6 +51,7 @@ export const FALLBACK_PAY_TYPES: Record<PayBasis, PayTypeRules> = {
     overtimeStart: "18:30",
     thursdayRuleEnabled: true,
     thursdayWorkEnd: "16:30",
+    thursdayLeaveAsPermission: true,
   },
 };
 
