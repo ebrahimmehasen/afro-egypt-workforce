@@ -37,6 +37,14 @@ async function main() {
   try {
     const [{ db }] = await prisma.$queryRawUnsafe("SELECT DATABASE() AS db");
     if (db !== t.database) throw new Error("ASSISTANT_DATABASE_URL names another database than the app's.");
+    // An account that can create users but not grant (the app's own "afro") could still REVOKE below and then fail
+    // to grant, leaving the assistant with no access at all (it happened on the 23 Dec 2026 deploy). Touch nothing
+    // unless this account may grant.
+    const mine = (await prisma.$queryRawUnsafe("SHOW GRANTS")).map((r) => String(Object.values(r)[0]));
+    if (!mine.some((g) => /WITH GRANT OPTION/i.test(g))) {
+      console.log("this database account cannot grant: the assistant account was left as it is (run this with an account that can).");
+      return;
+    }
     const account = `${lit(t.user)}@${lit(t.host)}`;
     await prisma.$executeRawUnsafe(`CREATE USER IF NOT EXISTS ${account} IDENTIFIED BY ${lit(t.password)}`);
     await prisma.$executeRawUnsafe(`ALTER USER ${account} IDENTIFIED BY ${lit(t.password)}`);
