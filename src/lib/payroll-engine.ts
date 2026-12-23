@@ -10,6 +10,8 @@ export interface PayrollInputs {
   dayRate: number;
   /** Daily workers only: the days paid at the day rate this pay month. Ignored for salaried employees. */
   paidDays: number;
+  /** Salaried only: the base for a month the employee joined part way through (from the hire date). Unset = the full salary. */
+  monthlyBase?: number;
   /** Every deduction for the pay month: the ones the system posted from attendance (late, absence, leaving
    * leave) and the ones entered by hand (penalties, advances…). */
   deductions: Deduction[];
@@ -35,7 +37,7 @@ export function calculatePayrollRecord(periodId: string, inputs: PayrollInputs):
 
   const dailyRateApplied = isDaily ? Math.round(inputs.dayRate) : undefined;
   // "basicSalary" on the record = the base pay for this pay month.
-  const basicSalary = isDaily ? Math.round(inputs.paidDays * inputs.dayRate) : employee.basicSalary;
+  const basicSalary = isDaily ? Math.round(inputs.paidDays * inputs.dayRate) : (inputs.monthlyBase ?? employee.basicSalary);
 
   const grossSalary = basicSalary + allowances + overtimeAmount + incentives + bonuses;
 

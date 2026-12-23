@@ -20,6 +20,19 @@ export function payMonthRange(year: number, month: number, startDay: number) {
 
 type PeriodDb = typeof prisma | TransactionClient;
 
+/** Whether an employee belongs in a pay month at all: hired before it ends (owner, 23 Dec: nobody is paid for a month before he joined). */
+const hiredBy = (employee: { hireDate: Date }, to: Date) => employee.hireDate.getTime() < to.getTime();
+
+/**
+ * A salaried employee's base for a month he joined part way through: the salary over the pay type's day divisor for every
+ * calendar day from the hire date to the month's end, never more than the salary. Unset when he was there all month.
+ */
+export function monthlyBaseFromHire(salary: number, divisor: number, hireDate: Date, from: Date, to: Date): number | undefined {
+  if (hireDate.getTime() <= from.getTime() || divisor <= 0) return undefined;
+  const days = Math.max(0, Math.round((to.getTime() - hireDate.getTime()) / 86_400_000));
+  return Math.min(salary, Math.round((salary / divisor) * days));
+}
+
 /** Computes one employee's payroll figures for the period from what is on file now, without writing anything. */
 async function computeEmployeeRecord(
   db: PeriodDb,
@@ -85,6 +98,7 @@ async function computeEmployeeRecord(
     bonuses,
     dayRate: dayRate(rules, employee),
     paidDays,
+    monthlyBase: monthlyBaseFromHire(employee.basicSalary, rules.dayDivisor, employee.hireDate, from, to),
     deductions: periodDeductions.map((d) => ({
       id: d.id,
       employeeId: d.employeeId,
@@ -128,7 +142,8 @@ export async function calculatePeriodRecords(
 
     await tx.payrollRecord.deleteMany({ where: { periodId } });
 
-    for (const employee of activeEmployees) {
+    const { to } = payMonthRange(period.year, period.month, ctx.payPeriodStartDay);
+    for (const employee of activeEmployees.filter((e) => hiredBy(e, to))) {
       const result = await computeEmployeeRecord(tx, periodId, period, ctx, employee);
       await tx.payrollRecord.create({ data: { ...result, periodId } });
     }
@@ -264,7 +279,7 @@ export async function previewRecalculation(periodId: string): Promise<Recalculat
   const existingByEmployee = new Map(existingRecords.map((r) => [r.employeeId, r]));
 
   const changes: RecalculationChange[] = [];
-  for (const employee of activeEmployees) {
+  for (const employee of activeEmployees.filter((e) => hiredBy(e, to))) {
     const result = await computeEmployeeRecord(prisma, periodId, period, ctx, employee);
     const existing = existingByEmployee.get(employee.id);
     const oldNetSalary = existing?.netSalary ?? 0;
