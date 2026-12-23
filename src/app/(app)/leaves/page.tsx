@@ -18,7 +18,8 @@ import { loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
 import { at, dayTimes } from "@/lib/pay-engine";
 import { permissionKind, type PermissionKind } from "@/lib/mid-day-exits";
 
-export default async function LeavesPage() {
+export default async function LeavesPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
   const db = await getDb();
   const user = await requireAccess("/leaves");
   const t = await getT();
@@ -79,7 +80,7 @@ export default async function LeavesPage() {
         description={t.leaves.description}
         actions={<LeaveFormDialog employees={employees} balances={balances} dayRules={dayRules} />}
       />
-      <Tabs defaultValue="list" className="flex flex-col gap-4">
+      <Tabs defaultValue={tab === "days" ? "days" : "list"} className="flex flex-col gap-4">
         <TabsList className="w-fit">
           <TabsTrigger value="list">{t.leaves.dayView.tabList}</TabsTrigger>
           <TabsTrigger value="days">{t.leaves.dayView.tabDays}</TabsTrigger>

@@ -12,6 +12,11 @@ import { buildDocx, buildPdf, buildWorkbook, csvText, plainBlocks, withChartPict
 import { FILE_TYPES } from "@/lib/assistant/file-types";
 import { cleanFileName, saveGeneratedFile } from "@/lib/assistant/generated-files";
 import { pdfPages } from "@/lib/assistant/pdf-pages";
+import { assistantReadDb } from "@/lib/assistant/read-db";
+import { pagesFor } from "@/lib/assistant/app-pages";
+import { findPage, listSource, readSource, searchSource, sourceRoot, sourceVersion } from "@/lib/assistant/source-code";
+import { openWebPage } from "@/lib/assistant/web-open";
+import type { User } from "@/lib/types";
 import { HIDDEN_TABLES, SECRET_COLUMNS, checkSelect, toTable } from "@/lib/assistant/sql-read";
 import type { ToolReply } from "@/lib/assistant/tool-endpoint";
 
@@ -26,9 +31,12 @@ const MAX_CHARS = 40_000;
 const MAX_SHEETS = 12;
 const QUERY_SECONDS = 15;
 
-/** Runs a checked SELECT inside a READ ONLY transaction: whatever the text holds, the database itself refuses to change anything. */
+/**
+ * Runs a checked SELECT on the assistant's own SELECT-only database account (read-db.ts), inside a READ ONLY transaction:
+ * two locks, either of which alone makes the database refuse any change, whatever the text holds.
+ */
 export async function runSelect(sql: string, limit: number): Promise<Record<string, unknown>[]> {
-  return prisma.$transaction(
+  return assistantReadDb().$transaction(
     async (tx) => {
       await tx.$executeRawUnsafe("START TRANSACTION READ ONLY");
       return tx.$queryRawUnsafe<Record<string, unknown>[]>(`SET STATEMENT max_statement_time=${QUERY_SECONDS}, sql_select_limit=${limit} FOR ${sql}`);
@@ -196,6 +204,25 @@ async function createFile(uid: string, args: Record<string, unknown>): Promise<u
 export async function runServerTool(uid: string, name: string, input: unknown): Promise<ToolReply | undefined> {
   const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   switch (name) {
+    case "app_pages": {
+      const u = await prisma.user.findUnique({ where: { id: uid }, select: { role: true, permissions: true, departmentIds: true, headAccess: true } });
+      if (!u) throw new Error("The asking user is not found.");
+      const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+      const user = { role: u.role, permissions: strings(u.permissions), departmentIds: strings(u.departmentIds), headAccess: (u.headAccess ?? undefined) as User["headAccess"] } as Pick<User, "role" | "permissions" | "departmentIds" | "headAccess">;
+      return { result: JSON.stringify({ pages: pagesFor(user), how: 'End the answer with a ```buttons block, one "label | address" per line, 1-3 lines.' }) };
+    }
+    case "source_find_page": {
+      const root = sourceRoot();
+      return { result: JSON.stringify({ ...(await findPage(root, args.address)), build: await sourceVersion(root) }) };
+    }
+    case "source_search":
+      return { result: JSON.stringify(await searchSource(sourceRoot(), args.text, args.under)) };
+    case "source_read":
+      return { result: JSON.stringify(await readSource(sourceRoot(), args.path, args.from, args.to)) };
+    case "source_list":
+      return { result: JSON.stringify(await listSource(sourceRoot(), args.dir)) };
+    case "web_open":
+      return { result: JSON.stringify(await openWebPage(args.url)) };
     case "database_schema":
       return { result: JSON.stringify(await databaseSchema(args.table)) };
     case "query_database": {

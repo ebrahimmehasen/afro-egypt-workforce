@@ -43,6 +43,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "repair-failed-migration failed with exit code $LASTEXITCODE" }
           npx prisma migrate deploy
           if ($LASTEXITCODE -ne 0) { throw "prisma migrate deploy failed with exit code $LASTEXITCODE" }
+          # The assistant's own SELECT-only database account: its grants follow the tables the migrations just made.
+          # A failure here warns but does not stop the deploy (the assistant still reads inside a READ ONLY transaction).
+          $ro = Get-Content $envFile | Where-Object { $_ -match '^\uFEFF?ASSISTANT_DATABASE_URL=' } | Select-Object -First 1
+          if ($ro) {
+            $env:ASSISTANT_DATABASE_URL = (($ro -split '=', 2)[1]).Trim().Trim('"')
+            node scripts/assistant-db-user.mjs
+            if ($LASTEXITCODE -ne 0) { Write-Warning "assistant-db-user failed with exit code $LASTEXITCODE" }
+          }
+          exit 0
 
       - name: Assemble static assets into the standalone build
         shell: powershell
@@ -74,6 +83,19 @@ jobs:
           if ($rc -ge 8) { throw "robocopy failed with exit code $rc" }
           # robocopy uses 0-7 for success (e.g. 1 = files copied OK), not just 0 -
           # exit cleanly so the runner doesn't treat that as a step failure.
+          exit 0
+
+      - name: Sync the source the assistant reads
+        shell: powershell
+        run: |
+          # The smart assistant explains pages from the code that is live right now (owner, 23 Dec 2026): the same
+          # commit as the build, read-only to it, with no .env, keys or backups (src/lib/assistant/source-code.ts).
+          $srcDir = "C:\Users\Host\Desktop\main\afro-egypt-workforce\source-live"
+          foreach ($part in @("src", "prisma", "docs", "assistant-bridge")) {
+            robocopy $part (Join-Path $srcDir $part) /MIR /XF ".env*" "*.pem" "*.key" "*.pfx" "*.bak" "assistant.env" /XD "backup*" /NFL /NDL /NJH /NJS /R:3 /W:5
+            if ($LASTEXITCODE -ge 8) { throw "robocopy ($part) failed with exit code $LASTEXITCODE" }
+          }
+          Set-Content -Path (Join-Path $srcDir "BUILD") -Value $env:GITHUB_SHA -Encoding ascii
           exit 0
 
       - name: Restore .env from the canonical backup

@@ -26,9 +26,9 @@ import { canSeeAbsenceCheck, loadAbsenceCheckForRange } from "@/lib/absence-chec
 export default async function AttendancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; status?: string }>;
+  searchParams: Promise<{ date?: string; status?: string; tab?: string }>;
 }) {
-  const { date: dateParam, status: statusParam } = await searchParams;
+  const { date: dateParam, status: statusParam, tab } = await searchParams;
   // a half-typed or out-of-range date in the address falls back to today instead of hitting the database with it
   const date = validDay(dateParam) ?? today();
   const initialStatus = statusParam ?? "all";
@@ -114,7 +114,7 @@ export default async function AttendancePage({
         </div>
       </div>
 
-      <Tabs defaultValue="daily">
+      <Tabs defaultValue={tab === "raw" ? "raw" : "daily"}>
         <TabsList>
           <TabsTrigger value="daily">{t.attendance.dailyTab}</TabsTrigger>
           <TabsTrigger value="raw">{t.attendance.rawTab}</TabsTrigger>

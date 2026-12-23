@@ -18,7 +18,7 @@ import { AllowancesTable } from "@/components/deductions/allowances-table";
 export default async function DeductionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{ month?: string; tab?: string }>;
 }) {
   const db = await getDb();
   const user = await requireAccess("/deductions");
@@ -26,7 +26,8 @@ export default async function DeductionsPage({
   const locale = await getLocale();
   const canManage = hasPermission(user, "deductions");
 
-  const initialMonth = (await searchParams).month ?? null;
+  const { month, tab } = await searchParams;
+  const initialMonth = month ?? null;
   const monthPeriod = initialMonth
     ? db.payrollPeriods.find((p) => `${p.year}-${String(p.month).padStart(2, "0")}` === initialMonth)
     : undefined;
@@ -66,7 +67,7 @@ export default async function DeductionsPage({
     <div className="flex flex-col gap-6">
       <PageHeader title={t.deductions.title} description={t.deductions.description} />
 
-      <Tabs defaultValue="deductions">
+      <Tabs defaultValue={tab === "allowances" && showPay ? "allowances" : "deductions"}>
         <div className="flex items-center justify-between">
           <TabsList>
             <TabsTrigger value="deductions">{t.deductions.tabDeductions}</TabsTrigger>

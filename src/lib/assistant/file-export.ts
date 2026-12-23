@@ -66,6 +66,8 @@ export function plainBlocks(markdown: string): PlainBlock[] {
       case "code": return { type: "code", text: b.text };
       // half a chart (or one that cannot be drawn) has nothing to show in a file
       case "chart": return b.spec ? { type: "chart", chart: b.spec } : { type: "paragraph", text: "" };
+      // buttons open pages of the app: a file has nowhere to send anyone
+      case "buttons": return { type: "paragraph", text: "" };
       case "table": return { type: "table", header: b.header.map((c) => cellText(plain(c))), rows: b.rows.map((r) => r.map((c) => cellText(plain(c)))) };
     }
   });

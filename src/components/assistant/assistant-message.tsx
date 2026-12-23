@@ -5,6 +5,7 @@ import { AnswerCode } from "@/components/assistant/answer-code";
 import { isDownloadHref } from "@/lib/assistant/links";
 import { parseBlocks, parseInline } from "@/lib/assistant/markdown";
 import { useT } from "@/components/providers/locale-provider";
+import { useCanOpen } from "@/components/assistant/nav-access";
 
 function Inline({ text }: { text: string }) {
   return (
@@ -57,6 +58,7 @@ function Inline({ text }: { text: string }) {
 /** An assistant answer as real elements — the model's text is never inserted as HTML. */
 export function AssistantMessage({ text }: { text: string }) {
   const t = useT();
+  const canOpen = useCanOpen();
   const blocks = parseBlocks(text);
   return (
     <div className="flex flex-col gap-2 text-sm leading-relaxed">
@@ -96,6 +98,24 @@ export function AssistantMessage({ text }: { text: string }) {
             );
           case "code":
             return <AnswerCode key={i} text={b.text} />;
+          case "buttons": {
+            // a page this user can't open is left out rather than shown as a dead end
+            const items = b.items.filter((x) => canOpen(x.href));
+            if (!items.length) return null;
+            return (
+              <div key={i} className="flex flex-wrap gap-2 py-1" data-testid="assistant-buttons">
+                {items.map((x) => (
+                  <Link
+                    key={x.href}
+                    href={x.href}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary no-underline transition-colors hover:bg-primary hover:text-primary-foreground"
+                  >
+                    {x.label}
+                  </Link>
+                ))}
+              </div>
+            );
+          }
           case "chart":
             if (b.spec) return <AnswerChart key={i} spec={b.spec} />;
             return (
