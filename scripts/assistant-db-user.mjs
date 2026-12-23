@@ -10,7 +10,8 @@
  */
 import { PrismaClient } from "@prisma/client";
 
-const HIDDEN_TABLES = new Set(["AssistantMessage", "_prisma_migrations"]);
+// compared in lower case: MariaDB on Windows (lower_case_table_names=1) stores "AssistantMessage" as "assistantmessage"
+const HIDDEN_TABLES = new Set(["assistantmessage", "_prisma_migrations"]);
 const SECRET_COLUMNS = new Set(["passwordHash", "apiKeyHash", "commPassword"]);
 const NAME = /^[A-Za-z0-9_]+$/;
 
@@ -50,7 +51,7 @@ async function main() {
 
     let tables = 0;
     for (const [table, cols] of byTable) {
-      if (HIDDEN_TABLES.has(table)) continue;
+      if (HIDDEN_TABLES.has(table.toLowerCase())) continue;
       const open = cols.filter((c) => !SECRET_COLUMNS.has(c));
       if (open.length === cols.length) await prisma.$executeRawUnsafe(`GRANT SELECT ON ${q(t.database)}.${q(table)} TO ${account}`);
       else await prisma.$executeRawUnsafe(`GRANT SELECT (${open.map(q).join(", ")}) ON ${q(t.database)}.${q(table)} TO ${account}`);
