@@ -12,7 +12,7 @@ import { ChangePasswordDialog } from "@/components/layout/change-password-dialog
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { USER_PHOTO_ACCEPT_ATTR, canUploadOwnPhoto } from "@/lib/user-photo";
+import { USER_PHOTO_ACCEPT_ATTR, accountPhotoUrl, canUploadOwnPhoto } from "@/lib/user-photo";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -81,8 +81,8 @@ export function Topbar({ user, onMenuClick }: { user: User; onMenuClick?: () => 
                 <span className="text-sm font-semibold leading-tight">{name}</span>
                 <span className="text-xs text-muted-foreground leading-tight">{roleLabel(user.role, t)}</span>
               </div>
-              <Avatar>
-                <AvatarImage key={photoVersion} src={`/api/me/photo${photoVersion ? `?v=${photoVersion}` : ""}`} alt="" className="object-cover" />
+              <Avatar key={user.id}>
+                <AvatarImage key={photoVersion} src={accountPhotoUrl(user.id, photoVersion)} alt="" className="object-cover" />
                 <AvatarFallback>{name.slice(0, 1)}</AvatarFallback>
               </Avatar>
             </button>

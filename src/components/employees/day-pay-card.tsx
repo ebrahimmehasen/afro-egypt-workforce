@@ -130,7 +130,12 @@ export function DayPayCard({
                   <TableCell className="tabular-nums">{timeFmt(r.actualIn)}</TableCell>
                   <TableCell className="tabular-nums">{timeFmt(r.actualOut)}</TableCell>
                   <TableCell className="tabular-nums">{hours(r.workedMinutes)}</TableCell>
-                  <TableCell className="tabular-nums">{r.lateMinutes > 0 ? `${round2(r.lateMinutes)} ${t.dayPay.minutesShort}` : "—"}</TableCell>
+                  <TableCell className="tabular-nums">
+                    {r.lateMinutes > 0 ? `${round2(r.lateRawMinutes)} ${t.dayPay.minutesShort}` : "—"}
+                    {r.lateMinutes > 0 && r.lateRawMinutes > r.lateMinutes && (
+                      <div className="text-xs text-muted-foreground">{format(t.dayPay.lateCounted, { minutes: round2(r.lateMinutes) })}</div>
+                    )}
+                  </TableCell>
                   <TableCell className="tabular-nums">{hours(r.overtimeMinutes)}</TableCell>
                   <TableCell>
                     {r.actualIn && !r.actualOut && r.lines.length === 0 ? (

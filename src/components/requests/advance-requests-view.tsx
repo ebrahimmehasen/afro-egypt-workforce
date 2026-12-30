@@ -2,13 +2,13 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
-import { Check, Plus, Wallet, X } from "lucide-react";
+import { CalendarClock, Check, Plus, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
-import { approveAdvanceRequest, createAdvanceRequest, rejectAdvanceRequest } from "@/lib/actions/advance-requests";
+import { approveAdvanceRequest, createAdvanceRequest, moveAdvanceMonth, rejectAdvanceRequest } from "@/lib/actions/advance-requests";
 import { keepFilledFields, useActionFeedback } from "@/hooks/use-action-feedback";
-import { useT } from "@/components/providers/locale-provider";
-import { format } from "@/lib/i18n/format";
-import type { AdvanceRequestRow } from "@/lib/advance-requests";
+import { useLocale, useT } from "@/components/providers/locale-provider";
+import { format, monthYearLabel } from "@/lib/i18n/format";
+import { parsePayMonth, type AdvanceRequestRow, type PayMonthKey } from "@/lib/advance-requests";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -75,8 +75,35 @@ export function AdvanceRequestDialog({ employees }: { employees: Option[] }) {
   );
 }
 
-/** The approver sets the amount (starting from what was asked) and the day the deduction is dated. */
-function ApproveDialog({ r, today }: { r: AdvanceRequestRow; today: string }) {
+function useMonthLabel() {
+  const locale = useLocale();
+  return (key: PayMonthKey) => {
+    const { year, month } = parsePayMonth(key);
+    return monthYearLabel(year, month, locale);
+  };
+}
+
+/** «تتخصم من مرتب شهر»: the pay month the advance is taken from, among those still open. */
+function PayMonthField({ id, months, initial, invalid }: { id: string; months: PayMonthKey[]; initial: PayMonthKey | null; invalid: boolean }) {
+  const a = useT().advanceRequests;
+  const label = useMonthLabel();
+  const [month, setMonth] = useState(initial ?? "");
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{a.payMonth}</Label>
+      <Select name="payMonth" value={month} onValueChange={setMonth}>
+        <SelectTrigger id={id} className={invalid ? "border-destructive ring-1 ring-destructive" : ""}><SelectValue /></SelectTrigger>
+        <SelectContent>
+          {months.map((m) => <SelectItem key={m} value={m}>{label(m)}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      <p className="text-xs text-muted-foreground">{a.payMonthHint}</p>
+    </div>
+  );
+}
+
+/** The approver sets the amount (starting from what was asked) and the pay month it is taken from. */
+function ApproveDialog({ r, months }: { r: AdvanceRequestRow; months: PayMonthKey[] }) {
   const t = useT();
   const a = t.advanceRequests;
   const [open, setOpen] = useState(false);
@@ -97,15 +124,37 @@ function ApproveDialog({ r, today }: { r: AdvanceRequestRow; today: string }) {
             <Label htmlFor={`ap-amount-${r.id}`}>{a.approvedAmount}</Label>
             <Input id={`ap-amount-${r.id}`} name="amount" type="number" min={1} step={1} dir="ltr" defaultValue={r.requestedAmount} className={bad("amount")} required />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`ap-date-${r.id}`}>{a.deductionDate}</Label>
-            <Input id={`ap-date-${r.id}`} name="deductionDate" type="date" defaultValue={today} className={bad("deductionDate")} required />
-          </div>
+          <PayMonthField id={`ap-month-${r.id}`} months={months} initial={r.suggestedMonth} invalid={Boolean(state.fields?.includes("payMonth"))} />
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`ap-note-${r.id}`}>{a.note}</Label>
             <Textarea id={`ap-note-${r.id}`} name="note" rows={2} />
           </div>
           <DialogFooter><SubmitButton label={a.approve} /></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The system admin moves an approved advance to another pay month, while neither month is settled. */
+function MoveDialog({ r, months }: { r: AdvanceRequestRow; months: PayMonthKey[] }) {
+  const a = useT().advanceRequests;
+  const label = useMonthLabel();
+  const [open, setOpen] = useState(false);
+  const [state, formAction] = useActionState(moveAdvanceMonth, {});
+  useActionFeedback(state, () => setOpen(false));
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline" className="gap-1.5"><CalendarClock className="h-4 w-4" />{a.move}</Button>
+      </DialogTrigger>
+      <DialogContent aria-describedby={undefined}>
+        <DialogHeader><DialogTitle>{a.moveTitle}</DialogTitle></DialogHeader>
+        <form action={formAction} className="flex flex-col gap-4">
+          <input type="hidden" name="id" value={r.id} />
+          {r.payMonth && <p className="text-sm text-muted-foreground">{format(a.takenFrom, { month: label(r.payMonth) })}</p>}
+          <PayMonthField id={`mv-month-${r.id}`} months={months} initial={months[0] ?? null} invalid={Boolean(state.fields?.includes("payMonth"))} />
+          <DialogFooter><SubmitButton label={a.move} /></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -151,15 +200,20 @@ export function AdvanceRequestsView({
   requests,
   names,
   canDecide,
-  today,
+  canMove,
+  months,
 }: {
   requests: AdvanceRequestRow[];
   names: Record<string, string>;
   canDecide: boolean;
-  today: string;
+  /** the system admin, who alone changes an approved advance */
+  canMove: boolean;
+  /** the pay months still open to deduct from */
+  months: PayMonthKey[];
 }) {
   const t = useT();
   const a = t.advanceRequests;
+  const label = useMonthLabel();
   const groups = (["pending", "approved", "rejected"] as const).map((status) => ({ status, rows: requests.filter((r) => r.status === status) }));
   return (
     <Tabs defaultValue="pending" className="flex flex-col gap-4">
@@ -184,7 +238,10 @@ export function AdvanceRequestsView({
                     <div className="flex flex-wrap gap-4 text-sm">
                       <span>{format(a.asked, { amount: r.requestedAmount })}</span>
                       {r.approvedAmount !== null && <span className="font-medium">{format(a.approvedFor, { amount: r.approvedAmount })}</span>}
-                      {r.deductionDate && <span className="text-muted-foreground">{a.deductionDate}: <span dir="ltr">{r.deductionDate}</span></span>}
+                      {r.payMonth && <span className="font-medium">{format(a.takenFrom, { month: label(r.payMonth) })}</span>}
+                      {r.payState && (
+                        <span className={r.payState === "removed" ? "text-destructive" : r.payState === "waiting" ? "text-warning" : "text-success"}>{a.payStates[r.payState]}</span>
+                      )}
                     </div>
                     <p className="whitespace-pre-wrap text-sm text-foreground">{r.reason}</p>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -195,10 +252,11 @@ export function AdvanceRequestsView({
                       </span>
                       {canDecide && r.status === "pending" && (
                         <div className="flex gap-2">
-                          <ApproveDialog r={r} today={today} />
+                          <ApproveDialog r={r} months={months} />
                           <RejectButton id={r.id} />
                         </div>
                       )}
+                      {canMove && r.payMonth && months.includes(r.payMonth) && <MoveDialog key={r.payMonth} r={r} months={months.filter((m) => m !== r.payMonth)} />}
                     </div>
                   </CardContent>
                 </Card>

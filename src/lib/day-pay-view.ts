@@ -35,6 +35,8 @@ export interface DayPayRow {
   actualOut: Date | null;
   status: string;
   workedMinutes: number;
+  /** minutes late as they happened, and the part that counts after the grace */
+  lateRawMinutes: number;
   lateMinutes: number;
   overtimeMinutes: number;
   overtimeMultiplier: number;
@@ -126,6 +128,7 @@ export function dayPayRows(opts: {
       actualOut: day.actualOut,
       status: day.status,
       workedMinutes: pay.workedMinutes,
+      lateRawMinutes: pay.lateRawMinutes,
       lateMinutes: pay.lateMinutes,
       overtimeMinutes: pay.overtimeCountedMinutes,
       overtimeMultiplier: rules.overtimeMultiplier,

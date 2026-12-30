@@ -11,16 +11,23 @@ import { queueFaceDetection } from "@/lib/photo-face";
 import { shrinkPhoto } from "@/lib/photo-shrink";
 import { MAX_USER_PHOTO_BYTES, canUploadOwnPhoto, checkUserPhoto, pickAccountPhoto, userPhotoKey } from "@/lib/user-photo";
 
+const NOT_KEPT = { "Cache-Control": "private, no-store" };
+
 /**
  * GET /api/me/photo — the signed-in user's own picture, as a small square: their account photo, or the personal photo of
  * the employee their account is linked to. Only ever their own, so no scope rule is needed; 404 when there is none (the
  * top bar then shows the initial).
+ *
+ * The browser never keeps it, and the address names the account (?u=, see accountPhotoUrl): with one address for everybody,
+ * whoever signed in next on the same computer was shown the picture of the person before them.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   const session = await getSession();
-  if (!session) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!session) return NextResponse.json({ error: "unauthorized" }, { status: 401, headers: NOT_KEPT });
+  // a page left open from before someone else signed in: not that account's picture
+  if (new URL(req.url).searchParams.get("u") !== session.id) return NextResponse.json({ error: "not found" }, { status: 404, headers: NOT_KEPT });
   const user = await prisma.user.findUnique({ where: { id: session.id }, select: { photoKey: true, employeeId: true } });
-  if (!user) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!user) return NextResponse.json({ error: "not found" }, { status: 404, headers: NOT_KEPT });
   const documents = user.employeeId
     ? await prisma.employeeDocument.findMany({
         where: { employeeId: user.employeeId, type: "personal_photo" },
@@ -28,12 +35,12 @@ export async function GET() {
       })
     : [];
   const photo = pickAccountPhoto(user.photoKey, documents);
-  if (!photo) return NextResponse.json({ error: "no photo" }, { status: 404 });
+  if (!photo) return NextResponse.json({ error: "no photo" }, { status: 404, headers: NOT_KEPT });
   try {
     const thumb = await getDocumentThumbnail(photo.key, { personal: photo.personal });
-    return new NextResponse(new Uint8Array(thumb), { headers: { "Content-Type": THUMBNAIL_CONTENT_TYPE, "Cache-Control": "private, max-age=300" } });
+    return new NextResponse(new Uint8Array(thumb), { headers: { "Content-Type": THUMBNAIL_CONTENT_TYPE, ...NOT_KEPT } });
   } catch {
-    return NextResponse.json({ error: "file missing or unreadable" }, { status: 404 });
+    return NextResponse.json({ error: "file missing or unreadable" }, { status: 404, headers: NOT_KEPT });
   }
 }
 

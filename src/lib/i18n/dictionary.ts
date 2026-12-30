@@ -164,7 +164,13 @@ export interface Dictionary {
     asked: string;
     approvedFor: string;
     approvedAmount: string;
-    deductionDate: string;
+    payMonth: string;
+    payMonthHint: string;
+    takenFrom: string;
+    payStates: Record<"waiting" | "in_payroll" | "paid" | "removed", string>;
+    move: string;
+    moveTitle: string;
+    movedMessage: string;
     note: string;
     requestedBy: string;
     decidedBy: string;
@@ -1199,6 +1205,7 @@ export interface Dictionary {
     colOut: string;
     colWorked: string;
     colLate: string;
+    lateCounted: string;
     colOvertime: string;
     colMultiplier: string;
     colOvertimeDue: string;
@@ -2048,6 +2055,7 @@ export interface Dictionary {
     addAdvanceRequest: string;
     addPermissionRequest: string;
     approveAdvanceRequest: string;
+    moveAdvanceMonth: string;
     rejectAdvanceRequest: string;
     addEmployee: string;
     editEmployee: string;

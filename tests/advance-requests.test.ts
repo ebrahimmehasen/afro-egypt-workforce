@@ -13,7 +13,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/auth", () => ({ getSession: async () => session }));
 vi.mock("@/lib/attendance-effects", () => ({ scheduleAttendanceEffects: () => {}, runAttendanceEffects: async () => ({ created: 0, updated: 0, removed: 0, periods: 0 }) }));
 
-const { createAdvanceRequest, approveAdvanceRequest, rejectAdvanceRequest } = await import("@/lib/actions/advance-requests");
+const { createAdvanceRequest, approveAdvanceRequest, moveAdvanceMonth, rejectAdvanceRequest } = await import("@/lib/actions/advance-requests");
 const { createDeduction, updateDeduction, deleteDeduction } = await import("@/lib/actions/deductions");
 
 const prisma = new PrismaClient();
@@ -32,8 +32,13 @@ try {
   sampleDb = false;
 }
 
-const DAY = "2031-03-10";
-const LOCKED_DAY = "2019-01-10";
+// a month far ahead: approved now, its deduction is dated the month's first day (it starts on the 26th)
+const MONTH = "2031-04";
+const DAY = "2031-03-26";
+const NEXT_MONTH = "2031-05";
+const NEXT_DAY = "2031-04-26";
+const LOCKED_MONTH = "2019-01";
+const utc = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const admin = () => user({ id: "U-admin", role: "admin" });
 const worker = (employeeId: string) => user({ id: "U-worker", role: "employee", employeeId });
 const form = (fields: Record<string, string>) => {
@@ -42,12 +47,13 @@ const form = (fields: Record<string, string>) => {
   return f;
 };
 const ask = (employeeId: string, amount = "1000") => createAdvanceRequest({}, form({ employeeId, amount, reason: "ظرف طارئ" }));
-const approve = (id: string, amount: string, deductionDate = DAY) => approveAdvanceRequest({}, form({ id, amount, deductionDate }));
+const approve = (id: string, amount: string, payMonth = MONTH) => approveAdvanceRequest({}, form({ id, amount, payMonth }));
+const move = (id: string, payMonth: string) => moveAdvanceMonth({}, form({ id, payMonth }));
 const requestOf = () => prisma.advanceRequest.findFirstOrThrow({ where: { requestedBy: ACTOR } });
 const advances = () => prisma.deduction.findMany({ where: { employeeId: empA, type: "advance", date: new Date(`${DAY}T00:00:00.000Z`) } });
 
 async function cleanUp() {
-  await prisma.deduction.deleteMany({ where: { type: "advance", date: new Date(`${DAY}T00:00:00.000Z`) } });
+  await prisma.deduction.deleteMany({ where: { type: "advance", date: { in: [utc(DAY), utc(NEXT_DAY)] } } });
   await prisma.advanceRequest.deleteMany({ where: { requestedBy: ACTOR } });
   await prisma.payrollPeriod.deleteMany({ where: { year: 2019, month: 1 } });
   await prisma.auditLogEntry.deleteMany({ where: { userName: ACTOR } });
@@ -124,8 +130,29 @@ describe.skipIf(!sampleDb)("advance requests", () => {
     await ask(empA);
     const { id } = await requestOf();
     session = admin();
-    expect(await approve(id, "500", LOCKED_DAY)).toHaveProperty("error");
+    expect(await approve(id, "500", LOCKED_MONTH)).toHaveProperty("error");
     expect(await requestOf()).toMatchObject({ status: "pending" });
+  });
+
+  it("the admin moves an approved advance to another open month; nobody else, and never into a settled one", async () => {
+    session = worker(empA);
+    await ask(empA);
+    const { id } = await requestOf();
+    session = admin();
+    expect(await move(id, NEXT_MONTH)).toHaveProperty("error"); // still pending
+    await approve(id, "500");
+    session = user({ role: "hr", permissions: ["deductions", "requests"] });
+    expect(await move(id, NEXT_MONTH)).toHaveProperty("error");
+    session = admin();
+    await prisma.payrollPeriod.create({ data: { label: "يناير 2019", year: 2019, month: 1, status: "approved" } });
+    expect(await move(id, LOCKED_MONTH)).toHaveProperty("error");
+    expect(await advances()).toHaveLength(1);
+
+    expect(await move(id, NEXT_MONTH)).toMatchObject({ success: true });
+    expect(await advances()).toEqual([]);
+    const { deductionId, deductionDate } = await requestOf();
+    expect(deductionDate).toEqual(utc(NEXT_DAY));
+    expect(await prisma.deduction.findUniqueOrThrow({ where: { id: deductionId! } })).toMatchObject({ amount: 500, date: utc(NEXT_DAY) });
   });
 
   it("an advance can no longer be typed straight into deductions, and only the admin changes an approved one", async () => {

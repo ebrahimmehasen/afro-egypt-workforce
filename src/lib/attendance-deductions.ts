@@ -171,7 +171,7 @@ function reasonFor(item: PayItem, pay?: DayPay, hasPermission = false): string {
   }
   switch (item.kind) {
     case "late":
-      return `تأخير ${minutesText(item.minutes)} × ${fmt(item.multiplier)} = ${minutesText(item.minutes * item.multiplier)} خصم`;
+      return `تأخير ${graced(pay?.lateRawMinutes ?? item.minutes, item.minutes)} × ${fmt(item.multiplier)} = ${minutesText(item.minutes * item.multiplier)} خصم`;
     case "permission":
       return `إذن لباقي اليوم ${hoursText(item.minutes)} × ${fmt(item.multiplier)}`;
     case "unauthorized_exit":

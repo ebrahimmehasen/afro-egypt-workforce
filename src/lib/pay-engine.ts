@@ -233,6 +233,8 @@ export interface DayPay {
   hourlyRate: number;
   /** Time between the punches, in minutes. */
   workedMinutes: number;
+  /** Minutes late before the grace, to the second (what a mission explains is already out). */
+  lateRawMinutes: number;
   /** Late minutes that count (after any grace), to the second. */
   lateMinutes: number;
   /** Minutes missed before the end of the day. */
@@ -265,7 +267,7 @@ export function computeDayPay(input: DayPayInput): DayPay {
     items.push({ kind, direction, minutes, multiplier, payHours, amount: Math.round(payHours * hourly) });
   };
 
-  const empty: DayPay = { times, hourlyRate: hourly, workedMinutes: 0, lateMinutes: 0, earlyMinutes: 0, overtimeRawMinutes: 0, overtimeCountedMinutes: 0, items, midDay: null };
+  const empty: DayPay = { times, hourlyRate: hourly, workedMinutes: 0, lateRawMinutes: 0, lateMinutes: 0, earlyMinutes: 0, overtimeRawMinutes: 0, overtimeCountedMinutes: 0, items, midDay: null };
   if (!actualIn || !actualOut || actualOut <= actualIn) return empty;
 
   const workedMinutes = (actualOut.getTime() - actualIn.getTime()) / MS_PER_MIN;
@@ -330,7 +332,7 @@ export function computeDayPay(input: DayPayInput): DayPay {
   // entirely (src/lib/actions/overtime.ts) and is never touched by this flag.
   if (additions) item("overtime", "addition", overtimeCountedMinutes, rules.overtimeMultiplier);
 
-  return { times, hourlyRate: hourly, workedMinutes, lateMinutes, earlyMinutes, overtimeRawMinutes, overtimeCountedMinutes, items, midDay };
+  return { times, hourlyRate: hourly, workedMinutes, lateRawMinutes: rawLate, lateMinutes, earlyMinutes, overtimeRawMinutes, overtimeCountedMinutes, items, midDay };
 }
 
 export interface LeaveForAbsence {

@@ -40,3 +40,6 @@ export function pickAccountPhoto(
     .sort((a, b) => b.uploadedAt.getTime() - a.uploadedAt.getTime())[0];
   return newest ? { key: newest.fileUrl, personal: true } : null;
 }
+
+/** Where a browser asks for the signed-in account's picture: an address of its own per account, and per new upload. */
+export const accountPhotoUrl = (userId: string, version = 0) => `/api/me/photo?u=${encodeURIComponent(userId)}${version ? `&v=${version}` : ""}`;

@@ -4,7 +4,7 @@ import { rm, stat } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import type { User } from "@/lib/types";
-import { canUploadOwnPhoto, checkUserPhoto, pickAccountPhoto, userPhotoKey } from "@/lib/user-photo";
+import { accountPhotoUrl, canUploadOwnPhoto, checkUserPhoto, pickAccountPhoto, userPhotoKey } from "@/lib/user-photo";
 
 /**
  * The picture beside the name at the top: the account's own photo (system admins upload one), or the personal photo of
@@ -82,19 +82,25 @@ describe.skipIf(!hasDb)("/api/me/photo", async () => {
     body.set("file", new File([new Uint8Array(bytes)], "me.png", { type }));
     return POST(new Request("http://x/api/me/photo", { method: "POST", body }) as never);
   };
+  const get = (id: string) => GET(new Request(`http://x${accountPhotoUrl(id)}`) as never);
   const as = (id: string, role: User["role"]) => (session = { id, name: id, email: `${id}@x`, role, permissions: [] });
 
   it("an admin's upload replaces the old one and is what the top bar gets; nobody else may upload", async () => {
     await prisma.user.deleteMany({ where: { id: { in: [ADMIN, STAFF] } } });
     await prisma.user.create({ data: { id: ADMIN, name: ADMIN, email: `${ADMIN}@x`, passwordHash: "x", role: "admin" } });
     as(ADMIN, "admin");
-    expect((await GET()).status).toBe(404);
+    expect((await get(ADMIN)).status).toBe(404);
     expect((await upload(png, "image/png")).status).toBe(200);
     const first = (await prisma.user.findUniqueOrThrow({ where: { id: ADMIN } })).photoKey!;
     expect(first).toMatch(new RegExp(`^_users/${ADMIN}/photo-\\d+\\.png$`));
-    const res = await GET();
+    const res = await get(ADMIN);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/webp");
+
+    // another account's address, and one with no account in it, give nothing — and no browser keeps the picture
+    expect((await get(STAFF)).status).toBe(404);
+    expect((await GET(new Request("http://x/api/me/photo") as never)).status).toBe(404);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
 
     expect((await upload(png, "image/jpeg")).status).toBe(415);
     await new Promise((r) => setTimeout(r, 5));
@@ -111,11 +117,11 @@ describe.skipIf(!hasDb)("/api/me/photo", async () => {
     const emp = await prisma.employee.findFirstOrThrow({ where: { deletedAt: null, users: { none: {} } } });
     await prisma.user.create({ data: { id: STAFF, name: STAFF, email: `${STAFF}@x`, passwordHash: "x", role: "employee", employeeId: emp.id } });
     as(STAFF, "employee");
-    expect((await GET()).status).toBe(404);
+    expect((await get(STAFF)).status).toBe(404);
     await mkdir(path.join(DOCUMENT_STORAGE_ROOT, TAG), { recursive: true });
     await writeFile(path.join(DOCUMENT_STORAGE_ROOT, TAG, "p.png"), png);
     await prisma.employeeDocument.create({ data: { id: EMP_DOC, employeeId: emp.id, type: "personal_photo", fileUrl: `${TAG}/p.png`, fileName: "p.png", mimeType: "image/png", uploadedBy: TAG } });
-    const res = await GET();
+    const res = await get(STAFF);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/webp");
   });

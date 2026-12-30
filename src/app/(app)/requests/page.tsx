@@ -6,7 +6,9 @@ import { canApprove, hasPermission, isSelfService } from "@/lib/permissions";
 import { employeesInScope, inScope, viewerScope } from "@/lib/scope";
 import { dayStr } from "@/lib/serialize";
 import { visibleWorkRequests, type WorkRequestRow } from "@/lib/work-requests";
-import type { AdvanceRequestRow } from "@/lib/advance-requests";
+import { advancePayState, openPayMonths, payMonthKey, suggestedPayMonth, type AdvanceRequestRow } from "@/lib/advance-requests";
+import { payPeriodOf } from "@/lib/pay-rules";
+import { localDay, today } from "@/lib/today";
 import { loadPayContext, rulesFor, scheduleFor } from "@/lib/pay-context";
 import { at, dayTimes } from "@/lib/pay-engine";
 import { permissionKind } from "@/lib/mid-day-exits";
@@ -53,22 +55,36 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
 
   // an advance is pay information: the worker himself, and the accounts that handle money or requests for him
   const handlesOthers = hasPermission(user, "deductions") || hasPermission(user, "requests");
-  const advanceRows = await prisma.advanceRequest.findMany({ orderBy: [{ createdAt: "desc" }] });
+  const [advanceRows, periods, ctx] = await Promise.all([
+    prisma.advanceRequest.findMany({ orderBy: [{ createdAt: "desc" }] }),
+    prisma.payrollPeriod.findMany({ select: { year: true, month: true, status: true } }),
+    loadPayContext(),
+  ]);
+  const startDay = ctx.payPeriodStartDay;
+  const months = openPayMonths(periods, today(), startDay);
+  // the pay month is read off the deduction itself: it can be edited or deleted on /deductions after the approval
+  const posted = await prisma.deduction.findMany({ where: { id: { in: advanceRows.flatMap((r) => r.deductionId ?? []) } }, select: { id: true, date: true } });
+  const deductionDays = new Map(posted.map((d) => [d.id, dayStr(d.date)]));
   const advances: AdvanceRequestRow[] = advanceRows
     .filter((r) => r.employeeId === user.employeeId || (handlesOthers && inScope(scope, r.employeeId)))
-    .map((r) => ({
-      id: r.id,
-      employeeId: r.employeeId,
-      requestedAmount: r.requestedAmount,
-      approvedAmount: r.approvedAmount,
-      reason: r.reason,
-      status: r.status,
-      requestedBy: r.requestedBy,
-      decidedBy: r.decidedBy,
-      decisionNote: r.decisionNote,
-      deductionDate: r.deductionDate ? dayStr(r.deductionDate) : null,
-      createdAt: r.createdAt.toISOString(),
-    }));
+    .map((r) => {
+      const day = deductionDays.get(r.deductionId ?? "") ?? null;
+      return {
+        id: r.id,
+        employeeId: r.employeeId,
+        requestedAmount: r.requestedAmount,
+        approvedAmount: r.approvedAmount,
+        reason: r.reason,
+        status: r.status,
+        requestedBy: r.requestedBy,
+        decidedBy: r.decidedBy,
+        decisionNote: r.decisionNote,
+        payMonth: day ? payMonthKey(payPeriodOf(day, startDay)) : null,
+        payState: r.status === "approved" ? advancePayState(day, periods, startDay) : null,
+        suggestedMonth: r.status === "pending" ? suggestedPayMonth(months, localDay(r.createdAt), startDay) : null,
+        createdAt: r.createdAt.toISOString(),
+      };
+    });
 
   // who can be named on a new request: the viewer's own workers, still working here (archive = terminated)
   const working = db.employees.filter((e) => e.status !== "terminated");
@@ -80,7 +96,6 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
   const advanceFor = canSubmit ? choosable : working.filter((e) => e.id === user.employeeId).map(option);
 
   // permissions: the same audience as the advances. They are the timed permissions the attendance and pay rules read.
-  const ctx = await loadPayContext();
   const employeeOf = new Map(db.employees.map((e) => [e.id, e]));
   const permissions: PermissionRequestRow[] = db.leaves
     .filter((l) => l.type === "permission" && (l.employeeId === user.employeeId || (handlesOthers && inScope(scope, l.employeeId))))
@@ -108,9 +123,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
     dayRules[e.id] = { schedule: scheduleFor(ctx, e), rules: { thursdayRuleEnabled: rules.thursdayRuleEnabled, thursdayWorkEnd: rules.thursdayWorkEnd } };
   }
   const { tab } = await searchParams;
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const advancesView = <AdvanceRequestsView requests={advances} names={names} canDecide={canApprove(user, "deductions")} today={today} />;
+  const advancesView = <AdvanceRequestsView requests={advances} names={names} canDecide={canApprove(user, "deductions")} canMove={user.role === "admin"} months={months} />;
 
   const permissionsView = <PermissionRequestsView requests={permissions} names={names} canDecide={user.role === "admin"} />;
   const first = selfService ? "advances" : "work";
