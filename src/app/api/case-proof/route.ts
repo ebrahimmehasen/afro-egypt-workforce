@@ -13,6 +13,7 @@ import { canUseCaseProof, canUseEmployees } from "@/lib/case-proof/access";
 import { seesCaseAi } from "@/lib/case-proof/data";
 import { CASE_PROOF_STORAGE_ROOT, checkCasePhoto } from "@/lib/case-proof/files";
 import { requestCaseSetDraft } from "@/lib/case-proof/ai-draft";
+import { recordAiOutcome } from "@/lib/case-proof/ai-incidents";
 
 /**
  * POST /api/case-proof — multipart { employeeId (one, or several), photo (one, or several — a phone's multi-picker included) }.
@@ -108,6 +109,7 @@ export async function POST(req: NextRequest) {
     images: checkedPhotos.map((p) => ({ mime: p.mime, bytes: p.bytes })),
     context: { department: departmentNames.join(", "), uploader: user.name, locale },
   }).catch(() => ({ ok: false as const, reason: "unavailable" as const }));
+  await recordAiOutcome("upload", id, draft);
   if (draft.ok) await prisma.caseProof.update({ where: { id }, data: { aiDraft: draft.text, aiGenerated: true } });
 
   // the analysis is stored for the admin; anyone else who raises a case gets none of it back

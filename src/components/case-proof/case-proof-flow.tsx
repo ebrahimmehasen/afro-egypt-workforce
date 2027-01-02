@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Camera, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
-import { addCaseProofPhotos, discardCaseProof, removeCaseProofPhoto, saveCaseProof } from "@/lib/actions/case-proof";
+import { addCaseProofPhotos, discardCaseProof, removeCaseProofPhoto, retryCaseProofDraft, saveCaseProof } from "@/lib/actions/case-proof";
 import { keepFilledFields, useActionFeedback } from "@/hooks/use-action-feedback";
 import { useT } from "@/components/providers/locale-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ImageViewer } from "@/components/employees/image-viewer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,13 +35,22 @@ export interface CasePhoto {
  * (it never touches the saved finalText — see ai-draft.ts and the server actions). Read only (no remove control, no
  * "add more", no AI status line) when `canEdit` is false; a lone photo has no remove control either way.
  */
-export function CasePhotos({ caseId, photos, canEdit, initialDraft = null, showAi = false }: { caseId: string; photos: CasePhoto[]; canEdit: boolean; initialDraft?: string | null; /** the system admin only */ showAi?: boolean }) {
+export function CasePhotos({ caseId, photos, canEdit, initialDraft = null, showAi = false, onRetried }: { caseId: string; photos: CasePhoto[]; canEdit: boolean; initialDraft?: string | null; /** the system admin only */ showAi?: boolean; /** a draft that arrived after "try again" */ onRetried?: (draft: string) => void }) {
   const t = useT();
   const c = t.caseProof;
   const [list, setList] = useState(photos);
   const [draft, setDraft] = useState(initialDraft);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // the photo opened large (its address), and how far it was turned while open
+  const [openSrc, setOpenSrc] = useState<string | null>(null);
+  const [rotation, setRotation] = useState(0);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  function openPhoto(src: string) {
+    setRotation(0);
+    setOpenSrc(src);
+  }
 
   async function handleAdd(event: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
@@ -71,19 +82,38 @@ export function CasePhotos({ caseId, photos, canEdit, initialDraft = null, showA
     setDraft(result.draft ?? null);
   }
 
+  async function handleRetry() {
+    setAiError(null);
+    setBusy("retry");
+    try {
+      const result = await retryCaseProofDraft(caseId);
+      if (!result.draft) return setAiError(result.error ?? c.errors.generic);
+      setDraft(result.draft);
+      onRetried?.(result.draft);
+    } catch {
+      setAiError(c.errors.generic);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-2">
       {list.length === 0 ? (
         // a legacy case predating the photos table (or awaiting its backfilled row): its one photo is still served by
         // the original single-photo route, which keeps working unchanged
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={`/api/case-proof/${caseId}/photo`} alt={c.photoAlt} className="max-h-96 w-full rounded-lg border object-contain" data-testid="legacy-photo" />
+        <button type="button" onClick={() => openPhoto(`/api/case-proof/${caseId}/photo`)} aria-label={c.openPhoto} title={c.openPhoto} className="cursor-zoom-in">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/api/case-proof/${caseId}/photo`} alt={c.photoAlt} className="max-h-96 w-full rounded-lg border object-contain" data-testid="legacy-photo" />
+        </button>
       ) : (
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" data-testid="case-photos-grid">
           {list.map((p) => (
             <div key={p.id} className="group relative aspect-square overflow-hidden rounded-md border">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/api/case-proof/${caseId}/photos/${p.id}`} alt={c.photoAlt} className="h-full w-full object-cover" />
+              <button type="button" onClick={() => openPhoto(`/api/case-proof/${caseId}/photos/${p.id}`)} aria-label={c.openPhoto} title={c.openPhoto} data-testid="open-photo" className="h-full w-full cursor-zoom-in">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/case-proof/${caseId}/photos/${p.id}`} alt={c.photoAlt} className="h-full w-full object-cover" />
+              </button>
               {canEdit && list.length > 1 && (
                 <button
                   type="button"
@@ -114,8 +144,21 @@ export function CasePhotos({ caseId, photos, canEdit, initialDraft = null, showA
         (draft ? (
           <p className="rounded-md bg-muted px-3 py-2 text-sm" data-testid="ai-suggestion"><span className="font-medium">{c.aiSuggestionLabel}:</span> {draft}</p>
         ) : (
-          <p className="rounded-md bg-warning/10 px-3 py-2 text-sm" role="status">{c.aiUnavailable}</p>
+          <div className="flex flex-col items-start gap-2 rounded-md bg-warning/10 px-3 py-2 text-sm">
+            <p role="status">{aiError ?? c.aiUnavailable}</p>
+            {list.length > 0 && (
+              <Button type="button" variant="outline" size="sm" onClick={handleRetry} disabled={busy !== null} data-testid="ai-retry">{busy === "retry" ? c.aiRetrying : c.aiRetry}</Button>
+            )}
+          </div>
         ))}
+      <Dialog open={openSrc !== null} onOpenChange={(open) => !open && setOpenSrc(null)}>
+        <DialogContent className="max-w-5xl p-3 sm:p-6" aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle className="pe-8">{c.photoAlt}</DialogTitle>
+          </DialogHeader>
+          {openSrc && <ImageViewer src={openSrc} alt={c.photoAlt} rotation={rotation} onRotationChange={setRotation} />}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -235,6 +278,14 @@ export function CaseProofFlow({ employees, showAi = false }: { employees: PickEm
     }
   }
 
+  /** A draft that came after "try again" fills the description only while it is still empty: typed text is never replaced. */
+  function fillRetriedDraft(draft: string) {
+    const field = document.getElementById(`cp-text-${created?.id}`) as HTMLTextAreaElement | null;
+    if (!field || field.value.trim()) return;
+    field.value = draft;
+    setCreated((cur) => (cur ? { ...cur, draft, aiAvailable: true } : cur));
+  }
+
   function discard() {
     if (!created || !window.confirm(c.discardConfirm)) return;
     startTransition(async () => {
@@ -253,7 +304,7 @@ export function CaseProofFlow({ employees, showAi = false }: { employees: PickEm
     return (
       <div className="grid gap-4 rounded-xl border bg-card p-4 md:grid-cols-2" data-testid="case-review">
         <div className="flex flex-col gap-2">
-          <CasePhotos caseId={created.id} photos={created.photos} canEdit initialDraft={created.draft} showAi={showAi} />
+          <CasePhotos caseId={created.id} photos={created.photos} canEdit initialDraft={created.draft} showAi={showAi} onRetried={fillRetriedDraft} />
         </div>
         <div className="flex flex-col gap-3">
           <h2 className="font-semibold">{showAi ? c.step2 : c.step2Write}</h2>

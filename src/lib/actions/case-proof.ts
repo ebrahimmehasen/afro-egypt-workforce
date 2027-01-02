@@ -15,7 +15,9 @@ import { CASE_PROOF_LIMITS as L, parseCaseProofLossPercent, parseCaseProofSeveri
 import { canUseCaseProof } from "@/lib/case-proof/access";
 import { canEditCaseProof, canReviewCaseProof, loadCaseProof, seesCaseAi } from "@/lib/case-proof/data";
 import { CASE_PROOF_STORAGE_ROOT, checkCasePhoto } from "@/lib/case-proof/files";
-import { requestCaseSetDraft } from "@/lib/case-proof/ai-draft";
+import { requestCaseSetDraft, type DraftResult } from "@/lib/case-proof/ai-draft";
+import { recordAiOutcome, type AiTrigger } from "@/lib/case-proof/ai-incidents";
+import { takeSlot } from "@/lib/assistant/rate-limit";
 
 // Saving, editing and discarding a case. Admin, or a department supervisor for a case about someone in his departments (and
 // only the one who made a case, or the admin, changes its text). Each change writes its audit entry with the old and new text
@@ -137,14 +139,21 @@ export interface PhotoActionResult extends ActionState {
   aiAvailable?: boolean;
 }
 
-/** Re-reads every current photo of the case from disk and stores ONE fresh combined draft. A failed AI call clears the
- * draft (never a made-up or now-outdated one) rather than leaving a stale description of a set that has since changed. */
-async function refreshSetDraft(id: string, user: User, department: string, locale: "ar" | "en"): Promise<{ draft: string | null; aiAvailable: boolean }> {
+/** Asks the AI for one combined draft of the case's full current set of photos, and records the outcome when it failed. */
+async function askSetDraft(id: string, user: User, department: string, locale: "ar" | "en", trigger: AiTrigger): Promise<DraftResult> {
   const rows = await prisma.caseProofPhoto.findMany({ where: { caseProofId: id }, orderBy: { position: "asc" } });
   const images = await Promise.all(
     rows.map(async (p) => ({ mime: p.photoMime, bytes: new Uint8Array(await readFile(path.join(CASE_PROOF_STORAGE_ROOT, path.basename(p.photoKey)))) })),
   );
   const draft = await requestCaseSetDraft({ images, context: { department, uploader: user.name, locale } }).catch(() => ({ ok: false as const, reason: "unavailable" as const }));
+  await recordAiOutcome(trigger, id, draft);
+  return draft;
+}
+
+/** Re-reads every current photo of the case from disk and stores ONE fresh combined draft. A failed AI call clears the
+ * draft (never a made-up or now-outdated one) rather than leaving a stale description of a set that has since changed. */
+async function refreshSetDraft(id: string, user: User, department: string, locale: "ar" | "en"): Promise<{ draft: string | null; aiAvailable: boolean }> {
+  const draft = await askSetDraft(id, user, department, locale, "photos");
   await prisma.caseProof.update({ where: { id }, data: { aiDraft: draft.ok ? draft.text : null, aiGenerated: draft.ok } });
   return { draft: draft.ok ? draft.text : null, aiAvailable: draft.ok };
 }
@@ -213,4 +222,24 @@ export async function removeCaseProofPhoto(id: string, photoId: string): Promise
   const photos = await prisma.caseProofPhoto.findMany({ where: { caseProofId: id }, select: { id: true, position: true }, orderBy: { position: "asc" } });
   refresh(row.employees.map((e) => e.employeeNumber));
   return { success: true, photos, ...(seesCaseAi(user) ? { draft, aiAvailable } : { draft: null, aiAvailable: false }) };
+}
+const retries = new Map<string, number[]>();
+
+/** "Try again" after the AI was not available: one fresh request for the same photos. System admin only, like the draft
+ * itself. A failure changes nothing on the case; its cause is recorded (ai-incidents.ts) and told to the admin. */
+export async function retryCaseProofDraft(id: string): Promise<{ error?: string; draft?: string }> {
+  const { user, t } = await authorize();
+  if (!user || !seesCaseAi(user)) return { error: t.validation.notAllowed };
+  const row = await loadCaseProof(user, id);
+  if (!row) return { error: t.caseProof.errors.notFound };
+  if (!canEditCaseProof(user, row.createdById, row.status)) return { error: t.validation.notAllowed };
+  if (row.photos.length === 0) return { error: t.caseProof.errors.empty };
+  if (!takeSlot(retries, user.id, Date.now(), L.uploadsPerUser, L.uploadsWindowMs)) return { error: t.caseProof.errors.rateLimited };
+
+  const departmentNames = [...new Set(row.employees.map((e) => e.departmentName))].join(", ");
+  const draft = await askSetDraft(id, user, departmentNames, await getLocale(), "retry");
+  if (!draft.ok) return { error: `${t.caseProof.aiFailures[draft.reason]} ${t.caseProof.aiRecorded}` };
+  await prisma.caseProof.update({ where: { id }, data: { aiDraft: draft.text, aiGenerated: true } });
+  refresh(row.employees.map((e) => e.employeeNumber));
+  return { draft: draft.text };
 }

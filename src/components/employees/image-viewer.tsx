@@ -37,6 +37,9 @@ export function ImageViewer({
   const t = useT();
   const boxRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
+  // every finger (or the mouse) now on the image; two of them pinch to zoom
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinchDist = useRef(0);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [view, setView] = useState<ImageView>(INITIAL_VIEW);
@@ -90,6 +93,18 @@ export function ImageViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const fingerGap = () => {
+    const [a, b] = [...pointers.current.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  function endPointer(pointerId: number) {
+    pointers.current.delete(pointerId);
+    // one finger left after a pinch carries on as a drag, from where the image is now
+    const [left] = pointers.current.values();
+    dragRef.current = left && pointers.current.size === 1 ? { px: left.x, py: left.y, x: view.x, y: view.y } : null;
+    setDragging(dragRef.current !== null);
+  }
+
   const zoomBy = (factor: number) => setView((v) => constrain(zoomAt(v, factor, 0, 0)));
   const rotateBy = (dir: 1 | -1) => {
     const next = turn(rotation, dir);
@@ -128,22 +143,35 @@ export function ImageViewer({
         }`}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pointers.current.size === 2) {
+            dragRef.current = null;
+            pinchDist.current = fingerGap();
+            return;
+          }
           dragRef.current = { px: e.clientX, py: e.clientY, x: view.x, y: view.y };
           setDragging(true);
         }}
         onPointerMove={(e) => {
+          if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pointers.current.size === 2) {
+            const gap = fingerGap();
+            if (!gap || !pinchDist.current) return;
+            const factor = gap / pinchDist.current;
+            pinchDist.current = gap;
+            const [a, b] = [...pointers.current.values()];
+            const rect = e.currentTarget.getBoundingClientRect();
+            const px = (a.x + b.x) / 2 - rect.left - rect.width / 2;
+            const py = (a.y + b.y) / 2 - rect.top - rect.height / 2;
+            setView((v) => constrain(zoomAt(v, factor, px, py)));
+            return;
+          }
           const d = dragRef.current;
           if (!d) return;
           setView((v) => constrain({ ...v, x: d.x + e.clientX - d.px, y: d.y + e.clientY - d.py }));
         }}
-        onPointerUp={() => {
-          dragRef.current = null;
-          setDragging(false);
-        }}
-        onPointerCancel={() => {
-          dragRef.current = null;
-          setDragging(false);
-        }}
+        onPointerUp={(e) => endPointer(e.pointerId)}
+        onPointerCancel={(e) => endPointer(e.pointerId)}
         onDoubleClick={() => setView((v) => (v.zoom > 1 ? { ...v, zoom: 1, x: 0, y: 0 } : constrain(zoomAt(v, 2.5, 0, 0))))}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}

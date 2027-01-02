@@ -9,7 +9,7 @@ import { CASE_PROOF_LIMITS as L } from "@/lib/case-proof/config";
 // it is about. The text is only ever a draft, shown as such and always editable; it never overwrites a saved finalText.
 
 export type DraftFailure = "not_configured" | "unavailable" | "timeout" | "auth" | "rate_limited" | "bad_response" | "busy";
-export type DraftResult = { ok: true; text: string } | { ok: false; reason: DraftFailure };
+export type DraftResult = { ok: true; text: string } | { ok: false; reason: DraftFailure; /** the service's own error text, for the incident record only */ detail?: string };
 
 const REASONS: DraftFailure[] = ["not_configured", "unavailable", "timeout", "auth", "rate_limited", "bad_response", "busy"];
 const asReason = (v: unknown): DraftFailure => REASONS.find((r) => r === v) ?? "unavailable";
@@ -45,13 +45,20 @@ async function callBridge(path: string, body: Record<string, unknown>, opts: Bri
       headers: { "content-type": "application/json", "x-bridge-secret": secret },
       body: JSON.stringify(body),
     });
-    const json = (await res.json().catch(() => null)) as { ok?: unknown; answer?: unknown; code?: unknown } | null;
+    const json = (await res.json().catch(() => null)) as { ok?: unknown; answer?: unknown; code?: unknown; message?: unknown } | null;
     // an older service has no such call: it answers 404, which is "unavailable", never a made-up description
-    if (!res.ok || !json || json.ok !== true) return { ok: false, reason: asReason(json?.code) };
+    if (!res.ok || !json || json.ok !== true) {
+      const reason = asReason(json?.code);
+      // a bad_response message may quote the model's answer about the photo, so it is never kept
+      const detail = json?.code === reason && reason !== "bad_response" && typeof json.message === "string" ? json.message.slice(0, 200) : undefined;
+      return { ok: false, reason, ...(detail ? { detail } : {}) };
+    }
     const text = typeof json.answer === "string" ? json.answer.replace(/\s+\n/g, "\n").trim().slice(0, L.maxDraftLength) : "";
     return text ? { ok: true, text } : { ok: false, reason: "bad_response" };
   } catch (e) {
-    return { ok: false, reason: e instanceof Error && e.name === "AbortError" ? "timeout" : "unavailable" };
+    if (e instanceof Error && e.name === "AbortError") return { ok: false, reason: "timeout" };
+    const code = e instanceof Error ? (e.cause as { code?: unknown } | undefined)?.code : undefined; // e.g. ECONNREFUSED: the service is down
+    return { ok: false, reason: "unavailable", ...(typeof code === "string" ? { detail: code } : {}) };
   } finally {
     clearTimeout(timer);
   }

@@ -1859,6 +1859,11 @@ export interface Dictionary {
     step2: string;
     aiDraftBadge: string;
     aiUnavailable: string;
+    aiRetry: string;
+    aiRetrying: string;
+    /** Shown after the cause when "try again" failed. */
+    aiRecorded: string;
+    aiFailures: Record<"not_configured" | "unavailable" | "timeout" | "auth" | "rate_limited" | "bad_response" | "busy", string>;
     aiNoteEmptied: string;
     aiSuggestionLabel: string;
     photosCount: string;
@@ -1915,6 +1920,7 @@ export interface Dictionary {
     view: string;
     back: string;
     photoAlt: string;
+    openPhoto: string;
     noText: string;
     aiBadgeSaved: string;
     profileTitle: string;
